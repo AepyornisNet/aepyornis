@@ -25,47 +25,56 @@ type activityPubRequestKeyResolver struct {
 	actor *vocab.Actor
 }
 
-func (r *activityPubRequestKeyResolver) ResolveKey(ctx context.Context, keyID string) (httpsig.Key, error) {
+func (r *activityPubRequestKeyResolver) ResolveKey(ctx context.Context, info httpsig.SignatureInfo) (httpsig.KeyInfo, error) {
+	keyID, _ := info.Parameters.KeyID()
 	actorIRI, err := actorIRIFromKeyID(keyID)
 	if err != nil {
-		return httpsig.Key{}, err
+		return httpsig.KeyInfo{}, err
 	}
 
 	profile, err := r.findRemoteProfile(actorIRI)
 	if err != nil {
-		return httpsig.Key{}, err
+		return httpsig.KeyInfo{}, err
 	}
 
 	if profile != nil && strings.TrimSpace(profile.PublicKey) != "" {
+		key, err := toHTTPsigKey(profile.PublicKey)
+		if err != nil {
+			return httpsig.KeyInfo{}, err
+		}
 		r.actor = actorFromProfile(profile)
-		return toHTTPsigKey(keyID, profile.PublicKey)
+		return httpsig.KeyInfo{Key: key}, nil
 	}
 
 	actor, err := aputil.LoadRemoteActor(ctx, actorIRI)
 	if err != nil {
-		return httpsig.Key{}, err
+		return httpsig.KeyInfo{}, err
 	}
 
 	publicKeyPEM := strings.TrimSpace(actor.PublicKey.PublicKeyPem)
 	if publicKeyPEM == "" {
-		return httpsig.Key{}, errors.New("remote actor public key is empty")
+		return httpsig.KeyInfo{}, errors.New("remote actor public key is empty")
 	}
 
 	remoteProfile, err := aputil.RemoteProfileFromActor(actor)
 	if err != nil {
-		return httpsig.Key{}, err
+		return httpsig.KeyInfo{}, err
 	}
 	remoteProfile.PublicKey = publicKeyPEM
 
 	if r.db != nil {
 		if _, err := remoteProfile.UpsertRemote(r.db); err != nil {
-			return httpsig.Key{}, err
+			return httpsig.KeyInfo{}, err
 		}
 	}
 
+	key, err := toHTTPsigKey(publicKeyPEM)
+	if err != nil {
+		return httpsig.KeyInfo{}, err
+	}
 	r.actor = actor
 
-	return toHTTPsigKey(keyID, publicKeyPEM)
+	return httpsig.KeyInfo{Key: key}, nil
 }
 
 func (r *activityPubRequestKeyResolver) Actor() *vocab.Actor {
@@ -131,16 +140,15 @@ func actorFromProfile(profile *model.Profile) *vocab.Actor {
 	return actor
 }
 
-func toHTTPsigKey(keyID, publicKeyPEM string) (httpsig.Key, error) {
+func toHTTPsigKey(publicKeyPEM string) (httpsig.Key, error) {
 	pubKey, alg, err := parsePublicKeyAndAlgorithm(publicKeyPEM)
 	if err != nil {
 		return httpsig.Key{}, err
 	}
 
 	return httpsig.Key{
-		KeyID:     keyID,
 		Algorithm: alg,
-		Key:       pubKey,
+		Material:  pubKey,
 	}, nil
 }
 

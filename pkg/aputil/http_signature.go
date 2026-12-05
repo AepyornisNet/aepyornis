@@ -17,7 +17,7 @@ const (
 )
 
 type KeyResolver interface {
-	ResolveKey(ctx context.Context, keyID string) (httpsig.Key, error)
+	httpsig.KeyResolver
 	Actor() *vocab.Actor
 }
 
@@ -52,11 +52,11 @@ type syncedNonceStore struct {
 
 var errInvalidNonce = errors.New("nonce already seen")
 
-func (s *syncedNonceStore) CheckNonce(_ context.Context, n httpsig.NonceValue) error {
-	if !n.Present || n.Value == "" {
+func (s *syncedNonceStore) CheckNonce(_ context.Context, nonce string) error {
+	if nonce == "" {
 		return nil
 	}
-	_, ok := s.Map.LoadOrStore(n.Value, struct{}{})
+	_, ok := s.Map.LoadOrStore(nonce, struct{}{})
 	if ok {
 		return errInvalidNonce
 	}
@@ -68,19 +68,27 @@ var nonceStore = new(syncedNonceStore)
 func VerifyRFCSignature(req *http.Request, resolver KeyResolver) (*RequestActor, error) {
 	verifier, err := httpsig.NewVerifier(
 		resolver,
-		httpsig.WithNonceChecker(nonceStore),
 		httpsig.WithValidityTolerance(sigValidDeltaDuration),
 		httpsig.WithMaxAge(sigMaxAgeDuration),
-		httpsig.WithCreatedTimestampRequired(false),
-		httpsig.WithExpiredTimestampRequired(false),
+		httpsig.WithCreatedTimestamp(false),
+		httpsig.WithExpiresTimestamp(false),
 		httpsig.WithValidateAllSignatures(),
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := verifier.Verify(httpsig.MessageFromRequest(req)); err != nil {
+	result, err := verifier.Verify(httpsig.MessageFromRequest(req))
+	if err != nil {
 		return nil, err
+	}
+
+	for _, sig := range result {
+		if nonce, ok := sig.Parameters.Nonce(); ok {
+			if err := nonceStore.CheckNonce(req.Context(), nonce); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	actor := resolver.Actor()
