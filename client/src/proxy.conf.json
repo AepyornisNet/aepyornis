@@ -14,5 +14,21 @@
   "/.well-known": {
     "target": "http://wt-app-dev:8080",
     "secure": false
+  },
+  "/oauth/register": {
+    "target": "http://wt-app-dev:8080",
+    "secure": false
+  },
+  "/oauth/authorize": {
+    "target": "http://wt-app-dev:8080",
+    "secure": false
+  },
+  "/oauth/token": {
+    "target": "http://wt-app-dev:8080",
+    "secure": false
+  },
+  "/oauth/revoke": {
+    "target": "http://wt-app-dev:8080",
+    "secure": false
   }
 }
