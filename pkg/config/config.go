@@ -39,6 +39,7 @@ func (c *Config) Load() error {
 	viper.SetDefault("web_root", "")
 	viper.SetDefault("logging", true)
 	viper.SetDefault("debug", false)
+	viper.SetDefault("dev", false)
 	viper.SetDefault("offline", false)
 	viper.SetDefault("database_driver", "postgres")
 	viper.SetDefault("dsn", "host=localhost user=postgres password=postgres dbname=workout_tracker port=5432 sslmode=disable")
@@ -47,6 +48,9 @@ func (c *Config) Load() error {
 	viper.SetDefault("worker_delay_seconds", 60)
 	viper.SetDefault("auto_import_enabled", false)
 	viper.SetDefault("activity_pub_active", false)
+	viper.SetDefault("fediverse_login_enabled", false)
+	viper.SetDefault("access_token_ttl_minutes", 15)
+	viper.SetDefault("refresh_token_ttl_days", 90)
 	viper.SetDefault("hammerhead_client_id", "")
 	viper.SetDefault("hammerhead_client_secret", "")
 	viper.SetDefault("hammerhead_redirect_uri", "")
@@ -71,6 +75,7 @@ func (c *Config) Load() error {
 		"logging",
 		"offline",
 		"debug",
+		"dev",
 		"database_driver",
 		"dsn",
 		"dsn_file",
@@ -79,6 +84,9 @@ func (c *Config) Load() error {
 		"worker_delay_seconds",
 		"auto_import_enabled",
 		"activity_pub_active",
+		"fediverse_login_enabled",
+		"access_token_ttl_minutes",
+		"refresh_token_ttl_days",
 		"hammerhead_client_id",
 		"hammerhead_client_secret",
 		"hammerhead_redirect_uri",
@@ -105,7 +113,15 @@ func (c *Config) Load() error {
 		}
 	}
 
-	return viper.Unmarshal(c)
+	if err := viper.Unmarshal(c); err != nil {
+		return err
+	}
+
+	if !c.Dev && strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "development") {
+		c.Dev = true
+	}
+
+	return nil
 }
 
 func (c *Config) Reset(db *gorm.DB) error {

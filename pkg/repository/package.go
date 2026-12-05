@@ -8,6 +8,7 @@ var Package = do.Package(
 	do.Lazy(NewAPStatus),
 	do.Lazy(NewAPOutbox),
 	do.Lazy(NewAPStatusDelivery),
+	do.Lazy(NewAuthSession),
 	do.Lazy(NewEquipment),
 	do.Lazy(NewFollower),
 	do.Lazy(NewMeasurement),

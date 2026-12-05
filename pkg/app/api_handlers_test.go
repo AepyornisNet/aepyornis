@@ -28,7 +28,10 @@ func defaultAPIUser(db *gorm.DB) *model.User {
 func validateAPIUser(t *testing.T, u *model.User, b []byte) {
 	t.Helper()
 
-	assert.NotContains(t, string(b), "password")
+	assert.NotContains(t, string(b), "\"password\"")
+	if u.Password != "" {
+		assert.NotContains(t, string(b), u.Password)
+	}
 
 	var resp dto.Response[dto.UserProfileResponse]
 

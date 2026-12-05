@@ -54,8 +54,28 @@ export class Login implements OnInit {
   );
 
   public readonly errorMessage = signal<string | null>(null);
+  public readonly infoMessage = signal<string | null>(null);
   public readonly loginSubmitting = signal(false);
   public readonly returnUrl = signal('/feed');
+
+  // Fediverse form
+  public readonly fediverseModel = signal({
+    handleOrDomain: '',
+  });
+  public readonly fediverseSignalForm = form(
+    this.fediverseModel,
+    (s) => {
+      required(s.handleOrDomain);
+    },
+    {
+      submission: {
+        action: async () => {
+          this.onFediverseSubmit();
+        },
+      },
+    },
+  );
+  public readonly fediverseSubmitting = signal(false);
 
   // Register form
   public readonly registerModel = signal({
@@ -103,20 +123,27 @@ export class Login implements OnInit {
     return this.appConfig.isRegistrationDisabled();
   }
 
+  public get isFediverseLoginEnabled(): boolean {
+    return this.appConfig.isFediverseLoginEnabled();
+  }
+
   public constructor() {
     // Monitor auth state changes and redirect when authenticated
     effect(() => {
       if (this.userService.isAuthenticated() && !this.userService.isCheckingAuth()) {
-        this.router.navigate([this.returnUrl()]);
+        this.navigateAfterLogin(this.returnUrl());
       }
     });
   }
 
   public ngOnInit(): void {
-    // Check if there's an error parameter in the URL
+    // Check if there's an error or status parameter in the URL
     this.route.queryParams.subscribe((params) => {
       if (params['error']) {
         this.errorMessage.set(decodeURIComponent(params['error']));
+      }
+      if (params['registered'] === 'pending') {
+        this.infoMessage.set(_('Your account has been created and is awaiting admin activation.'));
       }
       if (params['returnUrl']) {
         this.returnUrl.set(params['returnUrl']);
@@ -145,7 +172,7 @@ export class Login implements OnInit {
         next: (response) => {
           if (response?.results) {
             this.userService.setAuthenticatedUser(response.results);
-            void this.router.navigate([this.returnUrl()]);
+            this.navigateAfterLogin(this.returnUrl());
             return;
           }
 
@@ -205,5 +232,46 @@ export class Login implements OnInit {
           this.registerSubmitting.set(false);
         },
       });
+  }
+
+  public onFediverseSubmit(): void {
+    if (this.fediverseSignalForm().invalid() || this.fediverseSubmitting()) {
+      return;
+    }
+
+    this.errorMessage.set(null);
+    this.infoMessage.set(null);
+    this.fediverseSubmitting.set(true);
+
+    const handleOrDomain = String(this.fediverseModel().handleOrDomain ?? '').trim();
+
+    this.api
+      .startFediverseAuth({
+        handle_or_domain: handleOrDomain,
+        return_url: this.returnUrl(),
+      })
+      .subscribe({
+        next: (response) => {
+          if (response?.results?.authorize_url) {
+            window.location.assign(response.results.authorize_url);
+            return;
+          }
+          this.errorMessage.set(_('Fediverse login failed'));
+          this.fediverseSubmitting.set(false);
+        },
+        error: (err: HttpErrorResponse) => {
+          const apiMessage = err.error?.errors?.[0];
+          this.errorMessage.set(apiMessage || _('Fediverse login failed'));
+          this.fediverseSubmitting.set(false);
+        },
+      });
+  }
+
+  private navigateAfterLogin(target: string): void {
+    if (target.startsWith('/oauth/authorize')) {
+      window.location.assign(target);
+      return;
+    }
+    void this.router.navigateByUrl(target);
   }
 }

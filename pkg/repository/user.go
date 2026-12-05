@@ -15,6 +15,7 @@ type User interface {
 	GetByEmail(email string) (*model.User, error)
 	GetByUsername(username string) (*model.User, error)
 	GetByHandle(handle, localHost string) (*model.User, error)
+	GetByIdentity(provider, instance, subject string) (*model.User, error)
 	SearchProfiles(query string) ([]*model.User, error)
 	GetByAPIKey(key string) (*model.User, error)
 }
@@ -76,14 +77,35 @@ func (r *userRepository) GetByHandle(handle, localHost string) (*model.User, err
 }
 
 func (r *userRepository) GetByEmail(email string) (*model.User, error) {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return nil, gorm.ErrRecordNotFound
+	}
+
 	var user model.User
 
-	if err := r.currentUserQuery().Where(&model.UserSecrets{Email: email}).First(&user).Error; err != nil {
+	if err := r.currentUserQuery().Where("email = ?", email).First(&user).Error; err != nil {
 		return nil, err
 	}
 
 	user.Profile.User = &user
 
+	user.SetDB(r.db)
+
+	return &user, nil
+}
+
+func (r *userRepository) GetByIdentity(provider, instance, subject string) (*model.User, error) {
+	var user model.User
+
+	if err := r.currentUserQuery().
+		Joins("JOIN user_identities ON user_identities.user_id = users.id").
+		Where("user_identities.provider = ? AND user_identities.instance = ? AND user_identities.provider_subject = ?", provider, instance, subject).
+		First(&user).Error; err != nil {
+		return nil, err
+	}
+
+	user.Profile.User = &user
 	user.SetDB(r.db)
 
 	return &user, nil
@@ -129,7 +151,7 @@ func (r *userRepository) SearchProfiles(query string) ([]*model.User, error) {
 }
 
 func (r *userRepository) currentUserQuery() *gorm.DB {
-	return r.db.Preload("Profile")
+	return r.db.Preload("Profile").Preload("Identities")
 }
 
 func normalizeLocalHandle(handle, localHost string) (string, error) {

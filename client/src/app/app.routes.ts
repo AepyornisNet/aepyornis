@@ -10,6 +10,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auth/pages/login/login').then((m) => m.Login),
   },
   {
+    path: 'oauth/consent',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/auth/pages/oauth-consent/oauth-consent').then((m) => m.OAuthConsent),
+  },
+  {
     path: 'legal/notice',
     loadComponent: () =>
       import('./features/legal/pages/legal-document/legal-document').then(

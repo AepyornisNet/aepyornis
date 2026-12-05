@@ -32,6 +32,7 @@ services:
     env_file: ./postgres.env
     environment:
       APP_ENV: development
+      WT_DEV: true
       WT_WORKER_DELAY_SECONDS: 5
       WT_ACTIVITY_PUB_ACTIVE: true
       WT_HOST: dev-public-test.birne.dev

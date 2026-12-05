@@ -1,16 +1,39 @@
 package app
 
 import (
-	"fmt"
+	"net/http"
+	"strconv"
 	"strings"
 
+	"github.com/AepyornisNet/aepyornis/pkg/controller"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 	"github.com/samber/do/v2"
 )
+
+// ValidateCookieAuthMiddleware validates the wt_access_token HttpOnly cookie when no
+// Authorization header or api-key query parameter is provided.
+func (a *App) ValidateCookieAuthMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		if c.Request().Header.Get("Authorization") != "" || c.Request().URL.Query().Get("api-key") != "" {
+			return next(c)
+		}
+
+		cookie, err := c.Cookie(controller.AccessTokenCookieName)
+		if err != nil || strings.TrimSpace(cookie.Value) == "" {
+			return a.renderAPIV2Error(c, http.StatusUnauthorized, dto.ErrNotAuthorized)
+		}
+
+		if !a.authenticateAccessToken(c, cookie.Value) {
+			return a.renderAPIV2Error(c, http.StatusUnauthorized, dto.ErrNotAuthorized)
+		}
+
+		return next(c)
+	}
+}
 
 // ValidateAPIKeyMiddleware validates the API key or JWT bearer token and attaches user info to the context.
 func (a *App) ValidateAPIKeyMiddleware(c *echo.Context, key string, source middleware.ExtractorSource) (bool, error) {
@@ -23,27 +46,12 @@ func (a *App) ValidateAPIKeyMiddleware(c *echo.Context, key string, source middl
 		return false, dto.ErrInvalidAPIKey
 	}
 
-	// 1. Try validating as JWT token
-	jwtToken, err := jwt.Parse(token, func(t *jwt.Token) (any, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
-		}
-		return a.Config.JWTSecret(), nil
-	})
-
-	if err == nil && jwtToken != nil && jwtToken.Valid {
-		if claims, ok := jwtToken.Claims.(jwt.MapClaims); ok {
-			if email, ok := claims["name"].(string); ok && strings.TrimSpace(email) != "" {
-				u, err := do.MustInvoke[repository.User](a.injector).GetByEmail(email)
-				if err == nil && u.IsActive() {
-					a.setContextUser(c, u)
-					return true, nil
-				}
-			}
-		}
+	// 1. Try validating as revocable access JWT
+	if a.authenticateAccessToken(c, token) {
+		return true, nil
 	}
 
-	// 2. Fallback: validate as API key
+	// 2. Fallback: validate as static per-user API key
 	u, err := do.MustInvoke[repository.User](a.injector).GetByAPIKey(token)
 	if err != nil {
 		return false, dto.ErrInvalidAPIKey
@@ -56,4 +64,26 @@ func (a *App) ValidateAPIKeyMiddleware(c *echo.Context, key string, source middl
 	a.setContextUser(c, u)
 
 	return true, nil
+}
+
+func (a *App) authenticateAccessToken(c *echo.Context, rawToken string) bool {
+	tokenSvc := do.MustInvoke[service.TokenService](a.injector)
+	claims, session, err := tokenSvc.ValidateAccessToken(rawToken)
+	if err != nil {
+		return false
+	}
+
+	userID, err := strconv.ParseUint(claims.Subject, 10, 64)
+	if err != nil || userID == 0 {
+		return false
+	}
+
+	u, err := do.MustInvoke[repository.User](a.injector).GetByID(userID)
+	if err != nil || !u.IsActive() {
+		return false
+	}
+
+	c.Set("auth_session_id", session.ID)
+	a.setContextUser(c, u)
+	return true
 }

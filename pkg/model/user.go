@@ -29,10 +29,10 @@ var (
 )
 
 type UserSecrets struct {
-	Email    string `gorm:"uniqueIndex;not null;type:varchar" json:"email"` // The user's username
-	Password string `gorm:"type:varchar(128);not null"`                     // The user's password as bcrypt hash
-	Salt     string `gorm:"type:varchar(16);not null"`                      // The salt used to hash the user's password
-	APIKey   string `gorm:"type:varchar(32)"`                               // The user's API key
+	Email    string `gorm:"type:varchar" json:"email"` // The user's email (optional for federated accounts)
+	Password string `gorm:"type:varchar(128)"`         // The user's password as bcrypt hash (optional for federated accounts)
+	Salt     string `gorm:"type:varchar(16);not null"` // The salt used to hash the user's password
+	APIKey   string `gorm:"type:varchar(32)"`          // The user's API key
 }
 
 type UserData struct {
@@ -70,6 +70,8 @@ type User struct {
 	NotificationSettings  []UserNotificationSettings `gorm:"constraint:OnDelete:CASCADE" json:"-"`
 	Notifications         []Notification             `gorm:"constraint:OnDelete:CASCADE" json:"-"`
 	HammerheadConnections []HammerheadConnection     `gorm:"constraint:OnDelete:CASCADE" json:"-"`
+	Identities            []UserIdentity             `gorm:"constraint:OnDelete:CASCADE" json:"-"`
+	AuthSessions          []AuthSession              `gorm:"constraint:OnDelete:CASCADE" json:"-"`
 
 	anonymous bool // Whether we have an actual user or not
 }
@@ -147,15 +149,11 @@ func (u *User) IsActive() bool {
 		return false
 	}
 
-	if !u.Active || u.Password == "" || u.Email == "" {
-		return false
-	}
-
-	return true
+	return u.Active
 }
 
 func (u *User) ValidLogin(password string) bool {
-	if !u.IsActive() {
+	if !u.IsActive() || u.Password == "" || u.Email == "" {
 		return false
 	}
 
@@ -167,12 +165,10 @@ func (u *User) AddSalt(password string) string {
 }
 
 func (u *User) IsValid() error {
-	if u.Password == "" {
-		return ErrPasswordInvalidLength
-	}
-
-	if _, err := mail.ParseAddress(u.Email); err != nil {
-		return ErrEmailInvalid
+	if u.Email != "" {
+		if _, err := mail.ParseAddress(u.Email); err != nil {
+			return ErrEmailInvalid
+		}
 	}
 
 	return nil
@@ -282,6 +278,15 @@ func (u *User) Delete(db *gorm.DB) error {
 				return err
 			}
 			if err := tx.Where("user_id = ?", u.ID).Delete(&HammerheadConnection{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("user_id = ?", u.ID).Delete(&UserIdentity{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("user_id = ?", u.ID).Delete(&OAuthAuthorizationCode{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("user_id = ?", u.ID).Delete(&AuthSession{}).Error; err != nil {
 				return err
 			}
 		}

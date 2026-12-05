@@ -1,62 +1,172 @@
-<div class="card border-0 shadow-sm bg-body-tertiary">
-  <div class="card-header bg-transparent">
-    <h3 class="h5 mb-0">{{ 'Apps' | translate }}</h3>
-  </div>
+<div class="d-flex flex-column gap-4">
+  @if (authError()) {
+    <div class="alert alert-danger mb-0" role="alert">
+      {{ authError() | translate }}
+    </div>
+  }
 
-  <div class="card-body">
-    <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
-      <div>
-        <div class="fw-medium">Hammerhead</div>
-        <p class="small text-muted mb-1">
-          {{
-            'Sync completed activities from Hammerhead and automatically create workouts.'
-              | translate
-          }}
-        </p>
+  <!-- Hammerhead integration -->
+  <div class="card border-0 shadow-sm bg-body-tertiary">
+    <div class="card-header bg-transparent">
+      <h3 class="h5 mb-0">{{ 'Apps' | translate }}</h3>
+    </div>
 
-        @if (store.hammerheadConnection()?.connected) {
-          <div class="small text-success mt-2">{{ 'Connected' | translate }}</div>
+    <div class="card-body">
+      <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
+        <div>
+          <div class="fw-medium">Hammerhead</div>
+          <p class="small text-muted mb-1">
+            {{
+              'Sync completed activities from Hammerhead and automatically create workouts.'
+                | translate
+            }}
+          </p>
+
+          @if (store.hammerheadConnection()?.connected) {
+            <div class="small text-success mt-2">{{ 'Connected' | translate }}</div>
+          } @else {
+            <div class="small text-muted mt-2">{{ 'Not connected' | translate }}</div>
+          }
+        </div>
+
+        @if (store.loadingHammerhead()) {
+          <div class="spinner-border spinner-border-sm text-primary" role="status">
+            <span class="visually-hidden">{{ 'Loading' | translate }}</span>
+          </div>
+        } @else if (store.hammerheadConnection()?.connected) {
+          <button
+            class="btn btn-outline-danger"
+            type="button"
+            [disabled]="store.disconnectingHammerhead()"
+            (click)="store.disconnectHammerhead()"
+          >
+            @if (store.disconnectingHammerhead()) {
+              <span
+                aria-hidden="true"
+                class="spinner-border spinner-border-sm me-2"
+                role="status"
+              ></span>
+            }
+            {{ 'Disconnect' | translate }}
+          </button>
         } @else {
-          <div class="small text-muted mt-2">{{ 'Not connected' | translate }}</div>
+          <button
+            class="btn btn-primary"
+            type="button"
+            [disabled]="store.connectingHammerhead()"
+            (click)="store.connectHammerhead()"
+          >
+            @if (store.connectingHammerhead()) {
+              <span
+                aria-hidden="true"
+                class="spinner-border spinner-border-sm me-2"
+                role="status"
+              ></span>
+            }
+            {{ 'Connect' | translate }}
+          </button>
         }
       </div>
+    </div>
+  </div>
 
-      @if (store.loadingHammerhead()) {
+  <!-- Linked Fediverse Accounts -->
+  @if (appConfig.isFediverseLoginEnabled()) {
+    <div class="card border-0 shadow-sm bg-body-tertiary">
+      <div class="card-header bg-transparent">
+        <h3 class="h5 mb-0">{{ 'Linked Fediverse Accounts' | translate }}</h3>
+      </div>
+      <div class="card-body">
+        @if (userService.getUserInfo()()?.profile?.identities; as identities) {
+          @if (identities.length > 0) {
+            <ul class="list-group list-group-flush mb-3">
+              @for (identity of identities; track identity.id) {
+                <li
+                  class="list-group-item bg-transparent d-flex align-items-center justify-content-between gap-2 px-0"
+                >
+                  <div>
+                    <div class="fw-medium">@{{ identity.username }}@{{ identity.instance }}</div>
+                    <div class="small text-muted">{{ identity.provider }}</div>
+                  </div>
+                  <button
+                    class="btn btn-sm btn-outline-danger"
+                    type="button"
+                    [disabled]="unlinkingIdentityId() === identity.id"
+                    (click)="unlinkIdentity(identity.id)"
+                  >
+                    {{ 'Unlink' | translate }}
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        }
+
+        <form class="d-flex gap-2" (ngSubmit)="linkFediverse()">
+          <input
+            class="form-control"
+            name="fediverseHandle"
+            placeholder="@user@mastodon.social"
+            type="text"
+            [(ngModel)]="fediverseHandle"
+          />
+          <button
+            class="btn btn-outline-primary text-nowrap"
+            type="submit"
+            [disabled]="!fediverseHandle.trim() || linkingFediverse()"
+          >
+            {{ 'Link Fediverse' | translate }}
+          </button>
+        </form>
+      </div>
+    </div>
+  }
+
+  <!-- Active Sessions & Connected OAuth Apps -->
+  <div class="card border-0 shadow-sm bg-body-tertiary">
+    <div class="card-header bg-transparent">
+      <h3 class="h5 mb-0">{{ 'Active Sessions & Connected Apps' | translate }}</h3>
+    </div>
+    <div class="card-body">
+      @if (loadingSessions()) {
         <div class="spinner-border spinner-border-sm text-primary" role="status">
           <span class="visually-hidden">{{ 'Loading' | translate }}</span>
         </div>
-      } @else if (store.hammerheadConnection()?.connected) {
-        <button
-          class="btn btn-outline-danger"
-          type="button"
-          [disabled]="store.disconnectingHammerhead()"
-          (click)="store.disconnectHammerhead()"
-        >
-          @if (store.disconnectingHammerhead()) {
-            <span
-              aria-hidden="true"
-              class="spinner-border spinner-border-sm me-2"
-              role="status"
-            ></span>
-          }
-          {{ 'Disconnect' | translate }}
-        </button>
+      } @else if (sessions().length === 0) {
+        <p class="small text-muted mb-0">{{ 'No active sessions found.' | translate }}</p>
       } @else {
-        <button
-          class="btn btn-primary"
-          type="button"
-          [disabled]="store.connectingHammerhead()"
-          (click)="store.connectHammerhead()"
-        >
-          @if (store.connectingHammerhead()) {
-            <span
-              aria-hidden="true"
-              class="spinner-border spinner-border-sm me-2"
-              role="status"
-            ></span>
+        <ul class="list-group list-group-flush">
+          @for (session of sessions(); track session.id) {
+            <li
+              class="list-group-item bg-transparent d-flex align-items-center justify-content-between gap-3 px-0"
+            >
+              <div>
+                <div class="fw-medium">
+                  {{ session.client_name }}
+                  @if (session.is_current) {
+                    <span class="badge bg-success-subtle text-success ms-1">{{
+                      'Current' | translate
+                    }}</span>
+                  }
+                </div>
+                <div class="small text-muted">
+                  {{ 'Last used' | translate }}: {{ session.last_used_at | date: 'short' }}
+                  @if (session.ip_address) {
+                    · {{ session.ip_address }}
+                  }
+                </div>
+              </div>
+              <button
+                class="btn btn-sm btn-outline-danger"
+                type="button"
+                [disabled]="revokingSessionId() === session.id"
+                (click)="revokeSession(session.id)"
+              >
+                {{ 'Revoke' | translate }}
+              </button>
+            </li>
           }
-          {{ 'Connect' | translate }}
-        </button>
+        </ul>
       }
     </div>
   </div>

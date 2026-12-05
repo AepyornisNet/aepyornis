@@ -43,7 +43,16 @@ import {
   Statistics,
   StatisticsParams,
 } from '../../core/types/statistics';
-import { RegisterRequest, SignInRequest } from '../../core/types/auth';
+import {
+  AuthSession,
+  FediverseStartRequest,
+  FediverseStartResponse,
+  OAuthAuthorizeApproveRequest,
+  OAuthAuthorizeApproveResponse,
+  OAuthClientInfo,
+  RegisterRequest,
+  SignInRequest,
+} from '../../core/types/auth';
 import {
   Notification,
   UserNotificationSettings,
@@ -73,6 +82,58 @@ export class Api {
 
   public signOut(): Observable<APIResponse<{ message: string }>> {
     return this.http.post<APIResponse<{ message: string }>>(`${this.baseUrl}/auth/signout`, {});
+  }
+
+  public refreshToken(): Observable<APIResponse<{ message: string }>> {
+    return this.http.post<APIResponse<{ message: string }>>(`${this.baseUrl}/auth/refresh`, {});
+  }
+
+  public getAuthSessions(): Observable<APIResponse<AuthSession[]>> {
+    return this.http.get<APIResponse<AuthSession[]>>(`${this.baseUrl}/auth/sessions`);
+  }
+
+  public revokeAuthSession(sessionId: string): Observable<APIResponse<{ message: string }>> {
+    return this.http.delete<APIResponse<{ message: string }>>(
+      `${this.baseUrl}/auth/sessions/${encodeURIComponent(sessionId)}`,
+    );
+  }
+
+  public startFediverseAuth(
+    payload: FediverseStartRequest,
+  ): Observable<APIResponse<FediverseStartResponse>> {
+    return this.http.post<APIResponse<FediverseStartResponse>>(
+      `${this.baseUrl}/auth/fediverse/start`,
+      payload,
+    );
+  }
+
+  public linkFediverseAccount(
+    handleOrDomain: string,
+  ): Observable<APIResponse<FediverseStartResponse>> {
+    return this.http.post<APIResponse<FediverseStartResponse>>(
+      `${this.baseUrl}/auth/fediverse/link`,
+      { handle_or_domain: handleOrDomain, link_account: true },
+    );
+  }
+
+  public unlinkIdentity(identityId: number): Observable<APIResponse<{ message: string }>> {
+    return this.http.delete<APIResponse<{ message: string }>>(
+      `${this.baseUrl}/auth/identities/${identityId}`,
+    );
+  }
+
+  public getOAuthClientInfo(clientId: string): Observable<APIResponse<OAuthClientInfo>> {
+    const params = new HttpParams().set('client_id', clientId);
+    return this.http.get<APIResponse<OAuthClientInfo>>(`${this.baseUrl}/oauth/client`, { params });
+  }
+
+  public approveOAuthAuthorize(
+    payload: OAuthAuthorizeApproveRequest,
+  ): Observable<APIResponse<OAuthAuthorizeApproveResponse>> {
+    return this.http.post<APIResponse<OAuthAuthorizeApproveResponse>>(
+      `${this.baseUrl}/oauth/authorize`,
+      payload,
+    );
   }
 
   public whoami(): Observable<APIResponse<UserProfile>> {

@@ -7,22 +7,35 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 )
 
+type UserIdentityResponse struct {
+	ID          uint64    `json:"id"`
+	Provider    string    `json:"provider"`
+	Instance    string    `json:"instance"`
+	Username    string    `json:"username"`
+	DisplayName string    `json:"display_name"`
+	AvatarURL   string    `json:"avatar_url"`
+	ProfileURL  string    `json:"profile_url"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
 // UserProfileResponse represents user profile info in API v2 responses
 type UserProfileResponse struct {
-	ID          uint64           `json:"id"`
-	Email       string           `json:"email"`
-	Username    string           `json:"username"`
-	Domain      *string          `json:"domain,omitempty"`
-	Name        string           `json:"name"`
-	Birthdate   *time.Time       `json:"birthdate,omitempty"`
-	ActivityPub bool             `json:"activity_pub"`
-	Active      bool             `json:"active"`
-	Admin       bool             `json:"admin"`
-	LastVersion string           `json:"last_version"`
-	CreatedAt   time.Time        `json:"created_at"`
-	UpdatedAt   time.Time        `json:"updated_at"`
-	Profile     *ProfileSettings `json:"profile,omitempty"`
-	Token       string           `json:"token,omitempty"`
+	ID          uint64                 `json:"id"`
+	Email       string                 `json:"email"`
+	Username    string                 `json:"username"`
+	Domain      *string                `json:"domain,omitempty"`
+	Name        string                 `json:"name"`
+	Birthdate   *time.Time             `json:"birthdate,omitempty"`
+	ActivityPub bool                   `json:"activity_pub"`
+	Active      bool                   `json:"active"`
+	Admin       bool                   `json:"admin"`
+	HasPassword bool                   `json:"has_password"`
+	LastVersion string                 `json:"last_version"`
+	CreatedAt   time.Time              `json:"created_at"`
+	UpdatedAt   time.Time              `json:"updated_at"`
+	Profile     *ProfileSettings       `json:"profile,omitempty"`
+	Identities  []UserIdentityResponse `json:"identities,omitempty"`
+	Token       string                 `json:"token,omitempty"`
 }
 
 // TODO: Remove duplicate fields between UserProfileResponse and ProfileSettings
@@ -50,6 +63,8 @@ type AppInfoResponse struct {
 	SocialsDisabled       bool     `json:"socials_disabled"`
 	AutoImportEnabled     bool     `json:"auto_import_enabled"`
 	ActivityPubActive     bool     `json:"activity_pub_active"`
+	FediverseLoginEnabled bool     `json:"fediverse_login_enabled"`
+	OAuthIssuer           string   `json:"oauth_issuer,omitempty"`
 	NotificationProviders []string `json:"notification_providers"`
 	WebpushPublicKey      *string  `json:"webpush_public_key,omitempty"`
 	LegalNoticeLanguages  []string `json:"legal_notice_languages"`
@@ -184,6 +199,20 @@ func NewUserProfileResponse(u *model.User) UserProfileResponse {
 		mapStyle = model.DefaultProfileMapStyle
 	}
 
+	identities := make([]UserIdentityResponse, 0, len(u.Identities))
+	for _, id := range u.Identities {
+		identities = append(identities, UserIdentityResponse{
+			ID:          id.ID,
+			Provider:    id.Provider,
+			Instance:    id.Instance,
+			Username:    id.Username,
+			DisplayName: id.DisplayName,
+			AvatarURL:   id.AvatarURL,
+			ProfileURL:  id.ProfileURL,
+			CreatedAt:   id.CreatedAt,
+		})
+	}
+
 	resp := UserProfileResponse{
 		ID:          u.ID,
 		Email:       u.Email,
@@ -194,9 +223,11 @@ func NewUserProfileResponse(u *model.User) UserProfileResponse {
 		ActivityPub: u.ActivityPub,
 		Active:      u.Active,
 		Admin:       u.Admin,
+		HasPassword: u.Password != "",
 		LastVersion: u.LastVersion,
 		CreatedAt:   u.CreatedAt,
 		UpdatedAt:   u.UpdatedAt,
+		Identities:  identities,
 		Profile: &ProfileSettings{
 			PreferredUnits:           u.PreferredUnits,
 			Language:                 u.Language,
