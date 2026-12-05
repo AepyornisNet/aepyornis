@@ -620,13 +620,13 @@ func (ac *authController) clearAuthCookies(c *echo.Context) {
 }
 
 func (ac *authController) isSecureRequest(c *echo.Context) bool {
+	if ac.cfg.Dev {
+		return false
+	}
 	if c.Request().TLS != nil {
 		return true
 	}
-	if strings.EqualFold(c.Request().Header.Get("X-Forwarded-Proto"), "https") {
-		return true
-	}
-	return !ac.cfg.Dev && ac.cfg.Host != ""
+	return strings.EqualFold(c.Request().Header.Get("X-Forwarded-Proto"), "https")
 }
 
 func (ac *authController) clearFediverseSession(c *echo.Context) {

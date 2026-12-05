@@ -39,6 +39,7 @@ func (c *Config) Load() error {
 	viper.SetDefault("web_root", "")
 	viper.SetDefault("logging", true)
 	viper.SetDefault("debug", false)
+	viper.SetDefault("dev", false)
 	viper.SetDefault("offline", false)
 	viper.SetDefault("database_driver", "postgres")
 	viper.SetDefault("dsn", "host=localhost user=postgres password=postgres dbname=workout_tracker port=5432 sslmode=disable")
@@ -74,6 +75,7 @@ func (c *Config) Load() error {
 		"logging",
 		"offline",
 		"debug",
+		"dev",
 		"database_driver",
 		"dsn",
 		"dsn_file",
@@ -111,7 +113,15 @@ func (c *Config) Load() error {
 		}
 	}
 
-	return viper.Unmarshal(c)
+	if err := viper.Unmarshal(c); err != nil {
+		return err
+	}
+
+	if !c.Dev && strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "development") {
+		c.Dev = true
+	}
+
+	return nil
 }
 
 func (c *Config) Reset(db *gorm.DB) error {
