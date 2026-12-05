@@ -13,13 +13,14 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/geocoder"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
+	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/validator"
 	"github.com/alexedwards/scs/gormstore"
 	"github.com/alexedwards/scs/v2"
-	echojwt "github.com/labstack/echo-jwt/v5"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 	"github.com/labstack/gommon/log"
+	"github.com/samber/do/v2"
 	"github.com/vgarvardt/gue/v6"
 
 	session "github.com/IMilja/echo-scs-session"
@@ -173,41 +174,10 @@ func (a *App) apiV2Routes(e *echo.Group) {
 	apiGroupPublic.GET("/app-info", a.apiV2AppInfoHandler)
 	apiGroupPublic.GET("/legal/notice/:lang", a.getLegalNoticeHandler)
 	apiGroupPublic.GET("/legal/privacy/:lang", a.getPrivacyHandler)
-	a.registerAuthController(apiGroupPublic)
 	a.registerHammerheadPublicController(apiGroupPublic)
 
 	apiGroup := e.Group("/api/v2")
-	apiGroup.Use(echojwt.WithConfig(echojwt.Config{
-		SigningKey:  a.Config.JWTSecret(),
-		TokenLookup: "cookie:token",
-		ErrorHandler: func(c *echo.Context, err error) error {
-			log.Warn(err.Error())
-
-			r := dto.Response[any]{}
-			r.AddContextError(c.Request().Context(), err)
-			r.AddContextError(c.Request().Context(), dto.ErrNotAuthorized)
-
-			return c.JSON(http.StatusUnauthorized, r)
-		},
-		Skipper: func(ctx *echo.Context) bool {
-			if ctx.Request().Header.Get("Authorization") != "" {
-				return true
-			}
-
-			if ctx.Request().URL.Query().Get("api-key") != "" {
-				return true
-			}
-
-			return false
-		},
-		SuccessHandler: func(ctx *echo.Context) error {
-			if err := a.setUserFromContext(ctx); err != nil {
-				a.logger.Warn("error validating user", "error", err.Error())
-				return nil
-			}
-			return nil
-		},
-	}))
+	apiGroup.Use(a.ValidateCookieAuthMiddleware)
 
 	apiGroup.Use(middleware.KeyAuthWithConfig(middleware.KeyAuthConfig{
 		Validator: a.ValidateAPIKeyMiddleware,
@@ -225,6 +195,8 @@ func (a *App) apiV2Routes(e *echo.Group) {
 
 	apiGroup.Use(a.ValidateAuthenticatedUserMiddleware)
 
+	a.registerAuthController(apiGroupPublic, apiGroup)
+	a.registerOAuthController(e, apiGroup)
 	a.registerUserController(apiGroup)
 	a.registerNotificationController(apiGroup)
 	a.registerWorkoutController(apiGroup)
@@ -278,6 +250,8 @@ func (a *App) apiV2AppInfoHandler(c *echo.Context) error {
 			SocialsDisabled:       a.Config.SocialsDisabled,
 			AutoImportEnabled:     a.Config.AutoImportEnabled,
 			ActivityPubActive:     a.Config.ActivityPubActive,
+			FediverseLoginEnabled: !a.Config.FediverseLoginDisabled,
+			OAuthIssuer:           do.MustInvoke[service.TokenService](a.injector).Issuer(),
 			NotificationProviders: a.Config.AvailableNotificationProviders(),
 			LegalNoticeLanguages:  getAvailableLanguages(a.Config.LegalNoticePath),
 			PrivacyLanguages:      getAvailableLanguages(a.Config.PrivacyPath),

@@ -19,6 +19,12 @@
                   </div>
                 }
 
+                @if (infoMessage()) {
+                  <div class="alert alert-info" role="alert">
+                    {{ infoMessage() | translate }}
+                  </div>
+                }
+
                 <form [formRoot]="loginSignalForm" (ngSubmit)="onSubmit()">
                   <!-- Email input -->
                   <div class="form-floating mb-3">
@@ -54,6 +60,34 @@
                     {{ 'Sign in' | translate }}
                   </button>
                 </form>
+
+                @if (isFediverseLoginEnabled) {
+                  <hr class="my-4" />
+                  <h4 class="h6 text-center text-muted mb-3">
+                    {{ 'Or sign in with Fediverse' | translate }}
+                  </h4>
+                  <form [formRoot]="fediverseSignalForm" (ngSubmit)="onFediverseSubmit()">
+                    <div class="form-floating mb-3">
+                      <input
+                        class="form-control"
+                        id="fediverseHandle"
+                        placeholder="@user@mastodon.social"
+                        type="text"
+                        [formField]="fediverseSignalForm.handleOrDomain"
+                      />
+                      <label for="fediverseHandle">{{
+                        'Fediverse handle or instance (e.g. user@mastodon.social)' | translate
+                      }}</label>
+                    </div>
+                    <button
+                      class="btn btn-outline-primary w-100"
+                      type="submit"
+                      [disabled]="fediverseSignalForm().invalid() || fediverseSubmitting()"
+                    >
+                      {{ 'Continue with Fediverse' | translate }}
+                    </button>
+                  </form>
+                }
               </div>
             </div>
           </div>

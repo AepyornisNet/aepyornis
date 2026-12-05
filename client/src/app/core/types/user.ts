@@ -9,6 +9,17 @@ export type Profile = {
   user_id?: number;
 };
 
+export type UserIdentity = {
+  id: number;
+  provider: string;
+  instance: string;
+  username: string;
+  display_name: string;
+  avatar_url: string;
+  profile_url: string;
+  created_at: string;
+};
+
 export type UserProfile = {
   id: number;
   email: string;
@@ -20,10 +31,12 @@ export type UserProfile = {
   activity_pub: boolean;
   active: boolean;
   admin: boolean;
+  has_password?: boolean;
   last_version: string;
   created_at: string;
   updated_at: string;
   profile: ProfileSettings;
+  identities?: UserIdentity[];
 };
 
 export type AppInfo = {
@@ -33,6 +46,8 @@ export type AppInfo = {
   socials_disabled: boolean;
   auto_import_enabled: boolean;
   activity_pub_active: boolean;
+  fediverse_login_enabled?: boolean;
+  oauth_issuer?: string;
   notification_providers: NotificationProvider[];
   webpush_public_key?: string;
   legal_notice_languages?: string[];

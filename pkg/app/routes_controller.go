@@ -54,13 +54,38 @@ func (a *App) registerNotificationController(apiGroup *echo.Group) {
 	apiGroup.POST("/notifications/:type", hc.UpdateConfig)
 }
 
-func (a *App) registerAuthController(apiGroupPublic *echo.Group) {
+func (a *App) registerAuthController(apiGroupPublic, apiGroup *echo.Group) {
 	ac := controller.NewAuthController(a.injector)
 
 	authGroup := apiGroupPublic.Group("/auth")
 	authGroup.POST("/signin", ac.SignIn)
+	authGroup.POST("/refresh", ac.Refresh)
 	authGroup.POST("/register", ac.Register)
 	authGroup.POST("/signout", ac.SignOut)
+	authGroup.POST("/fediverse/start", ac.FediverseStart)
+	authGroup.GET("/fediverse/callback", ac.FediverseCallback)
+
+	authProtected := apiGroup.Group("/auth")
+	authProtected.GET("/sessions", ac.ListSessions)
+	authProtected.DELETE("/sessions/:id", ac.RevokeSession)
+	authProtected.POST("/fediverse/link", ac.FediverseStart)
+	authProtected.DELETE("/identities/:id", ac.UnlinkIdentity)
+}
+
+func (a *App) registerOAuthController(publicGroup, apiGroup *echo.Group) {
+	oc := controller.NewOAuthController(a.injector)
+
+	publicGroup.GET("/.well-known/oauth-authorization-server", oc.AuthorizationServerMetadata)
+
+	oauthGroup := publicGroup.Group("/oauth")
+	oauthGroup.POST("/register", oc.RegisterClient)
+	oauthGroup.GET("/authorize", oc.AuthorizeGet)
+	oauthGroup.POST("/token", oc.Token)
+	oauthGroup.POST("/revoke", oc.Revoke)
+
+	apiOAuth := apiGroup.Group("/oauth")
+	apiOAuth.GET("/client", oc.GetClientInfo)
+	apiOAuth.POST("/authorize", oc.AuthorizeApprove)
 }
 
 func (a *App) registerHammerheadPublicController(apiGroupPublic *echo.Group) {

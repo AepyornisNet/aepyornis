@@ -1,0 +1,58 @@
+<app-public-layout>
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-md-8 col-lg-6">
+        <div class="card shadow-sm">
+          <div class="card-body p-4">
+            <h3 class="card-title text-center mb-3">{{ 'Authorize Application' | translate }}</h3>
+
+            @if (loading()) {
+              <div class="text-center py-4">
+                <div class="spinner-border text-primary" role="status">
+                  <span class="visually-hidden">{{ 'Loading' | translate }}</span>
+                </div>
+              </div>
+            } @else if (errorMessage()) {
+              <div class="alert alert-danger" role="alert">
+                {{ errorMessage() | translate }}
+              </div>
+            } @else if (clientInfo(); as client) {
+              <p class="text-center mb-3">
+                <strong>{{ client.client_name }}</strong>
+                {{ 'wants to access your account' | translate }}
+                @if (userService.getUserInfo()(); as user) {
+                  (<strong>{{ user.username }}</strong
+                  >)
+                }
+              </p>
+
+              <div class="mb-4">
+                <div class="small text-muted mb-1">{{ 'Requested permissions:' | translate }}</div>
+                <div class="badge bg-secondary-subtle text-body">{{ scope() }}</div>
+              </div>
+
+              <div class="d-flex gap-2">
+                <button
+                  class="btn btn-outline-secondary flex-fill"
+                  type="button"
+                  [disabled]="submitting()"
+                  (click)="onDeny()"
+                >
+                  {{ 'Deny' | translate }}
+                </button>
+                <button
+                  class="btn btn-primary flex-fill"
+                  type="button"
+                  [disabled]="submitting()"
+                  (click)="onApprove()"
+                >
+                  {{ 'Authorize' | translate }}
+                </button>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</app-public-layout>

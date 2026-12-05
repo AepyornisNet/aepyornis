@@ -116,9 +116,10 @@ func TestUser_PasswordIsValid(t *testing.T) {
 	u.Active = true
 	u.Password = ""
 
-	require.Error(t, u.IsValid())
+	require.NoError(t, u.IsValid())
 	assert.Empty(t, u.Salt)
 	assert.Empty(t, u.Password)
+	assert.False(t, u.ValidLogin(pwd))
 
 	require.NoError(t, u.SetPassword(pwd))
 
@@ -175,6 +176,9 @@ func TestUser_EmailIsNotValid(t *testing.T) {
 
 func TestUser_PasswordNotSet(t *testing.T) {
 	u := User{
+		UserData: UserData{
+			Active: true,
+		},
 		UserSecrets: UserSecrets{
 			Email:    "my-email@example.com",
 			Password: "",
@@ -182,8 +186,23 @@ func TestUser_PasswordNotSet(t *testing.T) {
 		Profile: Profile{Username: "username", DisplayName: "my-name"},
 	}
 
-	require.ErrorIs(t, u.IsValid(), ErrPasswordInvalidLength)
-	assert.False(t, u.IsActive())
+	require.NoError(t, u.IsValid())
+	assert.True(t, u.IsActive())
+	assert.False(t, u.ValidLogin(""))
+	assert.False(t, u.ValidLogin("anything"))
+}
+
+func TestUser_FederatedNoEmailNoPassword(t *testing.T) {
+	u := User{
+		UserData: UserData{
+			Active: true,
+		},
+		Profile: Profile{Username: "feduser", DisplayName: "Fed User"},
+	}
+
+	require.NoError(t, u.IsValid())
+	assert.True(t, u.IsActive())
+	assert.False(t, u.ValidLogin("anything"))
 }
 
 func TestUser_BeforeCreateNoPassword(t *testing.T) {
@@ -196,12 +215,13 @@ func TestUser_BeforeCreateNoPassword(t *testing.T) {
 		Profile: Profile{Username: "username", DisplayName: "my-name"},
 	}
 
-	require.Error(t, u.Create(db))
+	require.NoError(t, u.Create(db))
 	assert.NotEmpty(t, u.Salt)
 
-	u, err := getUserByUsernameForTest(db, "other-username")
+	loaded, err := getUserByUsernameForTest(db, "username")
 	require.NoError(t, err)
-	require.Nil(t, u)
+	require.NotNil(t, loaded)
+	assert.False(t, loaded.ValidLogin("anything"))
 }
 
 func TestDatabaseUserCreate(t *testing.T) {

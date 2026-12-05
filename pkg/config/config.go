@@ -47,6 +47,9 @@ func (c *Config) Load() error {
 	viper.SetDefault("worker_delay_seconds", 60)
 	viper.SetDefault("auto_import_enabled", false)
 	viper.SetDefault("activity_pub_active", false)
+	viper.SetDefault("fediverse_login_disabled", false)
+	viper.SetDefault("access_token_ttl_minutes", 15)
+	viper.SetDefault("refresh_token_ttl_days", 90)
 	viper.SetDefault("hammerhead_client_id", "")
 	viper.SetDefault("hammerhead_client_secret", "")
 	viper.SetDefault("hammerhead_redirect_uri", "")
@@ -79,6 +82,9 @@ func (c *Config) Load() error {
 		"worker_delay_seconds",
 		"auto_import_enabled",
 		"activity_pub_active",
+		"fediverse_login_disabled",
+		"access_token_ttl_minutes",
+		"refresh_token_ttl_days",
 		"hammerhead_client_id",
 		"hammerhead_client_secret",
 		"hammerhead_redirect_uri",
