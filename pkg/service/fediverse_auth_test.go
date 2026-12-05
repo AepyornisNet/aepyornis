@@ -102,10 +102,17 @@ func TestFediverseAuthService_DynamicAppAndOAuth2Exchange(t *testing.T) {
 			EnvConfig: model.EnvConfig{
 				Host: "tracker.example.com",
 			},
+			UserConfig: model.UserConfig{
+				FediverseLoginEnabled: true,
+			},
 		},
 	}
 	repo := newMemoryFederatedRepo()
 	svc := NewFediverseAuthServiceWithClient(cfg, repo, srv.Client(), true)
+
+	disabledSvc := NewFediverseAuthServiceWithClient(&config.Config{}, repo, srv.Client(), true)
+	_, err := disabledSvc.BuildAuthorizeURL(context.Background(), srv.URL, "https://tracker.example.com/api/v2/auth/fediverse/callback", "s", "v")
+	require.ErrorIs(t, err, ErrFediverseDisabled)
 
 	instance, err := svc.NormalizeInstance(context.Background(), srv.URL)
 	require.NoError(t, err)

@@ -231,7 +231,7 @@ func (ac *adminController) UpdateConfig(c *echo.Context) error {
 			SocialsDisabled:       cfg.SocialsDisabled,
 			AutoImportEnabled:     cfg.AutoImportEnabled,
 			ActivityPubActive:     cfg.ActivityPubActive,
-			FediverseLoginEnabled: !cfg.FediverseLoginDisabled,
+			FediverseLoginEnabled: cfg.FediverseLoginEnabled,
 			NotificationProviders: cfg.AvailableNotificationProviders(),
 		},
 	}

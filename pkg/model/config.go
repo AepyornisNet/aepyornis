@@ -17,9 +17,9 @@ type Config struct {
 // If they are set through the environment to a non-default value, that will
 // take precedence
 type UserConfig struct {
-	RegistrationDisabled   bool `mapstructure:"registration_disabled" json:"registration_disabled"`
-	SocialsDisabled        bool `mapstructure:"socials_disabled" json:"socials_disabled"`
-	FediverseLoginDisabled bool `mapstructure:"fediverse_login_disabled" json:"fediverse_login_disabled"`
+	RegistrationDisabled  bool `mapstructure:"registration_disabled" json:"registration_disabled"`
+	SocialsDisabled       bool `mapstructure:"socials_disabled" json:"socials_disabled"`
+	FediverseLoginEnabled bool `mapstructure:"fediverse_login_enabled" json:"fediverse_login_enabled"`
 }
 
 // EnvConfig are options that are read from the config file or environment only

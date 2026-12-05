@@ -315,7 +315,7 @@ func (ac *authController) RevokeSession(c *echo.Context) error {
 
 // FediverseStart initiates a Fediverse OAuth 2.0 login, registration, or account link flow.
 func (ac *authController) FediverseStart(c *echo.Context) error {
-	if ac.cfg.FediverseLoginDisabled {
+	if !ac.cfg.FediverseLoginEnabled {
 		return renderApiError(c, http.StatusForbidden, service.ErrFediverseDisabled)
 	}
 

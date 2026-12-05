@@ -387,7 +387,7 @@ func (s *fediverseAuthService) oauth2Config(app *model.FederatedProviderApp, red
 }
 
 func (s *fediverseAuthService) BuildAuthorizeURL(ctx context.Context, instanceBaseURL, redirectURI, state, codeVerifier string) (string, error) {
-	if s.cfg.FediverseLoginDisabled {
+	if !s.cfg.FediverseLoginEnabled {
 		return "", ErrFediverseDisabled
 	}
 

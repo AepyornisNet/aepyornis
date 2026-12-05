@@ -250,7 +250,7 @@ func (a *App) apiV2AppInfoHandler(c *echo.Context) error {
 			SocialsDisabled:       a.Config.SocialsDisabled,
 			AutoImportEnabled:     a.Config.AutoImportEnabled,
 			ActivityPubActive:     a.Config.ActivityPubActive,
-			FediverseLoginEnabled: !a.Config.FediverseLoginDisabled,
+			FediverseLoginEnabled: a.Config.FediverseLoginEnabled,
 			OAuthIssuer:           do.MustInvoke[service.TokenService](a.injector).Issuer(),
 			NotificationProviders: a.Config.AvailableNotificationProviders(),
 			LegalNoticeLanguages:  getAvailableLanguages(a.Config.LegalNoticePath),
