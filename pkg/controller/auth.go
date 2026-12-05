@@ -582,7 +582,7 @@ func (ac *authController) issueWebSession(c *echo.Context, user *model.User) (*s
 
 func (ac *authController) setAuthCookies(c *echo.Context, pair *service.SessionTokenPair) {
 	secure := ac.isSecureRequest(c)
-	c.SetCookie(&http.Cookie{
+	c.SetCookie(&http.Cookie{ // #nosec G124 -- Secure is set dynamically based on TLS/HTTPS request state
 		Name:     AccessTokenCookieName,
 		Value:    pair.AccessToken,
 		Path:     "/",
@@ -591,7 +591,7 @@ func (ac *authController) setAuthCookies(c *echo.Context, pair *service.SessionT
 		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
 	})
-	c.SetCookie(&http.Cookie{
+	c.SetCookie(&http.Cookie{ // #nosec G124 -- Secure is set dynamically based on TLS/HTTPS request state
 		Name:     RefreshTokenCookieName,
 		Value:    pair.RefreshToken,
 		Path:     "/",
@@ -606,7 +606,7 @@ func (ac *authController) clearAuthCookies(c *echo.Context) {
 	secure := ac.isSecureRequest(c)
 	past := time.Unix(0, 0).UTC()
 	for _, name := range []string{AccessTokenCookieName, RefreshTokenCookieName, LegacyTokenCookieName} {
-		c.SetCookie(&http.Cookie{
+		c.SetCookie(&http.Cookie{ // #nosec G124 -- Secure is set dynamically based on TLS/HTTPS request state
 			Name:     name,
 			Value:    "",
 			Path:     "/",

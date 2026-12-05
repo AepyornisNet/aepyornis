@@ -98,21 +98,28 @@ func (m *memoryAuthSessionRepo) ListActiveSessionsByUser(userID uint64, now time
 }
 
 func (m *memoryAuthSessionRepo) CreateOAuthClient(*model.OAuthClient) error { return nil }
+
 func (m *memoryAuthSessionRepo) GetOAuthClientByID(string) (*model.OAuthClient, error) {
 	return nil, errors.New("not implemented")
 }
+
 func (m *memoryAuthSessionRepo) CreateAuthCode(*model.OAuthAuthorizationCode) error { return nil }
+
 func (m *memoryAuthSessionRepo) ConsumeAuthCode(string, time.Time) (*model.OAuthAuthorizationCode, error) {
 	return nil, errors.New("not implemented")
 }
+
 func (m *memoryAuthSessionRepo) GetUserIdentity(string, string, string) (*model.UserIdentity, error) {
 	return nil, errors.New("not found")
 }
+
 func (m *memoryAuthSessionRepo) CreateUserIdentity(*model.UserIdentity) error { return nil }
 func (m *memoryAuthSessionRepo) DeleteUserIdentity(uint64, uint64) error      { return nil }
+
 func (m *memoryAuthSessionRepo) GetFederatedProviderApp(string, string) (*model.FederatedProviderApp, error) {
 	return nil, errors.New("not found")
 }
+
 func (m *memoryAuthSessionRepo) CreateFederatedProviderApp(*model.FederatedProviderApp) error {
 	return nil
 }
