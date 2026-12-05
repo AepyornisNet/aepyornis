@@ -15,17 +15,22 @@ func VerifyDraftSignature(req *http.Request, resolver KeyResolver) (*RequestActo
 		return nil, err
 	}
 
-	pubKey, err := resolver.ResolveKey(req.Context(), verifier.KeyId())
+	keyInfo, err := resolver.ResolveKey(req.Context(), rfchttpsig.SignatureInfo{
+		Parameters: rfchttpsig.SignatureParameters{
+			rfchttpsig.KeyID: verifier.KeyId(),
+		},
+	})
 	if err != nil {
 		return nil, fmt.Errorf("could not resolve key: %w", err)
 	}
 
+	pubKey := keyInfo.Key
 	alg, found := parseDraftAlgorithm(pubKey)
 	if !found {
 		return nil, errors.New("unsupported algorithm used in request signature")
 	}
 
-	if err := verifier.Verify(pubKey.Key, alg); err != nil {
+	if err := verifier.Verify(pubKey.Material, alg); err != nil {
 		return nil, fmt.Errorf("could not verify key: %w", err)
 	}
 
