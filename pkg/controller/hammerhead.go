@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -30,11 +30,10 @@ import (
 )
 
 const (
-	hammerheadOAuthScope     = "activity:read"
-	hammerheadAPIBaseURL     = "https://api.hammerhead.io/v1/api"
-	hammerheadAuthBaseURL    = "https://api.hammerhead.io/v1/auth"
-	hammerheadOAuthStateKey  = "hammerhead_oauth_state"
-	hammerheadOAuthUserIDKey = "hammerhead_oauth_user_id"
+	hammerheadOAuthScope           = "activity:read"
+	hammerheadAPIBaseURL           = "https://api.hammerhead.io/v1/api"
+	hammerheadAuthBaseURL          = "https://api.hammerhead.io/v1/auth"
+	hammerheadMobileReturnDeepLink = "aepyornis://hammerhead"
 )
 
 var ErrHammerheadNotConfigured = errors.New("hammerhead oauth is not configured")
@@ -66,8 +65,20 @@ type hammerheadTokenResponse struct {
 }
 
 type hammerheadConnectionResponse struct {
+	Configured       bool   `json:"configured"`
 	Connected        bool   `json:"connected"`
 	HammerheadUserID string `json:"hammerhead_user_id,omitempty"`
+}
+
+type hammerheadConnectRequest struct {
+	ReturnTo string `json:"return_to"`
+}
+
+type hammerheadOAuthStatePayload struct {
+	UserID    uint64 `json:"uid"`
+	ExpiresAt int64  `json:"exp"`
+	Nonce     string `json:"nonce"`
+	ReturnTo  string `json:"ret,omitempty"`
 }
 
 func NewHammerheadController(injector do.Injector) HammerheadController {
@@ -86,13 +97,17 @@ func NewHammerheadController(injector do.Injector) HammerheadController {
 
 func (hc *hammerheadController) GetConnection(c *echo.Context) error {
 	user := currentUser(c)
+	configured := hc.cfg.HammerheadClientID != "" && hc.cfg.HammerheadSecret != ""
 
 	var conn model.HammerheadConnection
 	err := hc.db.Where("user_id = ?", user.ID).First(&conn).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return c.JSON(http.StatusOK, dto.Response[hammerheadConnectionResponse]{
-				Results: hammerheadConnectionResponse{Connected: false},
+				Results: hammerheadConnectionResponse{
+					Configured: configured,
+					Connected:  false,
+				},
 			})
 		}
 
@@ -101,6 +116,7 @@ func (hc *hammerheadController) GetConnection(c *echo.Context) error {
 
 	return c.JSON(http.StatusOK, dto.Response[hammerheadConnectionResponse]{
 		Results: hammerheadConnectionResponse{
+			Configured:       configured,
 			Connected:        true,
 			HammerheadUserID: conn.HammerheadUserID,
 		},
@@ -114,9 +130,18 @@ func (hc *hammerheadController) Connect(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, ErrHammerheadNotConfigured)
 	}
 
-	state := gorand.String(32, gorand.GetAlphaNumericPool())
-	hc.sessionManager.Put(c.Request().Context(), hammerheadOAuthStateKey, state)
-	hc.sessionManager.Put(c.Request().Context(), hammerheadOAuthUserIDKey, strconv.FormatUint(user.ID, 10))
+	var req hammerheadConnectRequest
+	_ = c.Bind(&req)
+
+	returnTo := ""
+	if strings.TrimSpace(req.ReturnTo) == hammerheadMobileReturnDeepLink {
+		returnTo = hammerheadMobileReturnDeepLink
+	}
+
+	state, err := hc.signOAuthState(user.ID, returnTo)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
 
 	authorizeURL := url.URL{
 		Scheme: "https",
@@ -137,39 +162,86 @@ func (hc *hammerheadController) Connect(c *echo.Context) error {
 }
 
 func (hc *hammerheadController) Callback(c *echo.Context) error {
-	user := currentUser(c)
-
 	var req dto.HammerheadCallbackRequest
 	if err := c.Bind(&req); err != nil {
-		return hc.redirectToAppsPage(c, "invalid_callback")
+		return hc.redirectToAppsPage(c, "", "invalid_callback")
+	}
+
+	statePayload, err := hc.verifyOAuthState(req.State)
+	if err != nil {
+		return hc.redirectToAppsPage(c, "", "invalid_state")
 	}
 
 	if req.Error != "" {
-		return hc.redirectToAppsPage(c, "oauth_error")
+		return hc.redirectToAppsPage(c, statePayload.ReturnTo, "oauth_error")
 	}
 
-	if req.State == "" || req.Code == "" {
-		return hc.redirectToAppsPage(c, "invalid_callback")
+	if req.Code == "" {
+		return hc.redirectToAppsPage(c, statePayload.ReturnTo, "invalid_callback")
 	}
 
-	savedState := hc.sessionManager.GetString(c.Request().Context(), hammerheadOAuthStateKey)
-	savedUserID := hc.sessionManager.GetString(c.Request().Context(), hammerheadOAuthUserIDKey)
-	if savedState == "" || req.State != savedState || savedUserID != strconv.FormatUint(user.ID, 10) {
-		return hc.redirectToAppsPage(c, "invalid_state")
+	user, err := hc.userRepo.GetByID(statePayload.UserID)
+	if err != nil || user == nil || !user.IsActive() {
+		return hc.redirectToAppsPage(c, statePayload.ReturnTo, "invalid_state")
 	}
 
 	tokenResp, err := hc.exchangeCodeForToken(c.Request().Context(), req.Code, hc.redirectURI(c))
 	if err != nil {
 		hc.logger.Warn("Hammerhead token exchange failed", "error", err)
-		return hc.redirectToAppsPage(c, "token_exchange_failed")
+		return hc.redirectToAppsPage(c, statePayload.ReturnTo, "token_exchange_failed")
 	}
 
 	if tokenResp.UserID == "" || tokenResp.AccessToken == "" || tokenResp.RefreshToken == "" {
-		return hc.redirectToAppsPage(c, "invalid_token_response")
+		return hc.redirectToAppsPage(c, statePayload.ReturnTo, "invalid_token_response")
 	}
 
 	status := hc.saveHammerheadConnection(user, tokenResp)
-	return hc.redirectToAppsPage(c, status)
+	return hc.redirectToAppsPage(c, statePayload.ReturnTo, status)
+}
+
+func (hc *hammerheadController) signOAuthState(userID uint64, returnTo string) (string, error) {
+	payload := hammerheadOAuthStatePayload{
+		UserID:    userID,
+		ExpiresAt: time.Now().UTC().Add(10 * time.Minute).Unix(),
+		Nonce:     gorand.String(16, gorand.GetAlphaNumericPool()),
+		ReturnTo:  returnTo,
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	encoded := base64.RawURLEncoding.EncodeToString(raw)
+	mac := hmac.New(sha256.New, []byte(hc.cfg.JWTEncryptionKey))
+	mac.Write([]byte(encoded))
+	sig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return encoded + "." + sig, nil
+}
+
+func (hc *hammerheadController) verifyOAuthState(state string) (*hammerheadOAuthStatePayload, error) {
+	parts := strings.Split(state, ".")
+	if len(parts) != 2 {
+		return nil, errors.New("invalid state format")
+	}
+	encoded, sig := parts[0], parts[1]
+	mac := hmac.New(sha256.New, []byte(hc.cfg.JWTEncryptionKey))
+	mac.Write([]byte(encoded))
+	expectedSig := mac.Sum(nil)
+	gotSig, err := base64.RawURLEncoding.DecodeString(sig)
+	if err != nil || !hmac.Equal(gotSig, expectedSig) {
+		return nil, errors.New("invalid state signature")
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, err
+	}
+	var payload hammerheadOAuthStatePayload
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		return nil, err
+	}
+	if payload.UserID == 0 || time.Now().UTC().Unix() > payload.ExpiresAt {
+		return nil, errors.New("state expired")
+	}
+	return &payload, nil
 }
 
 func (hc *hammerheadController) saveHammerheadConnection(user *model.User, tokenResp *hammerheadTokenResponse) string {
@@ -509,8 +581,11 @@ func (hc *hammerheadController) redirectURI(c *echo.Context) string {
 	return scheme + "://" + host + path
 }
 
-func (hc *hammerheadController) redirectToAppsPage(c *echo.Context, status string) error {
+func (hc *hammerheadController) redirectToAppsPage(c *echo.Context, returnTo string, status string) error {
 	target := joinWithWebRoot(hc.cfg.WebRoot, "/profile/settings/apps")
+	if returnTo == hammerheadMobileReturnDeepLink {
+		target = hammerheadMobileReturnDeepLink
+	}
 	if status != "" {
 		target = target + "?hammerhead=" + url.QueryEscape(status)
 	}

@@ -92,6 +92,7 @@ func (a *App) registerHammerheadPublicController(apiGroupPublic *echo.Group) {
 	hc := controller.NewHammerheadController(a.injector)
 
 	apiGroupPublic.POST("/webhooks/hammerhead/activity", hc.Webhook)
+	apiGroupPublic.GET("/profile/apps/hammerhead/callback", hc.Callback)
 }
 
 func (a *App) registerStatisticsController(apiGroup *echo.Group) {
@@ -116,7 +117,6 @@ func (a *App) registerProfileController(apiGroup *echo.Group) {
 	profileGroup.POST("/update-version", pc.UpdateVersion)
 	profileGroup.GET("/apps/hammerhead", hc.GetConnection)
 	profileGroup.POST("/apps/hammerhead/connect", hc.Connect)
-	profileGroup.GET("/apps/hammerhead/callback", hc.Callback)
 	profileGroup.DELETE("/apps/hammerhead", hc.Disconnect)
 }
 
