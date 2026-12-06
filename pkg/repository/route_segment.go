@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/codingsince1985/geo-golang"
 	"github.com/samber/do/v2"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -19,10 +20,39 @@ type RouteSegmentStats struct {
 	AvgSpeed       float64
 }
 
+type RouteSegmentMapRow struct {
+	ID            uint64                       `gorm:"column:id"`
+	Name          string                       `gorm:"column:name"`
+	Category      string                       `gorm:"column:category"`
+	Difficulty    model.RouteSegmentDifficulty `gorm:"column:difficulty"`
+	AddressString string                       `gorm:"column:address_string"`
+	GeoAddress    *geo.Address                 `gorm:"column:geo_address;serializer:json"`
+	Center        model.MapCenter              `gorm:"column:center;serializer:json"`
+	TotalDistance float64                      `gorm:"column:total_distance"`
+	TotalUp       float64                      `gorm:"column:total_up"`
+	Bidirectional bool                         `gorm:"column:bidirectional"`
+	Circular      bool                         `gorm:"column:circular"`
+	CenterLat     float64                      `gorm:"column:center_lat"`
+	CenterLng     float64                      `gorm:"column:center_lng"`
+	PointsGeoJSON string                       `gorm:"column:points_geojson"`
+}
+
+func (r RouteSegmentMapRow) Address() string {
+	if r.AddressString != "" && r.AddressString != model.UnknownLocation {
+		return r.AddressString
+	}
+	if r.GeoAddress != nil {
+		return r.GeoAddress.FormattedAddress
+	}
+	return ""
+}
+
 type RouteSegment interface {
 	GetByID(id uint64) (*model.RouteSegment, error)
-	Count(viewer *model.User) (int64, error)
-	List(viewer *model.User, limit int, offset int) ([]*model.RouteSegment, error)
+	Count(viewer *model.User, filters *model.RouteSegmentFilters) (int64, error)
+	List(viewer *model.User, filters *model.RouteSegmentFilters, limit int, offset int) ([]*model.RouteSegment, error)
+	MatchCounts(segmentIDs []uint64, viewer *model.User) (map[uint64]int, error)
+	ListForMap(viewer *model.User, filters *model.RouteSegmentFilters, includeGeometry bool, simplifyTolerance float64, limit int) ([]RouteSegmentMapRow, error)
 	CreateFromContent(notes string, filename string, content []byte) (*model.RouteSegment, error)
 	Save(routeSegment *model.RouteSegment) error
 	Delete(routeSegment *model.RouteSegment) error
@@ -60,10 +90,11 @@ func (r *routeSegmentRepository) GetByID(id uint64) (*model.RouteSegment, error)
 	return &routeSegment, nil
 }
 
-func (r *routeSegmentRepository) Count(viewer *model.User) (int64, error) {
+func (r *routeSegmentRepository) Count(viewer *model.User, filters *model.RouteSegmentFilters) (int64, error) {
 	var total int64
 	q := r.db.Model(&model.RouteSegment{})
 	q = model.ScopeVisibleRouteSegments(q, viewer)
+	q = filters.ToQueryWithoutOrder(q, viewer)
 	if err := q.Count(&total).Error; err != nil {
 		return 0, err
 	}
@@ -71,15 +102,11 @@ func (r *routeSegmentRepository) Count(viewer *model.User) (int64, error) {
 	return total, nil
 }
 
-func (r *routeSegmentRepository) List(viewer *model.User, limit int, offset int) ([]*model.RouteSegment, error) {
+func (r *routeSegmentRepository) List(viewer *model.User, filters *model.RouteSegmentFilters, limit int, offset int) ([]*model.RouteSegment, error) {
 	var routeSegments []*model.RouteSegment
-	q := r.db.Model(&model.RouteSegment{})
+	q := r.db.Model(&model.RouteSegment{}).Omit("content", "points")
 	q = model.ScopeVisibleRouteSegments(q, viewer)
-	q = q.Preload("Profile").
-		Preload("RouteSegmentMatches", func(db *gorm.DB) *gorm.DB {
-			return model.ScopeVisibleJoinedWorkouts(db.Select("route_segment_matches.*").Joins("JOIN workouts ON workouts.id = route_segment_matches.workout_id"), viewer)
-		}).
-		Order("route_segments.created_at DESC")
+	q = filters.ToQuery(q, viewer).Preload("Profile")
 	if limit > 0 {
 		q = q.Limit(limit)
 	}
@@ -92,6 +119,81 @@ func (r *routeSegmentRepository) List(viewer *model.User, limit int, offset int)
 	}
 
 	return routeSegments, nil
+}
+
+func (r *routeSegmentRepository) MatchCounts(segmentIDs []uint64, viewer *model.User) (map[uint64]int, error) {
+	counts := make(map[uint64]int, len(segmentIDs))
+	if len(segmentIDs) == 0 {
+		return counts, nil
+	}
+
+	type countRow struct {
+		RouteSegmentID uint64 `gorm:"column:route_segment_id"`
+		Count          int    `gorm:"column:count"`
+	}
+
+	var rows []countRow
+	q := r.db.Table("route_segment_matches").
+		Select("route_segment_matches.route_segment_id, COUNT(*) AS count").
+		Joins("JOIN workouts ON workouts.id = route_segment_matches.workout_id").
+		Where("route_segment_matches.route_segment_id IN ?", segmentIDs)
+	q = model.ScopeVisibleJoinedWorkouts(q, viewer)
+	if err := q.Group("route_segment_matches.route_segment_id").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	for _, row := range rows {
+		counts[row.RouteSegmentID] = row.Count
+	}
+
+	return counts, nil
+}
+
+func (r *routeSegmentRepository) ListForMap(viewer *model.User, filters *model.RouteSegmentFilters, includeGeometry bool, simplifyTolerance float64, limit int) ([]RouteSegmentMapRow, error) {
+	var rows []RouteSegmentMapRow
+
+	q := r.db.Model(&model.RouteSegment{})
+	q = model.ScopeVisibleRouteSegments(q, viewer)
+	q = filters.ToQueryWithoutOrder(q, viewer)
+
+	baseCols := "route_segments.id, route_segments.name, route_segments.category, route_segments.difficulty, " +
+		"route_segments.address_string, route_segments.geo_address, route_segments.center, " +
+		"route_segments.total_distance, route_segments.total_up, route_segments.bidirectional, route_segments.circular"
+	isPostgres := r.db.Name() == "postgres"
+
+	if isPostgres {
+		q = q.Where("route_segments.points IS NOT NULL")
+		if filters.HasBoundingBox() {
+			q = q.Where(
+				"ST_Intersects(route_segments.points, ST_MakeEnvelope(?, ?, ?, ?, 4326))",
+				*filters.MinLng, *filters.MinLat, *filters.MaxLng, *filters.MaxLat,
+			)
+		}
+
+		centerExpr := "ST_Y(ST_Centroid(route_segments.points)) AS center_lat, ST_X(ST_Centroid(route_segments.points)) AS center_lng"
+		if includeGeometry {
+			if simplifyTolerance > 0 {
+				q = q.Select(baseCols+", "+centerExpr+", ST_AsGeoJSON(ST_SimplifyPreserveTopology(route_segments.points, ?)) AS points_geojson", simplifyTolerance)
+			} else {
+				q = q.Select(baseCols + ", " + centerExpr + ", ST_AsGeoJSON(route_segments.points) AS points_geojson")
+			}
+		} else {
+			q = q.Select(baseCols + ", " + centerExpr + ", '' AS points_geojson")
+		}
+	} else {
+		q = q.Select(baseCols + ", 0 AS center_lat, 0 AS center_lng, '' AS points_geojson")
+	}
+
+	q = q.Order("route_segments.created_at DESC")
+	if limit > 0 {
+		q = q.Limit(limit)
+	}
+
+	if err := q.Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	return rows, nil
 }
 
 func (r *routeSegmentRepository) CreateFromContent(notes string, filename string, content []byte) (*model.RouteSegment, error) {

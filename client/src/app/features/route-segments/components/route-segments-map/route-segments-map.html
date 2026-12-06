@@ -1,0 +1,39 @@
+<div
+  class="route-segments-map-shell position-relative rounded-3 overflow-hidden border"
+  [style.height]="height()"
+>
+  <mgl-map
+    class="w-100 h-100 d-block"
+    [center]="[8.5, 48.0]"
+    [mapStyle]="mapStyle()"
+    [zoom]="3"
+    (mapLoad)="onMapLoad($event)"
+  />
+
+  <div
+    class="map-status-overlay position-absolute top-0 start-0 m-2 d-flex align-items-center gap-2"
+  >
+    <span class="badge text-bg-dark bg-opacity-75 px-2 py-1">
+      {{ visibleCount() }} {{ 'segments' | translate }}
+    </span>
+    @if (zoomLevel() < 10) {
+      <span class="badge text-bg-secondary bg-opacity-75 px-2 py-1">
+        {{ 'Zoom in to see route lines' | translate }}
+      </span>
+    }
+    @if (loading()) {
+      <span class="badge text-bg-primary px-2 py-1 d-inline-flex align-items-center gap-1">
+        <span aria-hidden="true" class="spinner-border spinner-border-sm" role="status"></span>
+        {{ 'Loading' | translate }}
+      </span>
+    }
+  </div>
+
+  @if (error()) {
+    <div
+      class="position-absolute bottom-0 start-0 end-0 m-2 alert alert-danger py-1 px-2 mb-0 small"
+    >
+      {{ error() }}
+    </div>
+  }
+</div>

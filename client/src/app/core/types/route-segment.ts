@@ -45,6 +45,7 @@ export type RouteSegment = {
   visibility: 'public' | 'followers' | '' | 'private';
   description?: string;
   difficulty?: RouteSegmentDifficulty;
+  address_string?: string | null;
   filename: string;
   total_distance: number;
   min_elevation: number;
@@ -60,6 +61,66 @@ export type RouteSegment = {
   can_delete?: boolean;
   created_at: string;
   updated_at: string;
+};
+
+export type RouteSegmentFilterParams = {
+  q?: string;
+  category?: string;
+  difficulty?: RouteSegmentDifficulty;
+  min_distance?: number;
+  max_distance?: number;
+  min_elevation_gain?: number;
+  max_elevation_gain?: number;
+  bidirectional?: boolean;
+  circular?: boolean;
+  owner?: 'all' | 'mine';
+  order_by?: 'created_at' | 'total_distance' | 'total_up' | 'name';
+  order_dir?: 'asc' | 'desc';
+};
+
+export type RouteSegmentListParams = {
+  page?: number;
+  per_page?: number;
+} & RouteSegmentFilterParams;
+
+export type RouteSegmentMapParams = {
+  min_lat?: number;
+  min_lng?: number;
+  max_lat?: number;
+  max_lng?: number;
+  zoom?: number;
+} & RouteSegmentFilterParams;
+
+export type RouteSegmentMapFeatureProperties = {
+  id: number;
+  name: string;
+  category?: string;
+  difficulty?: RouteSegmentDifficulty;
+  address_string?: string;
+  total_distance: number;
+  total_up: number;
+  bidirectional: boolean;
+  circular: boolean;
+};
+
+export type RouteSegmentGeoJSONFeature = {
+  type: 'Feature';
+  id?: number | string;
+  geometry:
+    | {
+        type: 'Point';
+        coordinates: [number, number];
+      }
+    | {
+        type: 'LineString';
+        coordinates: [number, number][];
+      };
+  properties: RouteSegmentMapFeatureProperties;
+};
+
+export type RouteSegmentGeoJSON = {
+  type: 'FeatureCollection';
+  features: RouteSegmentGeoJSONFeature[];
 };
 
 export type MapPoint = {

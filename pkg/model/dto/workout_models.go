@@ -304,24 +304,24 @@ type CalendarEventResponse struct {
 // NewWorkoutResponse converts a database workout to API response
 func NewWorkoutResponse(w *model.Workout) WorkoutResponse {
 	wr := WorkoutResponse{
-		ID:              w.ID,
-		Date:            w.Date,
-		Dirty:           w.Dirty,
-		Name:            w.Name,
-		Notes:           w.Notes,
-		Type:            string(w.Type),
-		Creator:         w.Creator,
-		CustomType:      w.CustomType,
-		ProfileID:       w.ProfileID,
+		ID:                w.ID,
+		Date:              w.Date,
+		Dirty:             w.Dirty,
+		Name:              w.Name,
+		Notes:             w.Notes,
+		Type:              string(w.Type),
+		Creator:           w.Creator,
+		CustomType:        w.CustomType,
+		ProfileID:         w.ProfileID,
 		Visibility:        w.Visibility,
 		StoreOriginalFile: w.StoreOriginalFile,
 		MetricPreferences: w.EffectiveMetricPreferences(),
 		Locked:            w.Locked,
-		CreatedAt:       w.CreatedAt,
-		UpdatedAt:       w.UpdatedAt,
-		HasFile:         w.HasFile(),
-		HasTracks:       w.HasTracks(),
-		HasLocationData: w.HasTracks(),
+		CreatedAt:         w.CreatedAt,
+		UpdatedAt:         w.UpdatedAt,
+		HasFile:           w.HasFile(),
+		HasTracks:         w.HasTracks(),
+		HasLocationData:   w.HasTracks(),
 	}
 
 	// Add user data when profile/user info is available.

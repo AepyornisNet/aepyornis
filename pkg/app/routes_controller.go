@@ -202,6 +202,7 @@ func (a *App) registerRouteSegmentController(apiGroup *echo.Group) {
 
 	routeSegmentsGroup := apiGroup.Group("/route-segments")
 	routeSegmentsGroup.GET("", rsc.GetRouteSegments)
+	routeSegmentsGroup.GET("/map", rsc.GetRouteSegmentsMap)
 	routeSegmentsGroup.POST("", rsc.CreateRouteSegment)
 	routeSegmentsGroup.GET("/:id", rsc.GetRouteSegment)
 	routeSegmentsGroup.PUT("/:id", rsc.UpdateRouteSegment)

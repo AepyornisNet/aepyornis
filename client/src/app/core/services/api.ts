@@ -40,6 +40,10 @@ import {
   RouteSegment,
   RouteSegmentDetail,
   RouteSegmentDifficulty,
+  RouteSegmentFilterParams,
+  RouteSegmentGeoJSON,
+  RouteSegmentListParams,
+  RouteSegmentMapParams,
   RouteSegmentMatch,
 } from '../../core/types/route-segment';
 import {
@@ -512,8 +516,54 @@ export class Api {
   }
 
   // Route segments endpoints
+  private appendRouteSegmentFilterParams(
+    httpParams: HttpParams,
+    params?: RouteSegmentFilterParams,
+  ): HttpParams {
+    if (!params) {
+      return httpParams;
+    }
+    if (params.q) {
+      httpParams = httpParams.set('q', params.q);
+    }
+    if (params.category) {
+      httpParams = httpParams.set('category', params.category);
+    }
+    if (params.difficulty) {
+      httpParams = httpParams.set('difficulty', params.difficulty);
+    }
+    if (params.min_distance !== undefined) {
+      httpParams = httpParams.set('min_distance', params.min_distance.toString());
+    }
+    if (params.max_distance !== undefined) {
+      httpParams = httpParams.set('max_distance', params.max_distance.toString());
+    }
+    if (params.min_elevation_gain !== undefined) {
+      httpParams = httpParams.set('min_elevation_gain', params.min_elevation_gain.toString());
+    }
+    if (params.max_elevation_gain !== undefined) {
+      httpParams = httpParams.set('max_elevation_gain', params.max_elevation_gain.toString());
+    }
+    if (params.bidirectional !== undefined) {
+      httpParams = httpParams.set('bidirectional', params.bidirectional.toString());
+    }
+    if (params.circular !== undefined) {
+      httpParams = httpParams.set('circular', params.circular.toString());
+    }
+    if (params.owner) {
+      httpParams = httpParams.set('owner', params.owner);
+    }
+    if (params.order_by) {
+      httpParams = httpParams.set('order_by', params.order_by);
+    }
+    if (params.order_dir) {
+      httpParams = httpParams.set('order_dir', params.order_dir);
+    }
+    return httpParams;
+  }
+
   public getRouteSegments(
-    params?: PaginationParams,
+    params?: RouteSegmentListParams,
   ): Observable<PaginatedAPIResponse<RouteSegment>> {
     let httpParams = new HttpParams();
     if (params?.page) {
@@ -522,7 +572,33 @@ export class Api {
     if (params?.per_page) {
       httpParams = httpParams.set('per_page', params.per_page.toString());
     }
+    httpParams = this.appendRouteSegmentFilterParams(httpParams, params);
     return this.http.get<PaginatedAPIResponse<RouteSegment>>(`${this.baseUrl}/route-segments`, {
+      params: httpParams,
+    });
+  }
+
+  public getRouteSegmentsMap(
+    params?: RouteSegmentMapParams,
+  ): Observable<APIResponse<RouteSegmentGeoJSON>> {
+    let httpParams = new HttpParams();
+    if (params?.min_lat !== undefined) {
+      httpParams = httpParams.set('min_lat', params.min_lat.toString());
+    }
+    if (params?.min_lng !== undefined) {
+      httpParams = httpParams.set('min_lng', params.min_lng.toString());
+    }
+    if (params?.max_lat !== undefined) {
+      httpParams = httpParams.set('max_lat', params.max_lat.toString());
+    }
+    if (params?.max_lng !== undefined) {
+      httpParams = httpParams.set('max_lng', params.max_lng.toString());
+    }
+    if (params?.zoom !== undefined) {
+      httpParams = httpParams.set('zoom', params.zoom.toString());
+    }
+    httpParams = this.appendRouteSegmentFilterParams(httpParams, params);
+    return this.http.get<APIResponse<RouteSegmentGeoJSON>>(`${this.baseUrl}/route-segments/map`, {
       params: httpParams,
     });
   }
