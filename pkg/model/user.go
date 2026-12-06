@@ -48,8 +48,10 @@ type UserData struct {
 	TZ                       string            `json:"timezone"`                   // The user's preferred timezone
 	AutoImportDirectory      string            `json:"auto_import_directory"`      // The user's preferred directory for auto-import
 	DefaultWorkoutVisibility WorkoutVisibility `json:"default_workout_visibility"` // Default visibility for newly created workouts
-	PreferFullDate           bool              `json:"prefer_full_date"`           // Whether to show full dates in the workout details
-	APIActive                bool              `json:"api_active"`                 // Whether the user's API key is active
+	StoreOriginalFile        bool              `gorm:"default:true" json:"store_original_file"`
+	DefaultMetricPreferences MetricPreferences `gorm:"type:jsonb" json:"default_metric_preferences"`
+	PreferFullDate           bool              `json:"prefer_full_date"` // Whether to show full dates in the workout details
+	APIActive                bool              `json:"api_active"`       // Whether the user's API key is active
 
 	ActivityPub bool `json:"activity_pub"` // Whether the user has enabled ActivityPub federation
 	Active      bool `json:"active"`       // Whether the user is active
@@ -233,6 +235,15 @@ func (u *User) ResetDefaults() {
 	u.PreferredUnits.WeightRaw = "kg"
 	u.PreferredUnits.HeightRaw = "cm"
 	u.DefaultWorkoutVisibility = WorkoutVisibilityPrivate
+	u.StoreOriginalFile = true
+	u.DefaultMetricPreferences = DefaultMetricPreferences()
+}
+
+func (u *User) EffectiveDefaultMetricPreferences() MetricPreferences {
+	if u == nil {
+		return DefaultMetricPreferences()
+	}
+	return u.DefaultMetricPreferences.Normalize()
 }
 
 func (u *User) EffectiveDefaultWorkoutVisibility() WorkoutVisibility {

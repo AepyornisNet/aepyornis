@@ -33,6 +33,16 @@ func SyncWorkoutActivityPub(
 	}
 
 	if previousVisibility != nil && *previousVisibility == workout.Visibility {
+		// Still refresh existing outbox entry content/FIT if workout was updated (e.g. metric preferences).
+		entry, err := apOutboxRepo.GetEntryForWorkout(user.ID, workout.ID)
+		if err == nil && entry != nil && entry.APStatusWorkout != nil {
+			if fitContent, fitErr := aputil.GenerateWorkoutFIT(workout); fitErr == nil {
+				_ = db.Model(entry.APStatusWorkout).Updates(map[string]any{
+					"fit_content":  fitContent,
+					"note_content": aputil.WorkoutNoteContent(workout),
+				}).Error
+			}
+		}
 		return nil
 	}
 

@@ -10,6 +10,7 @@ import {
   FollowRequest,
   FullUserProfile,
   HammerheadConnectionStatus,
+  MetricPreferences,
   ProfileChangePasswordRequest,
   ProfileUpdateRequest,
   UserProfile,
@@ -353,6 +354,9 @@ export class Api {
       notes?: string;
       type?: string;
       visibility?: '' | 'followers' | 'public';
+      store_original_file?: boolean;
+      metric_preferences?: MetricPreferences;
+      purge_disabled_data?: boolean;
       custom_type?: string;
       equipment_ids?: number[];
     },
@@ -739,6 +743,15 @@ export class Api {
 
   public updateProfile(profile: ProfileUpdateRequest): Observable<APIResponse<FullUserProfile>> {
     return this.http.put<APIResponse<FullUserProfile>>(`${this.baseUrl}/profile`, profile);
+  }
+
+  public applyMetricPreferences(
+    purgeDisabledData: boolean,
+  ): Observable<APIResponse<{ updated_workouts: number }>> {
+    return this.http.post<APIResponse<{ updated_workouts: number }>>(
+      `${this.baseUrl}/profile/apply-metric-preferences`,
+      { purge_disabled_data: purgeDisabledData },
+    );
   }
 
   public changePassword(

@@ -75,6 +75,70 @@ export type UserWebpushSubscription = {
 
 export type NotificationType = 'follow_request' | 'workout_like' | 'workout_reply';
 
+export type MetricKey =
+  'heart-rate' | 'cadence' | 'speed' | 'power' | 'temperature' | 'elevation' | 'respiration-rate';
+
+export type MetricVisibility = '' | 'followers' | 'public';
+
+export type MetricPreference = {
+  store: boolean;
+  visibility: MetricVisibility;
+};
+
+export type MetricPreferences = Record<MetricKey, MetricPreference>;
+
+export const ALL_METRIC_KEYS: MetricKey[] = [
+  'heart-rate',
+  'cadence',
+  'speed',
+  'power',
+  'temperature',
+  'elevation',
+  'respiration-rate',
+];
+
+export function defaultMetricPreferences(): MetricPreferences {
+  return {
+    'heart-rate': { store: true, visibility: 'public' },
+    cadence: { store: true, visibility: 'public' },
+    speed: { store: true, visibility: 'public' },
+    power: { store: true, visibility: 'public' },
+    temperature: { store: true, visibility: 'public' },
+    elevation: { store: true, visibility: 'public' },
+    'respiration-rate': { store: true, visibility: 'public' },
+  };
+}
+
+export function normalizeMetricPreferences(
+  prefs?: Partial<MetricPreferences> | null,
+): MetricPreferences {
+  const base = defaultMetricPreferences();
+  if (!prefs) {
+    return base;
+  }
+  for (const key of ALL_METRIC_KEYS) {
+    const val = prefs[key];
+    if (val) {
+      base[key] = {
+        store: val.store ?? true,
+        visibility: val.visibility ?? 'public',
+      };
+    }
+  }
+  return base;
+}
+
+export function hasUnstoredWithOriginalFile(
+  storeOriginal: boolean,
+  prefs?: Partial<MetricPreferences> | null,
+): boolean {
+  if (!storeOriginal) {
+    return false;
+  }
+  const normalized = normalizeMetricPreferences(prefs);
+  return ALL_METRIC_KEYS.some((k) => !normalized[k].store);
+}
+
 export type ProfileSettings = {
   preferred_units: UserPreferredUnits;
   language: string;
@@ -84,6 +148,8 @@ export type ProfileSettings = {
   timezone: string;
   auto_import_directory: string;
   default_workout_visibility: '' | 'followers' | 'public';
+  store_original_file?: boolean;
+  default_metric_preferences?: MetricPreferences;
   api_active: boolean;
   api_key?: string;
   prefer_full_date: boolean;
@@ -125,6 +191,8 @@ export type ProfileUpdateRequest = {
   auto_import_directory: string;
   api_active: boolean;
   default_workout_visibility: '' | 'followers' | 'public';
+  store_original_file?: boolean;
+  default_metric_preferences?: MetricPreferences;
   prefer_full_date: boolean;
 };
 

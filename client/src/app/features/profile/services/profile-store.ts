@@ -4,9 +4,14 @@ import { form, maxLength, minLength, required, validate } from '@angular/forms/s
 import { Api } from '../../../core/services/api';
 import { AppConfig } from '../../../core/services/app-config';
 import {
+  defaultMetricPreferences,
   FollowRequest,
   FullUserProfile,
   HammerheadConnectionStatus,
+  MetricKey,
+  MetricPreferences,
+  MetricVisibility,
+  normalizeMetricPreferences,
 } from '../../../core/types/user';
 import { TranslateService } from '@ngx-translate/core';
 import { ThemeService } from '../../../core/services/theme';
@@ -32,6 +37,9 @@ export class ProfileStore {
   public readonly loadingHammerhead = signal(false);
   public readonly connectingHammerhead = signal(false);
   public readonly disconnectingHammerhead = signal(false);
+  public readonly storeOriginalFile = signal(true);
+  public readonly defaultMetricPreferences = signal<MetricPreferences>(defaultMetricPreferences());
+  public readonly applyingMetricPreferences = signal(false);
 
   public readonly profileModel = signal({
     name: '',
@@ -152,6 +160,11 @@ export class ProfileStore {
           },
         });
 
+        this.storeOriginalFile.set(response.results.profile.store_original_file ?? true);
+        this.defaultMetricPreferences.set(
+          normalizeMetricPreferences(response.results.profile.default_metric_preferences),
+        );
+
         this.themeService.setTheme(response.results.profile.theme);
         this.themeService.setMapStyle(response.results.profile.map_style);
       }
@@ -178,6 +191,8 @@ export class ProfileStore {
     try {
       const payload = {
         ...this.profileModel(),
+        store_original_file: this.storeOriginalFile(),
+        default_metric_preferences: this.defaultMetricPreferences(),
         auto_import_directory: this.appConfig.isAutoImportEnabled()
           ? this.profileModel().auto_import_directory
           : '',
@@ -186,6 +201,11 @@ export class ProfileStore {
       const response = await firstValueFrom(this.api.updateProfile(payload));
       if (response?.results) {
         this.profile.set(response.results);
+
+        this.storeOriginalFile.set(response.results.profile.store_original_file ?? true);
+        this.defaultMetricPreferences.set(
+          normalizeMetricPreferences(response.results.profile.default_metric_preferences),
+        );
 
         this.themeService.setTheme(response.results.profile.theme);
         this.themeService.setMapStyle(response.results.profile.map_style);
@@ -213,6 +233,44 @@ export class ProfileStore {
       );
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  public setDefaultMetricStore(key: MetricKey, store: boolean): void {
+    this.defaultMetricPreferences.update((prefs) => ({
+      ...prefs,
+      [key]: { ...prefs[key], store },
+    }));
+  }
+
+  public setDefaultMetricVisibility(key: MetricKey, visibility: MetricVisibility): void {
+    this.defaultMetricPreferences.update((prefs) => ({
+      ...prefs,
+      [key]: { ...prefs[key], visibility },
+    }));
+  }
+
+  public async applyMetricPreferencesToExistingWorkouts(purgeDisabledData: boolean): Promise<void> {
+    this.applyingMetricPreferences.set(true);
+    this.error.set(null);
+    this.successMessage.set(null);
+
+    try {
+      await this.saveProfile();
+      const res = await firstValueFrom(this.api.applyMetricPreferences(purgeDisabledData));
+      const count = res?.results?.updated_workouts ?? 0;
+      this.successMessage.set(
+        this.translate.instant('Updated {{count}} existing workouts', { count }),
+      );
+      setTimeout(() => this.successMessage.set(null), 4000);
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to update existing workouts: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.applyingMetricPreferences.set(false);
     }
   }
 

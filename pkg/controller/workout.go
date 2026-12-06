@@ -220,6 +220,9 @@ func (wc *workoutController) GetWorkouts(c *echo.Context) error {
 	}
 
 	results := dto.NewWorkoutsResponse(workouts)
+	for i := range workouts {
+		dto.RedactWorkoutResponse(&results[i], workouts[i].EffectiveMetricPreferences(), workoutViewerAudience(wc.db, user, workouts[i]))
+	}
 	published, err := wc.apOutboxRepo.PublishedMap(user.Profile.ID, workoutIDs(workouts))
 	if err == nil {
 		applyPublishedFlags(results, published)
@@ -293,6 +296,8 @@ func (wc *workoutController) GetWorkout(c *echo.Context) error {
 	}
 
 	result := dto.NewWorkoutDetailResponse(workout, records, powerRecords)
+	audience := workoutViewerAudience(wc.db, user, workout)
+	dto.RedactWorkoutDetailResponse(&result, workout.EffectiveMetricPreferences(), audience)
 	ownerUserID := workoutOwnerUserID(workout)
 	published, err := wc.apOutboxRepo.PublishedMap(ownerUserID, []uint64{workout.ID})
 	if err == nil {
@@ -715,9 +720,11 @@ func (wc *workoutController) GetWorkoutBreakdown(c *echo.Context) error {
 	preferLaps := (params.Mode == "" || params.Mode == "auto" || params.Mode == "laps") && len(workout.Laps) > 1
 
 	if preferLaps {
+		items := dto.NewWorkoutBreakdownItemsFromLaps(workout.Laps, workout.Records)
+		dto.RedactBreakdownItems(items, workout.EffectiveMetricPreferences(), workoutViewerAudience(wc.db, requester, workout))
 		resp.Results = dto.WorkoutBreakdownResponse{
 			Mode:  "laps",
-			Items: dto.NewWorkoutBreakdownItemsFromLaps(workout.Laps, workout.Records),
+			Items: items,
 		}
 
 		return c.JSON(http.StatusOK, resp)
@@ -732,9 +739,11 @@ func (wc *workoutController) GetWorkoutBreakdown(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
+	items := dto.NewWorkoutBreakdownItemsFromUnit(breakdown.Items, params.Count)
+	dto.RedactBreakdownItems(items, workout.EffectiveMetricPreferences(), workoutViewerAudience(wc.db, requester, workout))
 	resp.Results = dto.WorkoutBreakdownResponse{
 		Mode:  "unit",
-		Items: dto.NewWorkoutBreakdownItemsFromUnit(breakdown.Items, params.Count),
+		Items: items,
 	}
 
 	return c.JSON(http.StatusOK, resp)
@@ -792,6 +801,8 @@ func (wc *workoutController) GetWorkoutRangeStats(c *echo.Context) error {
 	if !ok {
 		return renderApiError(c, http.StatusBadRequest, errors.New("invalid range"))
 	}
+
+	dto.RedactRangeStats(&stats, workout.EffectiveMetricPreferences(), workoutViewerAudience(wc.db, currentUser(c), workout))
 
 	resp := dto.Response[dto.WorkoutRangeStatsResponse]{
 		Results: dto.NewWorkoutRangeStatsResponse(stats, startIdx, endIdx),
@@ -1057,6 +1068,12 @@ func (wc *workoutController) createWorkoutManual(c *echo.Context, user *model.Us
 	if d.Visibility == nil {
 		workout.Visibility = user.EffectiveDefaultWorkoutVisibility()
 	}
+	if d.StoreOriginalFile == nil {
+		workout.StoreOriginalFile = user.StoreOriginalFile
+	}
+	if len(d.MetricPreferences) == 0 {
+		workout.MetricPreferences = user.EffectiveDefaultMetricPreferences()
+	}
 
 	workout.Profile = &user.Profile
 	workout.ProfileID = user.Profile.ID
@@ -1199,6 +1216,9 @@ func (wc *workoutController) GetRecentWorkouts(c *echo.Context) error {
 	}
 
 	results := dto.NewWorkoutsResponse(workouts)
+	for i := range workouts {
+		dto.RedactWorkoutResponse(&results[i], workouts[i].EffectiveMetricPreferences(), workoutViewerAudience(wc.db, requester, workouts[i]))
+	}
 
 	counts, err := wc.workoutLikeRepo.CountMapByWorkoutIDs(workoutIDs(workouts))
 	if err == nil {
@@ -1298,6 +1318,13 @@ func (wc *workoutController) UpdateWorkout(c *echo.Context) error {
 
 	if err := workout.Save(wc.db); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	if d.PurgeDisabledData != nil && *d.PurgeDisabledData {
+		workout.StripUnstoredMetrics()
+		if err := purgeWorkoutDisabledData(wc.db, workout); err != nil {
+			return renderApiError(c, http.StatusInternalServerError, err)
+		}
 	}
 
 	if err := model.PreloadWorkoutDetails(wc.db).Preload("Equipment").First(&workout, workout.ID).Error; err != nil {
@@ -1400,23 +1427,106 @@ func (wc *workoutController) RefreshWorkout(c *echo.Context) error {
 // @Failure      404  {object}  dto.Response[string]
 // @Router       /workouts/{id}/download [get]
 func (wc *workoutController) DownloadWorkout(c *echo.Context) error {
-	workout, err := wc.getOwnedWorkout(c)
+	workout, err := wc.getReadableWorkout(c, true)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
-	if !workout.HasFile() {
+	audience := workoutViewerAudience(wc.db, currentUser(c), workout)
+	if audience == model.WorkoutAudienceOwner && workout.HasFile() {
+		basename := workout.File.Filename
+		if basename == "" {
+			basename = "workout_" + strconv.FormatUint(workout.ID, 10) + ".gpx"
+		}
+
+		c.Response().Header().Set(echo.HeaderContentDisposition, "attachment; filename=\""+basename+"\"")
+		return c.Blob(http.StatusOK, "application/binary", workout.File.Content)
+	}
+
+	fitBytes, err := aputil.GenerateWorkoutFITForAudience(workout, audience)
+	if err != nil {
 		return renderApiError(c, http.StatusNotFound, errors.New("workout has no file"))
 	}
 
-	basename := workout.File.Filename
-	if basename == "" {
-		basename = "workout_" + strconv.FormatUint(workout.ID, 10) + ".gpx"
+	basename := aputil.WorkoutFITFilename(workout)
+	c.Response().Header().Set(echo.HeaderContentDisposition, "attachment; filename=\""+basename+"\"")
+	return c.Blob(http.StatusOK, aputil.FitMIMEType, fitBytes)
+}
+
+func workoutViewerAudience(db *gorm.DB, viewer *model.User, workout *model.Workout) model.WorkoutVisibility {
+	if viewer == nil || workout == nil {
+		return model.WorkoutVisibilityPublic
+	}
+	if viewer.Profile.ID != 0 && viewer.Profile.ID == workout.ProfileID {
+		return model.WorkoutAudienceOwner
+	}
+	if viewer.Profile.ID != 0 && workout.ProfileID != 0 {
+		var count int64
+		if err := db.Model(&model.Follower{}).
+			Where("profile_id = ? AND following_profile_id = ? AND approved = ?", viewer.Profile.ID, workout.ProfileID, true).
+			Count(&count).Error; err == nil && count > 0 {
+			return model.WorkoutVisibilityFollowers
+		}
+	}
+	return model.WorkoutVisibilityPublic
+}
+
+func purgeWorkoutDisabledData(db *gorm.DB, w *model.Workout) error {
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.Workout{}).Where("id = ?", w.ID).Updates(map[string]any{
+			"store_original_file": w.StoreOriginalFile,
+			"metric_preferences":  w.MetricPreferences,
+			"extra_metrics":       w.ExtraMetrics,
+		}).Error; err != nil {
+			return err
+		}
+
+		if !w.StoreOriginalFile {
+			if err := tx.Where("workout_id = ?", w.ID).Delete(&model.WorkoutFile{}).Error; err != nil {
+				return err
+			}
+			w.File = nil
+		}
+
+		if w.Stats != nil && w.Stats.ID != 0 {
+			if err := tx.Save(w.Stats).Error; err != nil {
+				return err
+			}
+		}
+
+		for i := range w.Laps {
+			if w.Laps[i].Stats != nil && w.Laps[i].Stats.ID != 0 {
+				if err := tx.Save(w.Laps[i].Stats).Error; err != nil {
+					return err
+				}
+			}
+		}
+
+		prefs := w.EffectiveMetricPreferences()
+		if !prefs.ShouldStore(model.MetricElevation) {
+			if err := tx.Where("workout_id = ?", w.ID).Delete(&model.WorkoutClimb{}).Error; err != nil {
+				return err
+			}
+		}
+
+		for i := range w.Records {
+			if err := tx.Model(&model.WorkoutRecord{}).
+				Where("workout_id = ? AND sort_order = ?", w.ID, w.Records[i].SortOrder).
+				Updates(map[string]any{
+					"elevation":     w.Records[i].Elevation,
+					"slope_grade":   w.Records[i].SlopeGrade,
+					"extra_metrics": w.Records[i].ExtraMetrics,
+				}).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}); err != nil {
+		return err
 	}
 
-	c.Response().Header().Set(echo.HeaderContentDisposition, "attachment; filename=\""+basename+"\"")
-
-	return c.Blob(http.StatusOK, "application/binary", workout.File.Content)
+	return w.UpdateRecords(db)
 }
 
 // DownloadWorkoutAttachment downloads a workout attachment

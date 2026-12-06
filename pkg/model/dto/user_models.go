@@ -50,6 +50,8 @@ type ProfileSettings struct {
 	Timezone                 string                   `json:"timezone"`
 	AutoImportDirectory      string                   `json:"auto_import_directory"`
 	DefaultWorkoutVisibility model.WorkoutVisibility  `json:"default_workout_visibility"`
+	StoreOriginalFile        bool                     `json:"store_original_file"`
+	DefaultMetricPreferences model.MetricPreferences  `json:"default_metric_preferences"`
 	APIActive                bool                     `json:"api_active"`
 	APIKey                   string                   `json:"api_key,omitempty"` // #nosec G117 -- API response key is intentionally named api_key
 	PreferFullDate           bool                     `json:"prefer_full_date"`
@@ -237,6 +239,8 @@ func NewUserProfileResponse(u *model.User) UserProfileResponse {
 			Timezone:                 u.TZ,
 			AutoImportDirectory:      u.AutoImportDirectory,
 			DefaultWorkoutVisibility: u.EffectiveDefaultWorkoutVisibility(),
+			StoreOriginalFile:        u.StoreOriginalFile,
+			DefaultMetricPreferences: u.EffectiveDefaultMetricPreferences(),
 			APIActive:                u.APIActive,
 			PreferFullDate:           u.PreferFullDate,
 		},

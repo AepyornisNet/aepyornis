@@ -7,6 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
 import { form, FormField, FormRoot, max, min, required, validate } from '@angular/forms/signals';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -17,6 +18,15 @@ import {
 } from '../../../../core/components/file-upload-list/file-upload-list';
 import { Equipment } from '../../../../core/types/equipment';
 import {
+  ALL_METRIC_KEYS,
+  defaultMetricPreferences,
+  hasUnstoredWithOriginalFile,
+  MetricKey,
+  MetricPreferences,
+  MetricVisibility,
+  normalizeMetricPreferences,
+} from '../../../../core/types/user';
+import {
   getWorkoutTypeConfig,
   WORKOUT_TYPES,
   WorkoutTypeConfig,
@@ -25,7 +35,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-workout-create',
-  imports: [FormField, FormRoot, FileUploadList, TranslatePipe],
+  imports: [FormField, FormRoot, FormsModule, FileUploadList, TranslatePipe],
   templateUrl: './workout-create.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -48,6 +58,13 @@ export class WorkoutCreate implements OnInit {
   public readonly equipment = signal<Equipment[]>([]);
 
   public readonly defaultVisibility = signal<'' | 'followers' | 'public'>('');
+  public readonly metricKeys = ALL_METRIC_KEYS;
+  public readonly storeOriginalFile = signal(true);
+  public readonly metricPreferences = signal<MetricPreferences>(defaultMetricPreferences());
+  public readonly purgeDisabledData = signal(false);
+  public readonly showOriginalFileWarning = computed(() =>
+    hasUnstoredWithOriginalFile(this.storeOriginalFile(), this.metricPreferences()),
+  );
 
   // File upload form
   public readonly uploadFiles = signal<UploadFileItem[]>([]);
@@ -193,6 +210,10 @@ export class WorkoutCreate implements OnInit {
         const durationHours = Math.floor(totalSeconds / 3600);
         const durationMinutes = Math.floor((totalSeconds % 3600) / 60);
         const durationSeconds = totalSeconds % 60;
+
+        this.storeOriginalFile.set(workout.store_original_file ?? true);
+        this.metricPreferences.set(normalizeMetricPreferences(workout.metric_preferences));
+        this.purgeDisabledData.set(false);
 
         // Update form with workout data
         this.manualWorkoutModel.set({
@@ -403,6 +424,9 @@ export class WorkoutCreate implements OnInit {
         repetitions?: number;
         weight?: number;
         custom_type?: string;
+        store_original_file?: boolean;
+        metric_preferences?: MetricPreferences;
+        purge_disabled_data?: boolean;
       } = {
         name: formValue.name,
         date: formValue.date,
@@ -411,6 +435,9 @@ export class WorkoutCreate implements OnInit {
         visibility: formValue.visibility,
         notes: formValue.notes,
         equipment_ids: formValue.equipment_ids,
+        store_original_file: this.storeOriginalFile(),
+        metric_preferences: this.metricPreferences(),
+        purge_disabled_data: this.editMode() ? this.purgeDisabledData() : undefined,
       };
 
       if (this.showLocation()) {
@@ -474,5 +501,38 @@ export class WorkoutCreate implements OnInit {
 
   public navigateToWorkouts(): void {
     this.router.navigate(['/workouts']);
+  }
+
+  public setMetricStore(key: MetricKey, store: boolean): void {
+    this.metricPreferences.update((prefs) => ({
+      ...prefs,
+      [key]: { ...prefs[key], store },
+    }));
+  }
+
+  public setMetricVisibility(key: MetricKey, visibility: MetricVisibility): void {
+    this.metricPreferences.update((prefs) => ({
+      ...prefs,
+      [key]: { ...prefs[key], visibility },
+    }));
+  }
+
+  public metricLabel(key: MetricKey): string {
+    switch (key) {
+      case 'heart-rate':
+        return 'Heart rate';
+      case 'cadence':
+        return 'Cadence';
+      case 'speed':
+        return 'Speed';
+      case 'power':
+        return 'Power';
+      case 'temperature':
+        return 'Temperature';
+      case 'elevation':
+        return 'Elevation';
+      case 'respiration-rate':
+        return 'Respiration rate';
+    }
   }
 }
