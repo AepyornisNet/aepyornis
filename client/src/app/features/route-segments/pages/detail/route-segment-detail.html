@@ -390,8 +390,8 @@
         </div>
       </div>
 
-      <div class="card-body p-0">
-        @if (matchesLoading()) {
+      <div class="card-body p-0 position-relative">
+        @if (matchesLoading() && matches().length === 0) {
           <div class="d-flex justify-content-center align-items-center py-4">
             <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
           </div>
@@ -400,7 +400,15 @@
             {{ 'No workout matches found.' | translate }}
           </div>
         } @else {
-          <div class="table-responsive">
+          @if (matchesLoading()) {
+            <div
+              class="position-absolute top-0 start-0 w-100 h-100 d-flex justify-content-center align-items-center bg-body bg-opacity-50"
+              style="z-index: 2"
+            >
+              <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+            </div>
+          }
+          <div class="table-responsive" [class.opacity-50]="matchesLoading()">
             <table class="table table-hover align-middle mb-0">
               <thead class="text-body-secondary small text-uppercase">
                 <tr>
@@ -458,14 +466,16 @@
               <div class="btn-group btn-group-sm">
                 <button
                   class="btn btn-outline-secondary"
-                  [disabled]="matchesPage() <= 1"
+                  type="button"
+                  [disabled]="matchesLoading() || matchesPage() <= 1"
                   (click)="changeMatchesPage(matchesPage() - 1)"
                 >
                   {{ 'Previous' | translate }}
                 </button>
                 <button
                   class="btn btn-outline-secondary"
-                  [disabled]="matchesPage() >= matchesTotalPages()"
+                  type="button"
+                  [disabled]="matchesLoading() || matchesPage() >= matchesTotalPages()"
                   (click)="changeMatchesPage(matchesPage() + 1)"
                 >
                   {{ 'Next' | translate }}
