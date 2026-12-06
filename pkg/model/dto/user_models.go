@@ -20,22 +20,23 @@ type UserIdentityResponse struct {
 
 // UserProfileResponse represents user profile info in API v2 responses
 type UserProfileResponse struct {
-	ID          uint64                 `json:"id"`
-	Email       string                 `json:"email"`
-	Username    string                 `json:"username"`
-	Domain      *string                `json:"domain,omitempty"`
-	Name        string                 `json:"name"`
-	Birthdate   *time.Time             `json:"birthdate,omitempty"`
-	ActivityPub bool                   `json:"activity_pub"`
-	Active      bool                   `json:"active"`
-	Admin       bool                   `json:"admin"`
-	HasPassword bool                   `json:"has_password"`
-	LastVersion string                 `json:"last_version"`
-	CreatedAt   time.Time              `json:"created_at"`
-	UpdatedAt   time.Time              `json:"updated_at"`
-	Profile     *ProfileSettings       `json:"profile,omitempty"`
-	Identities  []UserIdentityResponse `json:"identities,omitempty"`
-	Token       string                 `json:"token,omitempty"`
+	ID            uint64                 `json:"id"`
+	Email         string                 `json:"email"`
+	Username      string                 `json:"username"`
+	Domain        *string                `json:"domain,omitempty"`
+	Name          string                 `json:"name"`
+	Birthdate     *time.Time             `json:"birthdate,omitempty"`
+	ActivityPub   bool                   `json:"activity_pub"`
+	Active        bool                   `json:"active"`
+	Admin         bool                   `json:"admin"`
+	HasPassword   bool                   `json:"has_password"`
+	WorkoutsCount int64                  `json:"workouts_count,omitempty"`
+	LastVersion   string                 `json:"last_version"`
+	CreatedAt     time.Time              `json:"created_at"`
+	UpdatedAt     time.Time              `json:"updated_at"`
+	Profile       *ProfileSettings       `json:"profile,omitempty"`
+	Identities    []UserIdentityResponse `json:"identities,omitempty"`
+	Token         string                 `json:"token,omitempty"`
 }
 
 // TODO: Remove duplicate fields between UserProfileResponse and ProfileSettings
@@ -66,6 +67,7 @@ type AppInfoResponse struct {
 	AutoImportEnabled     bool     `json:"auto_import_enabled"`
 	ActivityPubActive     bool     `json:"activity_pub_active"`
 	FediverseLoginEnabled bool     `json:"fediverse_login_enabled"`
+	AutoActivateUsers     bool     `json:"auto_activate_users"`
 	OAuthIssuer           string   `json:"oauth_issuer,omitempty"`
 	NotificationProviders []string `json:"notification_providers"`
 	WebpushPublicKey      *string  `json:"webpush_public_key,omitempty"`

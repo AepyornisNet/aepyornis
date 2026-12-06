@@ -14,6 +14,12 @@
     </div>
   }
 
+  @if (successMessage()) {
+    <div class="alert alert-success" role="alert">
+      {{ successMessage() }}
+    </div>
+  }
+
   @if (loading()) {
     <div class="text-center py-5">
       <div class="spinner-border text-primary" role="status">
@@ -74,10 +80,24 @@
               [formField]="userForm.admin"
             />
             <label class="form-check-label" for="admin"> {{ 'Admin' | translate }} </label>
+            @if (isSelf()) {
+              <div class="form-text">
+                {{ 'You cannot remove your own active or admin status.' | translate }}
+              </div>
+            }
           </div>
 
+          @if (user()!.identities && user()!.identities!.length > 0) {
+            <div class="mb-3 pt-2 border-top">
+              <div class="small fw-medium mb-1">{{ 'Linked Fediverse Accounts' | translate }}</div>
+              @for (id of user()!.identities!; track id.id) {
+                <div class="small text-muted">@{{ id.username }}@{{ id.instance }}</div>
+              }
+            </div>
+          }
+
           <!-- Actions -->
-          <div class="d-flex gap-2 pt-3">
+          <div class="d-flex flex-wrap gap-2 pt-3">
             <button
               class="btn btn-primary"
               type="submit"
@@ -94,7 +114,15 @@
                 {{ 'Update user' | translate }}
               }
             </button>
-            <a class="btn btn-secondary" routerLink="/admin/accounts">
+            <button
+              class="btn btn-outline-danger"
+              type="button"
+              [disabled]="revokingSessions()"
+              (click)="revokeAllSessions()"
+            >
+              {{ 'Revoke all sessions' | translate }}
+            </button>
+            <a class="btn btn-secondary ms-auto" routerLink="/admin/accounts">
               {{ 'Cancel' | translate }}
             </a>
           </div>

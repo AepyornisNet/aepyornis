@@ -4,6 +4,12 @@
   </div>
 }
 
+@if (successMessage()) {
+  <div class="alert alert-success" role="alert">
+    {{ successMessage() }}
+  </div>
+}
+
 @if (loading()) {
   <div class="text-center py-5">
     <div class="spinner-border text-primary" role="status">
@@ -46,6 +52,30 @@
           />
           <label class="form-check-label" for="socials_disabled">
             {{ 'Disable social sharing buttons' | translate }}
+          </label>
+        </div>
+
+        <div class="mb-3 form-check">
+          <input
+            class="form-check-input"
+            id="fediverse_login_enabled"
+            type="checkbox"
+            [formField]="configForm.fediverse_login_enabled"
+          />
+          <label class="form-check-label" for="fediverse_login_enabled">
+            {{ 'Enable Fediverse login' | translate }}
+          </label>
+        </div>
+
+        <div class="mb-3 form-check">
+          <input
+            class="form-check-input"
+            id="auto_activate_users"
+            type="checkbox"
+            [formField]="configForm.auto_activate_users"
+          />
+          <label class="form-check-label" for="auto_activate_users">
+            {{ 'Automatically activate newly registered accounts' | translate }}
           </label>
         </div>
 

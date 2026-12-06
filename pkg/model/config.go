@@ -20,6 +20,7 @@ type UserConfig struct {
 	RegistrationDisabled  bool `mapstructure:"registration_disabled" json:"registration_disabled"`
 	SocialsDisabled       bool `mapstructure:"socials_disabled" json:"socials_disabled"`
 	FediverseLoginEnabled bool `mapstructure:"fediverse_login_enabled" json:"fediverse_login_enabled"`
+	AutoActivateUsers     bool `mapstructure:"auto_activate_users" json:"auto_activate_users"`
 }
 
 // EnvConfig are options that are read from the config file or environment only

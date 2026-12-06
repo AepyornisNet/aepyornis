@@ -251,6 +251,7 @@ func (a *App) apiV2AppInfoHandler(c *echo.Context) error {
 			AutoImportEnabled:     a.Config.AutoImportEnabled,
 			ActivityPubActive:     a.Config.ActivityPubActive,
 			FediverseLoginEnabled: a.Config.FediverseLoginEnabled,
+			AutoActivateUsers:     a.Config.AutoActivateUsers,
 			OAuthIssuer:           do.MustInvoke[service.TokenService](a.injector).Issuer(),
 			NotificationProviders: a.Config.AvailableNotificationProviders(),
 			LegalNoticeLanguages:  getAvailableLanguages(a.Config.LegalNoticePath),

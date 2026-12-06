@@ -214,7 +214,7 @@ func (ac *authController) Register(c *echo.Context) error {
 	u := &model.User{
 		UserData: model.UserData{
 			Admin:  false,
-			Active: false,
+			Active: ac.cfg.AutoActivateUsers,
 		},
 		UserSecrets: model.UserSecrets{Email: email},
 	}
@@ -247,6 +247,14 @@ func (ac *authController) Register(c *echo.Context) error {
 		subject := "New user registration requires activation"
 		msg := fmt.Sprintf("A new user %s (%s) has registered and requires account activation.", u.Profile.Username, u.Email)
 		_ = ac.notificationService.SendAdminEmail(c.Request().Context(), subject, msg)
+	}
+
+	if u.Active {
+		return c.JSON(http.StatusCreated, dto.Response[map[string]string]{
+			Results: map[string]string{
+				"message": "Your account has been created and is ready to sign in",
+			},
+		})
 	}
 
 	return c.JSON(http.StatusCreated, dto.Response[map[string]string]{
@@ -433,10 +441,17 @@ func (ac *authController) FediverseCallback(c *echo.Context) error {
 		return c.Redirect(http.StatusFound, ac.loginErrorRedirect("Failed to create account from Fediverse"))
 	}
 
-	if ac.cfg.AdminEmail != "" {
+	if !newUser.Active && ac.cfg.AdminEmail != "" {
 		subject := "New Fediverse user registration requires activation"
 		msg := fmt.Sprintf("A new user %s (@%s@%s) has registered via Fediverse and requires account activation.", newUser.Profile.Username, acct.Username, instanceHost)
 		_ = ac.notificationService.SendAdminEmail(ctx, subject, msg)
+	}
+
+	if newUser.Active {
+		if _, err := ac.issueWebSession(c, newUser); err != nil {
+			return c.Redirect(http.StatusFound, ac.loginErrorRedirect("Failed to create session"))
+		}
+		return c.Redirect(http.StatusFound, returnURL)
 	}
 
 	return c.Redirect(http.StatusFound, ac.webPath("/login?registered=pending"))
@@ -507,7 +522,7 @@ func (ac *authController) registerFediverseUser(instanceHost string, acct *servi
 	u := &model.User{
 		UserData: model.UserData{
 			Admin:  false,
-			Active: false,
+			Active: ac.cfg.AutoActivateUsers,
 		},
 	}
 	u.ResetDefaults()

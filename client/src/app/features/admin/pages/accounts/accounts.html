@@ -12,42 +12,178 @@
   </div>
 } @else {
   <div class="card shadow-sm">
-    <div class="card-header">
+    <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
       <h3 class="h5 mb-0">
-        {{ 'Manage users ({{count}})' | translate: { count: users().length } }}
+        {{ 'Manage users ({{count}})' | translate: { count: filteredUsers().length } }}
       </h3>
+      <button
+        class="btn btn-sm btn-primary"
+        type="button"
+        (click)="showCreateForm.set(!showCreateForm())"
+      >
+        {{ showCreateForm() ? ('Cancel' | translate) : ('Create user' | translate) }}
+      </button>
     </div>
+
     <div class="card-body">
+      @if (showCreateForm()) {
+        <form class="border rounded p-3 mb-4 bg-body-tertiary" (ngSubmit)="createUser()">
+          <h4 class="h6 mb-3">{{ 'Create new user' | translate }}</h4>
+          <div class="row g-2">
+            <div class="col-md-6">
+              <input
+                class="form-control form-control-sm"
+                name="newUsername"
+                required
+                type="text"
+                [placeholder]="'Username' | translate"
+                [(ngModel)]="newUsername"
+              />
+            </div>
+            <div class="col-md-6">
+              <input
+                class="form-control form-control-sm"
+                name="newName"
+                type="text"
+                [placeholder]="'Display name' | translate"
+                [(ngModel)]="newName"
+              />
+            </div>
+            <div class="col-md-6">
+              <input
+                class="form-control form-control-sm"
+                name="newEmail"
+                type="email"
+                [placeholder]="'Email (optional)' | translate"
+                [(ngModel)]="newEmail"
+              />
+            </div>
+            <div class="col-md-6">
+              <input
+                class="form-control form-control-sm"
+                name="newPassword"
+                type="password"
+                [placeholder]="'Password (optional)' | translate"
+                [(ngModel)]="newPassword"
+              />
+            </div>
+            <div class="col-12 d-flex align-items-center gap-4 mt-2">
+              <div class="form-check">
+                <input
+                  class="form-check-input"
+                  id="newActive"
+                  name="newActive"
+                  type="checkbox"
+                  [(ngModel)]="newActive"
+                />
+                <label class="form-check-label" for="newActive">{{ 'Active' | translate }}</label>
+              </div>
+              <div class="form-check">
+                <input
+                  class="form-check-input"
+                  id="newAdmin"
+                  name="newAdmin"
+                  type="checkbox"
+                  [(ngModel)]="newAdmin"
+                />
+                <label class="form-check-label" for="newAdmin">{{ 'Admin' | translate }}</label>
+              </div>
+              <button
+                class="btn btn-sm btn-success ms-auto"
+                type="submit"
+                [disabled]="!newUsername.trim() || creatingUser()"
+              >
+                {{ 'Create' | translate }}
+              </button>
+            </div>
+          </div>
+        </form>
+      }
+
+      <!-- Search & Filter -->
+      <div class="row g-2 mb-3">
+        <div class="col-md-7">
+          <input
+            class="form-control form-control-sm"
+            type="search"
+            [ngModel]="searchQuery()"
+            [placeholder]="'Search by username, name, or email...' | translate"
+            (ngModelChange)="searchQuery.set($event)"
+          />
+        </div>
+        <div class="col-md-5">
+          <select
+            class="form-select form-select-sm"
+            [ngModel]="statusFilter()"
+            (ngModelChange)="statusFilter.set($event)"
+          >
+            <option value="all">{{ 'All users' | translate }}</option>
+            <option value="active">{{ 'Active only' | translate }}</option>
+            <option value="pending">{{ 'Pending activation' | translate }}</option>
+            <option value="admins">{{ 'Admins only' | translate }}</option>
+          </select>
+        </div>
+      </div>
+
       <div class="table-responsive">
-        <table class="table table-hover">
+        <table class="table table-hover align-middle">
           <thead>
             <tr>
               <th scope="col">{{ 'Username' | translate }}</th>
               <th scope="col">{{ 'Name' | translate }}</th>
+              <th scope="col">{{ 'Auth' | translate }}</th>
+              <th scope="col">{{ 'Workouts' | translate }}</th>
               <th scope="col">{{ 'Active' | translate }}</th>
               <th scope="col">{{ 'Admin' | translate }}</th>
+              <th scope="col">{{ 'Created' | translate }}</th>
               <th scope="col">{{ 'Actions' | translate }}</th>
             </tr>
           </thead>
           <tbody>
-            @for (user of users(); track user.id) {
+            @for (user of filteredUsers(); track user.id) {
               <tr>
                 <td>{{ user.username }}</td>
-                <td>{{ user.name }}</td>
                 <td>
-                  @if (user.active) {
-                    <span class="text-success">✓</span>
-                  } @else {
-                    <span class="text-danger">✗</span>
+                  <div>{{ user.name }}</div>
+                  @if (user.email) {
+                    <div class="small text-muted">{{ user.email }}</div>
                   }
+                </td>
+                <td>
+                  <div class="d-flex flex-wrap gap-1">
+                    @if (user.has_password) {
+                      <span class="badge bg-secondary-subtle text-body">{{
+                        'Password' | translate
+                      }}</span>
+                    }
+                    @if (user.identities && user.identities.length > 0) {
+                      <span class="badge bg-info-subtle text-body">{{
+                        'Fediverse' | translate
+                      }}</span>
+                    }
+                  </div>
+                </td>
+                <td>{{ user.workouts_count ?? 0 }}</td>
+                <td>
+                  <button
+                    class="btn btn-sm py-0 px-2"
+                    type="button"
+                    [class.btn-outline-success]="user.active"
+                    [class.btn-outline-warning]="!user.active"
+                    [disabled]="user.id === currentUserId() || togglingUserId() === user.id"
+                    (click)="toggleActive(user)"
+                  >
+                    {{ user.active ? ('Active' | translate) : ('Pending' | translate) }}
+                  </button>
                 </td>
                 <td>
                   @if (user.admin) {
                     <span class="text-success">✓</span>
                   } @else {
-                    <span class="text-danger">✗</span>
+                    <span class="text-muted">—</span>
                   }
                 </td>
+                <td class="small text-muted">{{ user.created_at | date: 'shortDate' }}</td>
                 <td>
                   <div class="d-flex gap-2">
                     <a
@@ -57,31 +193,33 @@
                     >
                       <app-icon name="edit" size="20" />
                     </a>
-                    @if (deleteConfirm() === user.id) {
-                      <span class="text-muted small me-2">{{ 'Delete?' | translate }}</span>
-                      <button
-                        class="btn btn-sm btn-link text-danger p-0"
-                        type="button"
-                        (click)="deleteUser(user.id)"
-                      >
-                        {{ 'Yes' | translate }}
-                      </button>
-                      <button
-                        class="btn btn-sm btn-link text-secondary p-0"
-                        type="button"
-                        (click)="cancelDelete()"
-                      >
-                        {{ 'No' | translate }}
-                      </button>
-                    } @else {
-                      <button
-                        class="btn btn-sm btn-link text-danger p-0"
-                        type="button"
-                        [title]="'Delete user' | translate"
-                        (click)="confirmDelete(user.id)"
-                      >
-                        <app-icon name="delete" size="20" />
-                      </button>
+                    @if (user.id !== currentUserId()) {
+                      @if (deleteConfirm() === user.id) {
+                        <span class="text-muted small me-2">{{ 'Delete?' | translate }}</span>
+                        <button
+                          class="btn btn-sm btn-link text-danger p-0"
+                          type="button"
+                          (click)="deleteUser(user.id)"
+                        >
+                          {{ 'Yes' | translate }}
+                        </button>
+                        <button
+                          class="btn btn-sm btn-link text-secondary p-0"
+                          type="button"
+                          (click)="cancelDelete()"
+                        >
+                          {{ 'No' | translate }}
+                        </button>
+                      } @else {
+                        <button
+                          class="btn btn-sm btn-link text-danger p-0"
+                          type="button"
+                          [title]="'Delete user' | translate"
+                          (click)="confirmDelete(user.id)"
+                        >
+                          <app-icon name="delete" size="20" />
+                        </button>
+                      }
                     }
                   </div>
                 </td>

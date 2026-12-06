@@ -130,10 +130,16 @@ func (a *App) registerAdminController(apiGroup *echo.Group) {
 	adminGroup := apiGroup.Group("/admin")
 	adminGroup.Use(a.ValidateAdminMiddleware)
 
+	adminGroup.GET("/overview", ac.GetOverview)
 	adminGroup.GET("/users", ac.GetUsers)
+	adminGroup.POST("/users", ac.CreateUser)
 	adminGroup.GET("/users/:id", ac.GetUser)
 	adminGroup.PUT("/users/:id", ac.UpdateUser)
 	adminGroup.DELETE("/users/:id", ac.DeleteUser)
+	adminGroup.DELETE("/users/:id/sessions", ac.RevokeUserSessions)
+	adminGroup.GET("/oauth-clients", ac.GetOAuthClients)
+	adminGroup.DELETE("/oauth-clients/:clientId", ac.DeleteOAuthClient)
+	adminGroup.DELETE("/jobs/failed", ac.CleanupFailedJobs)
 	adminGroup.PUT("/config", ac.UpdateConfig)
 }
 
