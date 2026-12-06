@@ -1,0 +1,72 @@
+@if (error()) {
+  <div class="alert alert-danger" role="alert">
+    {{ error() }}
+  </div>
+}
+
+@if (loading()) {
+  <div class="text-center py-5">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">{{ 'Loading' | translate }}</span>
+    </div>
+  </div>
+} @else {
+  <div class="card shadow-sm">
+    <div class="card-header d-flex align-items-center justify-content-between">
+      <h3 class="h5 mb-0">
+        {{ 'OAuth Clients ({{count}})' | translate: { count: clients().length } }}
+      </h3>
+      <button class="btn btn-sm btn-outline-secondary" type="button" (click)="loadClients()">
+        {{ 'Refresh' | translate }}
+      </button>
+    </div>
+    <div class="card-body">
+      @if (clients().length === 0) {
+        <p class="small text-muted mb-0">
+          {{ 'No dynamically registered OAuth clients yet.' | translate }}
+        </p>
+      } @else {
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>{{ 'Client' | translate }}</th>
+                <th>{{ 'Redirect URIs' | translate }}</th>
+                <th>{{ 'Sessions' | translate }}</th>
+                <th>{{ 'Created' | translate }}</th>
+                <th>{{ 'Actions' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (client of clients(); track client.client_id) {
+                <tr>
+                  <td>
+                    <div class="fw-medium">{{ client.client_name }}</div>
+                    <div class="small text-muted font-monospace">{{ client.client_id }}</div>
+                  </td>
+                  <td class="small">
+                    @for (uri of client.redirect_uris; track uri) {
+                      <div>{{ uri }}</div>
+                    }
+                  </td>
+                  <td>{{ client.active_sessions_count }}</td>
+                  <td class="small">{{ client.created_at | date: 'short' }}</td>
+                  <td>
+                    <button
+                      class="btn btn-sm btn-outline-danger"
+                      type="button"
+                      [disabled]="deletingId() === client.client_id"
+                      (click)="deleteClient(client.client_id)"
+                    >
+                      {{ 'Revoke & Delete' | translate }}
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  </div>
+}

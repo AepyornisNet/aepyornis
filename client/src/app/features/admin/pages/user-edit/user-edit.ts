@@ -1,9 +1,17 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
-import { email, form, FormField, FormRoot, required } from '@angular/forms/signals';
+import { disabled, email, form, FormField, FormRoot, required } from '@angular/forms/signals';
 import { Api } from '../../../../core/services/api';
+import { User } from '../../../../core/services/user';
 import { UserProfile } from '../../../../core/types/user';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
@@ -19,12 +27,19 @@ export class UserEdit implements OnInit {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private translate = inject(TranslateService);
+  private userService = inject(User);
 
   public readonly userId = signal<number>(0);
   public readonly user = signal<UserProfile | null>(null);
   public readonly loading = signal(true);
   public readonly saving = signal(false);
+  public readonly revokingSessions = signal(false);
   public readonly error = signal<string | null>(null);
+  public readonly successMessage = signal<string | null>(null);
+  public readonly isSelf = computed(
+    () =>
+      this.userId() > 0 && this.userId() === (this.userService.getUserInfo()()?.profile?.id ?? 0),
+  );
 
   public readonly userModel = signal({
     email: '',
@@ -38,9 +53,10 @@ export class UserEdit implements OnInit {
   public readonly userForm = form(
     this.userModel,
     (s) => {
-      required(s.email);
       email(s.email);
       required(s.name);
+      disabled(s.active, () => this.isSelf());
+      disabled(s.admin, () => this.isSelf());
     },
     {
       submission: {
@@ -121,6 +137,25 @@ export class UserEdit implements OnInit {
       );
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  public async revokeAllSessions(): Promise<void> {
+    this.revokingSessions.set(true);
+    this.error.set(null);
+    this.successMessage.set(null);
+
+    try {
+      await firstValueFrom(this.api.revokeAdminUserSessions(this.userId()));
+      this.successMessage.set(this.translate.instant('All active sessions revoked'));
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to revoke sessions: {{message}}', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    } finally {
+      this.revokingSessions.set(false);
     }
   }
 }

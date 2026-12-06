@@ -12,19 +12,19 @@ import (
 const htmlDateFormat = "2006-01-02T15:04"
 
 type ManualWorkout struct {
-	Name            *string                  `form:"name" json:"name"`
-	Date            *string                  `form:"date" json:"date"`
-	Timezone        *string                  `form:"timezone" json:"timezone"`
-	Visibility      *model.WorkoutVisibility `form:"visibility" json:"visibility"`
-	Location        *string                  `form:"location" json:"location"`
-	DurationHours   *int                     `form:"duration_hours" json:"duration_hours"`
-	DurationMinutes *int                     `form:"duration_minutes" json:"duration_minutes"`
-	DurationSeconds *int                     `form:"duration_seconds" json:"duration_seconds"`
-	Distance        *float64                 `form:"distance" json:"distance"`
-	Repetitions     *int                     `form:"repetitions" json:"repetitions"`
-	Weight          *float64                 `form:"weight" json:"weight"`
-	Notes           *string                  `form:"notes" json:"notes"`
-	Type            *model.WorkoutType       `form:"type" json:"type"`
+	Name              *string                  `form:"name" json:"name"`
+	Date              *string                  `form:"date" json:"date"`
+	Timezone          *string                  `form:"timezone" json:"timezone"`
+	Visibility        *model.WorkoutVisibility `form:"visibility" json:"visibility"`
+	Location          *string                  `form:"location" json:"location"`
+	DurationHours     *int                     `form:"duration_hours" json:"duration_hours"`
+	DurationMinutes   *int                     `form:"duration_minutes" json:"duration_minutes"`
+	DurationSeconds   *int                     `form:"duration_seconds" json:"duration_seconds"`
+	Distance          *float64                 `form:"distance" json:"distance"`
+	Repetitions       *int                     `form:"repetitions" json:"repetitions"`
+	Weight            *float64                 `form:"weight" json:"weight"`
+	Notes             *string                  `form:"notes" json:"notes"`
+	Type              *model.WorkoutType       `form:"type" json:"type"`
 	CustomType        *string                  `form:"custom_type" json:"custom_type"`
 	EquipmentIDs      []uint64                 `form:"equipment_ids" json:"equipment_ids"`
 	StoreOriginalFile *bool                    `form:"store_original_file" json:"store_original_file"`
@@ -294,11 +294,20 @@ type RegisterRequest struct {
 
 type AdminUserUpdateData struct {
 	Name     string `json:"name" validate:"required"`
-	Email    string `json:"email" validate:"required,email"`
+	Email    string `json:"email" validate:"omitempty,email"`
 	Username string `json:"username,omitempty"`
 	Admin    bool   `json:"admin"`
 	Active   bool   `json:"active"`
 	Password string `json:"password,omitempty"`
+}
+
+type AdminUserCreateData struct {
+	Username string `json:"username" validate:"required"`
+	Name     string `json:"name"`
+	Email    string `json:"email" validate:"omitempty,email"`
+	Password string `json:"password" validate:"omitempty,min=4,max=128"`
+	Admin    bool   `json:"admin"`
+	Active   bool   `json:"active"`
 }
 
 type ProfileUpdateData struct {

@@ -11,7 +11,9 @@ import { TranslatePipe } from '@ngx-translate/core';
 })
 export class Admin {
   public readonly navigationItems = [
+    { label: 'Overview', route: '/admin/overview' },
     { label: 'Accounts', route: '/admin/accounts' },
+    { label: 'OAuth Clients', route: '/admin/oauth-clients' },
     { label: 'Application settings', route: '/admin/application-settings' },
   ];
 }

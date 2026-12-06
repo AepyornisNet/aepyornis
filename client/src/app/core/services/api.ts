@@ -5,6 +5,9 @@ import { APIResponse, PaginatedAPIResponse, PaginationParams } from '../../core/
 import {
   ActivityPubActor,
   ActivityPubProfileSummary,
+  AdminOAuthClient,
+  AdminOverview,
+  AdminUserCreateRequest,
   AppConfig,
   AppInfo,
   FollowRequest,
@@ -858,6 +861,10 @@ export class Api {
   }
 
   // Admin endpoints
+  public getAdminOverview(): Observable<APIResponse<AdminOverview>> {
+    return this.http.get<APIResponse<AdminOverview>>(`${this.baseUrl}/admin/overview`);
+  }
+
   public getUsers(): Observable<APIResponse<UserProfile[]>> {
     return this.http.get<APIResponse<UserProfile[]>>(`${this.baseUrl}/admin/users`);
   }
@@ -866,12 +873,38 @@ export class Api {
     return this.http.get<APIResponse<UserProfile>>(`${this.baseUrl}/admin/users/${id}`);
   }
 
+  public createAdminUser(user: AdminUserCreateRequest): Observable<APIResponse<UserProfile>> {
+    return this.http.post<APIResponse<UserProfile>>(`${this.baseUrl}/admin/users`, user);
+  }
+
   public updateUser(id: number, user: UserUpdateRequest): Observable<APIResponse<UserProfile>> {
     return this.http.put<APIResponse<UserProfile>>(`${this.baseUrl}/admin/users/${id}`, user);
   }
 
   public deleteUser(id: number): Observable<APIResponse<{ message: string }>> {
     return this.http.delete<APIResponse<{ message: string }>>(`${this.baseUrl}/admin/users/${id}`);
+  }
+
+  public revokeAdminUserSessions(id: number): Observable<APIResponse<{ message: string }>> {
+    return this.http.delete<APIResponse<{ message: string }>>(
+      `${this.baseUrl}/admin/users/${id}/sessions`,
+    );
+  }
+
+  public getAdminOAuthClients(): Observable<APIResponse<AdminOAuthClient[]>> {
+    return this.http.get<APIResponse<AdminOAuthClient[]>>(`${this.baseUrl}/admin/oauth-clients`);
+  }
+
+  public deleteAdminOAuthClient(clientId: string): Observable<APIResponse<{ message: string }>> {
+    return this.http.delete<APIResponse<{ message: string }>>(
+      `${this.baseUrl}/admin/oauth-clients/${encodeURIComponent(clientId)}`,
+    );
+  }
+
+  public cleanupFailedJobs(): Observable<APIResponse<{ deleted_count: number }>> {
+    return this.http.delete<APIResponse<{ deleted_count: number }>>(
+      `${this.baseUrl}/admin/jobs/failed`,
+    );
   }
 
   public updateAppConfig(config: AppConfig): Observable<APIResponse<AppInfo>> {

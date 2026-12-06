@@ -19,10 +19,13 @@ export class AdminApplicationSettings implements OnInit {
   public readonly loading = signal(true);
   public readonly savingConfig = signal(false);
   public readonly error = signal<string | null>(null);
+  public readonly successMessage = signal<string | null>(null);
 
   public readonly configModel = signal({
     registration_disabled: false,
     socials_disabled: false,
+    fediverse_login_enabled: false,
+    auto_activate_users: false,
   });
 
   public readonly configForm = form(this.configModel, {
@@ -45,6 +48,8 @@ export class AdminApplicationSettings implements OnInit {
         this.configModel.set({
           registration_disabled: Boolean(appInfoResponse.results.registration_disabled),
           socials_disabled: Boolean(appInfoResponse.results.socials_disabled),
+          fediverse_login_enabled: Boolean(appInfoResponse.results.fediverse_login_enabled),
+          auto_activate_users: Boolean(appInfoResponse.results.auto_activate_users),
         });
       }
     } catch (err) {
@@ -65,6 +70,7 @@ export class AdminApplicationSettings implements OnInit {
 
     this.savingConfig.set(true);
     this.error.set(null);
+    this.successMessage.set(null);
 
     try {
       const config: AppConfig = this.configModel() as AppConfig;
@@ -73,7 +79,11 @@ export class AdminApplicationSettings implements OnInit {
         this.configModel.set({
           registration_disabled: Boolean(response.results.registration_disabled),
           socials_disabled: Boolean(response.results.socials_disabled),
+          fediverse_login_enabled: Boolean(response.results.fediverse_login_enabled),
+          auto_activate_users: Boolean(response.results.auto_activate_users),
         });
+        this.successMessage.set(this.translate.instant('Settings saved successfully'));
+        setTimeout(() => this.successMessage.set(null), 3000);
       }
     } catch (err) {
       this.error.set(

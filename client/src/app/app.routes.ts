@@ -230,12 +230,24 @@ export const routes: Routes = [
           {
             path: '',
             pathMatch: 'full',
-            redirectTo: 'accounts',
+            redirectTo: 'overview',
+          },
+          {
+            path: 'overview',
+            loadComponent: () =>
+              import('./features/admin/pages/overview/overview').then((m) => m.AdminOverviewPage),
           },
           {
             path: 'accounts',
             loadComponent: () =>
               import('./features/admin/pages/accounts/accounts').then((m) => m.AdminAccounts),
+          },
+          {
+            path: 'oauth-clients',
+            loadComponent: () =>
+              import('./features/admin/pages/oauth-clients/oauth-clients').then(
+                (m) => m.AdminOAuthClientsPage,
+              ),
           },
           {
             path: 'application-settings',

@@ -32,6 +32,7 @@ export type UserProfile = {
   active: boolean;
   admin: boolean;
   has_password?: boolean;
+  workouts_count?: number;
   last_version: string;
   created_at: string;
   updated_at: string;
@@ -47,6 +48,7 @@ export type AppInfo = {
   auto_import_enabled: boolean;
   activity_pub_active: boolean;
   fediverse_login_enabled?: boolean;
+  auto_activate_users?: boolean;
   oauth_issuer?: string;
   notification_providers: NotificationProvider[];
   webpush_public_key?: string;
@@ -204,6 +206,59 @@ export type ProfileChangePasswordRequest = {
 export type AppConfig = {
   registration_disabled: boolean;
   socials_disabled: boolean;
+  fediverse_login_enabled?: boolean;
+  auto_activate_users?: boolean;
+};
+
+export type AdminUserCreateRequest = {
+  username: string;
+  name?: string;
+  email?: string;
+  password?: string;
+  admin: boolean;
+  active: boolean;
+};
+
+export type AdminJobError = {
+  job_type: string;
+  error_count: number;
+  last_error: string;
+  run_at: string;
+};
+
+export type AdminOverview = {
+  users_count: number;
+  active_users_count: number;
+  pending_users_count: number;
+  workouts_count: number;
+  route_segments_count: number;
+  oauth_clients_count: number;
+  active_sessions_count: number;
+  pending_jobs_count: number;
+  failed_jobs_count: number;
+  failed_jobs?: AdminJobError[];
+  activity_pub_outbox_count: number;
+  activity_pub_pending_deliveries: number;
+  version: string;
+  version_sha: string;
+  host: string;
+  database_driver: string;
+  activity_pub_active: boolean;
+  auto_import_enabled: boolean;
+  fediverse_login_enabled: boolean;
+  registration_disabled: boolean;
+  auto_activate_users: boolean;
+  notification_providers: string[];
+};
+
+export type AdminOAuthClient = {
+  client_id: string;
+  client_name: string;
+  client_uri?: string;
+  redirect_uris: string[];
+  scopes: string;
+  created_at: string;
+  active_sessions_count: number;
 };
 
 export type FollowRequest = {

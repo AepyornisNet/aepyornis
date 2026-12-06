@@ -1,0 +1,182 @@
+@if (error()) {
+  <div class="alert alert-danger" role="alert">
+    {{ error() }}
+  </div>
+}
+
+@if (loading()) {
+  <div class="text-center py-5">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">{{ 'Loading' | translate }}</span>
+    </div>
+  </div>
+} @else if (overview(); as data) {
+  <div class="d-flex flex-column gap-4">
+    <!-- Summary Stats -->
+    <div class="row g-3">
+      <div class="col-sm-6 col-md-4">
+        <div class="card shadow-sm h-100">
+          <div class="card-body">
+            <div class="small text-muted">{{ 'Users' | translate }}</div>
+            <div class="fs-3 fw-bold">{{ data.users_count }}</div>
+            <div class="small mt-1">
+              <span class="text-success"
+                >{{ data.active_users_count }} {{ 'active' | translate }}</span
+              >
+              @if (data.pending_users_count > 0) {
+                ·
+                <a
+                  class="badge bg-warning text-dark text-decoration-none"
+                  routerLink="/admin/accounts"
+                  [queryParams]="{ filter: 'pending' }"
+                >
+                  {{ data.pending_users_count }} {{ 'pending' | translate }}
+                </a>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-sm-6 col-md-4">
+        <div class="card shadow-sm h-100">
+          <div class="card-body">
+            <div class="small text-muted">{{ 'Workouts' | translate }}</div>
+            <div class="fs-3 fw-bold">{{ data.workouts_count }}</div>
+            <div class="small text-muted mt-1">
+              {{ data.route_segments_count }} {{ 'route segments' | translate }}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-sm-6 col-md-4">
+        <div class="card shadow-sm h-100">
+          <div class="card-body">
+            <div class="small text-muted">{{ 'Active Sessions' | translate }}</div>
+            <div class="fs-3 fw-bold">{{ data.active_sessions_count }}</div>
+            <div class="small mt-1">
+              <a class="text-decoration-none" routerLink="/admin/oauth-clients">
+                {{ data.oauth_clients_count }} {{ 'OAuth clients' | translate }}
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Runtime & Feature Status -->
+    <div class="card shadow-sm">
+      <div class="card-header d-flex align-items-center justify-content-between">
+        <h3 class="h5 mb-0">{{ 'System status' | translate }}</h3>
+        <button class="btn btn-sm btn-outline-secondary" type="button" (click)="loadOverview()">
+          {{ 'Refresh' | translate }}
+        </button>
+      </div>
+      <div class="card-body">
+        <dl class="row mb-0 small">
+          <dt class="col-sm-4">{{ 'Version' | translate }}</dt>
+          <dd class="col-sm-8">{{ data.version }} ({{ data.version_sha }})</dd>
+
+          <dt class="col-sm-4">{{ 'Host' | translate }}</dt>
+          <dd class="col-sm-8">{{ data.host || '-' }}</dd>
+
+          <dt class="col-sm-4">{{ 'Database' | translate }}</dt>
+          <dd class="col-sm-8">{{ data.database_driver }}</dd>
+
+          <dt class="col-sm-4">{{ 'Features' | translate }}</dt>
+          <dd class="col-sm-8 d-flex flex-wrap gap-1">
+            <span
+              class="badge"
+              [class.bg-secondary]="!data.activity_pub_active"
+              [class.bg-success]="data.activity_pub_active"
+            >
+              ActivityPub: {{ data.activity_pub_active ? ('On' | translate) : ('Off' | translate) }}
+            </span>
+            <span
+              class="badge"
+              [class.bg-secondary]="!data.fediverse_login_enabled"
+              [class.bg-success]="data.fediverse_login_enabled"
+            >
+              Fediverse Login:
+              {{ data.fediverse_login_enabled ? ('On' | translate) : ('Off' | translate) }}
+            </span>
+            <span
+              class="badge"
+              [class.bg-secondary]="!data.auto_import_enabled"
+              [class.bg-success]="data.auto_import_enabled"
+            >
+              Auto-Import: {{ data.auto_import_enabled ? ('On' | translate) : ('Off' | translate) }}
+            </span>
+            <span
+              class="badge"
+              [class.bg-success]="!data.registration_disabled"
+              [class.bg-warning]="data.registration_disabled"
+              [class.text-dark]="data.registration_disabled"
+            >
+              Registration:
+              {{ data.registration_disabled ? ('Disabled' | translate) : ('Open' | translate) }}
+            </span>
+          </dd>
+
+          <dt class="col-sm-4">{{ 'Background queue' | translate }}</dt>
+          <dd class="col-sm-8">
+            {{ data.pending_jobs_count }} {{ 'pending' | translate }},
+            <span [class.text-danger]="data.failed_jobs_count > 0">
+              {{ data.failed_jobs_count }} {{ 'failed' | translate }}
+            </span>
+          </dd>
+
+          @if (data.activity_pub_active) {
+            <dt class="col-sm-4">{{ 'ActivityPub outbox' | translate }}</dt>
+            <dd class="col-sm-8">
+              {{ data.activity_pub_outbox_count }} {{ 'posts' | translate }},
+              {{ data.activity_pub_pending_deliveries }} {{ 'pending deliveries' | translate }}
+            </dd>
+          }
+        </dl>
+      </div>
+    </div>
+
+    <!-- Failed Jobs Diagnostics -->
+    @if (data.failed_jobs && data.failed_jobs.length > 0) {
+      <div class="card shadow-sm border-danger">
+        <div class="card-header text-danger d-flex align-items-center justify-content-between">
+          <h3 class="h6 mb-0">{{ 'Failed background jobs' | translate }}</h3>
+          <button
+            class="btn btn-sm btn-outline-danger"
+            type="button"
+            [disabled]="cleaningJobs()"
+            (click)="cleanupFailedJobs()"
+          >
+            {{ 'Clear failed jobs' | translate }}
+          </button>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table table-sm mb-0 small">
+              <thead>
+                <tr>
+                  <th>{{ 'Type' | translate }}</th>
+                  <th>{{ 'Errors' | translate }}</th>
+                  <th>{{ 'Run at' | translate }}</th>
+                  <th>{{ 'Last error' | translate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (job of data.failed_jobs; track $index) {
+                  <tr>
+                    <td>{{ job.job_type }}</td>
+                    <td>{{ job.error_count }}</td>
+                    <td>{{ job.run_at | date: 'short' }}</td>
+                    <td class="text-danger">{{ job.last_error }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+}

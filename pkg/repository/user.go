@@ -31,7 +31,7 @@ func NewUser(injector do.Injector) (User, error) {
 func (r *userRepository) GetAll() ([]*model.User, error) {
 	var users []*model.User
 
-	if err := r.db.Preload("Profile").Find(&users).Error; err != nil {
+	if err := r.db.Preload("Profile").Preload("Identities").Find(&users).Error; err != nil {
 		return nil, err
 	}
 
