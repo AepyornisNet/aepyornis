@@ -7,6 +7,7 @@ import {
   ActivityPubProfileSummary,
   AdminOAuthClient,
   AdminOverview,
+  AdminSecurityStatus,
   AdminUserCreateRequest,
   AppConfig,
   AppInfo,
@@ -904,6 +905,17 @@ export class Api {
   public cleanupFailedJobs(): Observable<APIResponse<{ deleted_count: number }>> {
     return this.http.delete<APIResponse<{ deleted_count: number }>>(
       `${this.baseUrl}/admin/jobs/failed`,
+    );
+  }
+
+  public getAdminSecurityStatus(): Observable<APIResponse<AdminSecurityStatus>> {
+    return this.http.get<APIResponse<AdminSecurityStatus>>(`${this.baseUrl}/admin/security`);
+  }
+
+  public logoutAllUsers(): Observable<APIResponse<{ revoked_sessions: number }>> {
+    return this.http.post<APIResponse<{ revoked_sessions: number }>>(
+      `${this.baseUrl}/admin/security/logout-all`,
+      {},
     );
   }
 

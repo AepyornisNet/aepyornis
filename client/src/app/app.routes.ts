@@ -250,6 +250,11 @@ export const routes: Routes = [
               ),
           },
           {
+            path: 'security',
+            loadComponent: () =>
+              import('./features/admin/pages/security/security').then((m) => m.AdminSecurityPage),
+          },
+          {
             path: 'application-settings',
             loadComponent: () =>
               import('./features/admin/pages/application-settings/application-settings').then(

@@ -261,6 +261,12 @@ export type AdminOAuthClient = {
   active_sessions_count: number;
 };
 
+export type AdminSecurityStatus = {
+  active_web_sessions: number;
+  active_oauth_sessions: number;
+  active_api_key_users: number;
+};
+
 export type FollowRequest = {
   id: number;
   actor_iri: string;

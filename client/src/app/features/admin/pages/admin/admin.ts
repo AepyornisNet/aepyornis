@@ -14,6 +14,7 @@ export class Admin {
     { label: 'Overview', route: '/admin/overview' },
     { label: 'Accounts', route: '/admin/accounts' },
     { label: 'OAuth Clients', route: '/admin/oauth-clients' },
+    { label: 'Security', route: '/admin/security' },
     { label: 'Application settings', route: '/admin/application-settings' },
   ];
 }
