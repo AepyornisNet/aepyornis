@@ -70,6 +70,7 @@ type RouteSegmentResponse struct {
 	Visibility    model.WorkoutVisibility      `json:"visibility"`
 	Description   string                       `json:"description,omitempty"`
 	Difficulty    model.RouteSegmentDifficulty `json:"difficulty,omitempty"`
+	AddressString string                       `json:"address_string,omitempty"`
 	Filename      string                       `json:"filename"`
 	TotalDistance float64                      `json:"total_distance"`
 	MinElevation  float64                      `json:"min_elevation"`
@@ -111,6 +112,7 @@ func NewRouteSegmentResponse(rs *model.RouteSegment) RouteSegmentResponse {
 		Visibility:    visibility,
 		Description:   rs.Description,
 		Difficulty:    rs.Difficulty,
+		AddressString: rs.Address(),
 		Filename:      rs.Filename,
 		TotalDistance: rs.TotalDistance,
 		MinElevation:  rs.MinElevation,

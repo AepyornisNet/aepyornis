@@ -482,3 +482,101 @@ func TestRouteSegmentController_CreateWithCustomName(t *testing.T) {
 	require.Len(t, resp.Results, 1)
 	assert.Equal(t, "My Custom Segment Name", resp.Results[0].Name)
 }
+
+func TestRouteSegmentController_GetRouteSegmentsWithFiltersAndMap(t *testing.T) {
+	ctrl, user := setupRouteSegmentTestController(t)
+
+	otherUser := &model.User{
+		UserData: model.UserData{Active: true},
+		UserSecrets: model.UserSecrets{
+			Email:    fmt.Sprintf("other_%d@example.com", time.Now().UnixNano()),
+			Password: "pass",
+		},
+		Profile: model.Profile{Username: fmt.Sprintf("other_%d", time.Now().UnixNano()), DisplayName: "Other"},
+	}
+	otherUser.SetDB(ctrl.db)
+	require.NoError(t, otherUser.Create(ctrl.db))
+
+	seg1 := &model.RouteSegment{
+		ProfileID:     user.Profile.ID,
+		Name:          "Alpine Pass",
+		Category:      "cycling",
+		Visibility:    model.WorkoutVisibilityPublic,
+		Difficulty:    model.RouteSegmentDifficultyDifficult,
+		AddressString: "Andermatt, Switzerland",
+		Checksum:      []byte("alpine-pass-checksum"),
+		Points: gogis.LineString{
+			Points: []gogis.Point{
+				{Lat: 46.63, Lng: 8.59},
+				{Lat: 46.64, Lng: 8.60},
+			},
+		},
+		Center:        model.MapCenter{Lat: 46.63, Lng: 8.59},
+		TotalDistance: 12000,
+		TotalUp:       850,
+		Circular:      false,
+	}
+	seg2 := &model.RouteSegment{
+		ProfileID:     otherUser.Profile.ID,
+		Name:          "City Park",
+		Category:      "running",
+		Visibility:    model.WorkoutVisibilityPrivate,
+		Difficulty:    model.RouteSegmentDifficultyEasy,
+		AddressString: "Berlin, Germany",
+		Checksum:      []byte("city-park-checksum"),
+		Points: gogis.LineString{
+			Points: []gogis.Point{
+				{Lat: 52.52, Lng: 13.40},
+				{Lat: 52.53, Lng: 13.41},
+			},
+		},
+		Center:        model.MapCenter{Lat: 52.52, Lng: 13.40},
+		TotalDistance: 3000,
+		TotalUp:       15,
+		Circular:      true,
+	}
+	require.NoError(t, ctrl.db.Create(seg1).Error)
+	require.NoError(t, ctrl.db.Create(seg2).Error)
+
+	e := echo.New()
+
+	// Search by address should return seg1 and exclude private seg2
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/route-segments?q=Andermatt&difficulty=difficult", nil)
+	rec := httptest.NewRecorder()
+	c := e.NewContext(req, rec)
+	c.Set("user_info", user)
+
+	require.NoError(t, ctrl.GetRouteSegments(c))
+	assert.Equal(t, http.StatusOK, rec.Code)
+
+	var listResp dto.PaginatedResponse[dto.RouteSegmentResponse]
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &listResp))
+	require.Equal(t, int64(1), listResp.TotalCount)
+	require.Len(t, listResp.Results, 1)
+	assert.Equal(t, "Alpine Pass", listResp.Results[0].Name)
+	assert.Equal(t, "Andermatt, Switzerland", listResp.Results[0].AddressString)
+
+	// Map endpoint returns GeoJSON FeatureCollection respecting visibility & filters
+	mapReq := httptest.NewRequest(http.MethodGet, "/api/v2/route-segments/map?zoom=8&q=Andermatt", nil)
+	mapRec := httptest.NewRecorder()
+	mapCtx := e.NewContext(mapReq, mapRec)
+	mapCtx.Set("user_info", user)
+
+	require.NoError(t, ctrl.GetRouteSegmentsMap(mapCtx))
+	assert.Equal(t, http.StatusOK, mapRec.Code)
+
+	var mapResp struct {
+		Results struct {
+			Type     string `json:"type"`
+			Features []struct {
+				Type       string         `json:"type"`
+				Properties map[string]any `json:"properties"`
+			} `json:"features"`
+		} `json:"results"`
+	}
+	require.NoError(t, json.Unmarshal(mapRec.Body.Bytes(), &mapResp))
+	assert.Equal(t, "FeatureCollection", mapResp.Results.Type)
+	require.Len(t, mapResp.Results.Features, 1)
+	assert.Equal(t, "Alpine Pass", mapResp.Results.Features[0].Properties["name"])
+	assert.Equal(t, "Andermatt, Switzerland", mapResp.Results.Features[0].Properties["address_string"])
+}

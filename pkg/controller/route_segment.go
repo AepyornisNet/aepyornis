@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,8 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/worker"
 	"github.com/labstack/echo/v5"
+	"github.com/paulmach/orb"
+	geojson "github.com/paulmach/orb/geojson"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cast"
 	"github.com/vgarvardt/gue/v6"
@@ -24,6 +27,7 @@ import (
 
 type RouteSegmentController interface {
 	GetRouteSegments(c *echo.Context) error
+	GetRouteSegmentsMap(c *echo.Context) error
 	GetRouteSegment(c *echo.Context) error
 	CreateRouteSegment(c *echo.Context) error
 	CreateRouteSegmentFromWorkout(c *echo.Context) error
@@ -111,12 +115,26 @@ func (rc *routeSegmentController) GetRouteSegments(c *echo.Context) error {
 	}
 	pagination.SetDefaults()
 
-	totalCount, err := rc.routeSegmentRepo.Count(user)
+	filters, err := model.GetRouteSegmentFilters(c)
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	totalCount, err := rc.routeSegmentRepo.Count(user, filters)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	routeSegments, err := rc.routeSegmentRepo.List(user, pagination.PerPage, pagination.GetOffset())
+	routeSegments, err := rc.routeSegmentRepo.List(user, filters, pagination.PerPage, pagination.GetOffset())
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	segmentIDs := make([]uint64, len(routeSegments))
+	for i, rs := range routeSegments {
+		segmentIDs[i] = rs.ID
+	}
+	matchCounts, err := rc.routeSegmentRepo.MatchCounts(segmentIDs, user)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -130,6 +148,7 @@ func (rc *routeSegmentController) GetRouteSegments(c *echo.Context) error {
 		isAdmin = user.Admin
 	}
 	for i := range results {
+		results[i].MatchCount = matchCounts[results[i].ID]
 		results[i].CanEdit = isAdmin || (results[i].ProfileID != 0 && results[i].ProfileID == currentProfileID)
 		results[i].CanDelete = isAdmin || (results[i].ProfileID != 0 && results[i].ProfileID == currentProfileID)
 	}
@@ -143,6 +162,87 @@ func (rc *routeSegmentController) GetRouteSegments(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, resp)
+}
+
+// GetRouteSegmentsMap returns a zoom-adaptive GeoJSON FeatureCollection of route segments for map rendering
+// @Summary      Get route segments map GeoJSON
+// @Tags         route-segments
+// @Security     ApiKeyAuth
+// @Security     ApiKeyQuery
+// @Security     CookieAuth
+// @Produce      json
+// @Success      200  {object}  dto.Response[geojson.FeatureCollection]
+// @Failure      400  {object}  dto.Response[string]
+// @Failure      500  {object}  dto.Response[string]
+// @Router       /route-segments/map [get]
+func (rc *routeSegmentController) GetRouteSegmentsMap(c *echo.Context) error {
+	user := currentUser(c)
+
+	filters, err := model.GetRouteSegmentFilters(c)
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	zoom := filters.ZoomLevel()
+	includeGeometry := zoom >= 10
+	simplifyTolerance := 0.0
+	limit := 500
+	if includeGeometry {
+		limit = 250
+		switch {
+		case zoom < 12:
+			simplifyTolerance = 0.001
+		case zoom < 14:
+			simplifyTolerance = 0.0003
+		default:
+			simplifyTolerance = 0.00008
+		}
+	}
+
+	rows, err := rc.routeSegmentRepo.ListForMap(user, filters, includeGeometry, simplifyTolerance, limit)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	fc := geojson.NewFeatureCollection()
+	fc.Features = make([]*geojson.Feature, 0, len(rows))
+
+	for _, row := range rows {
+		var geom orb.Geometry
+		if includeGeometry && row.PointsGeoJSON != "" {
+			var parsed geojson.Geometry
+			if err := json.Unmarshal([]byte(row.PointsGeoJSON), &parsed); err == nil {
+				geom = parsed.Geometry()
+			}
+		}
+
+		if geom == nil {
+			lat, lng := row.CenterLat, row.CenterLng
+			if lat == 0 && lng == 0 {
+				lat, lng = row.Center.Lat, row.Center.Lng
+			}
+			geom = orb.Point{lng, lat}
+		}
+
+		feat := geojson.NewFeature(geom)
+		feat.ID = row.ID
+		feat.Properties = geojson.Properties{
+			"id":             row.ID,
+			"name":           row.Name,
+			"category":       row.Category,
+			"difficulty":     string(row.Difficulty),
+			"address_string": row.Address(),
+			"total_distance": row.TotalDistance,
+			"total_up":       row.TotalUp,
+			"bidirectional":  row.Bidirectional,
+			"circular":       row.Circular,
+		}
+		fc.Append(feat)
+	}
+
+	return c.JSON(http.StatusOK, dto.Response[*geojson.FeatureCollection]{
+		Results: fc,
+	})
 }
 
 // GetRouteSegment returns a single route segment by ID with full details

@@ -1,0 +1,40 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.route-segments-map-shell {
+  min-height: 320px;
+  flex: 1 1 auto;
+
+  mgl-map {
+    position: absolute;
+    inset: 0;
+  }
+
+  ::ng-deep .maplibregl-popup-content {
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.5rem;
+    padding: 0.625rem 1.75rem 0.625rem 0.75rem;
+  }
+
+  ::ng-deep .maplibregl-popup-close-button {
+    color: var(--bs-secondary-color);
+    padding: 0.25rem 0.5rem;
+    font-size: 1rem;
+    line-height: 1;
+  }
+
+  ::ng-deep .maplibregl-popup-tip {
+    border-top-color: var(--bs-body-bg);
+  }
+}
+
+.map-status-overlay {
+  z-index: 2;
+  pointer-events: none;
+}

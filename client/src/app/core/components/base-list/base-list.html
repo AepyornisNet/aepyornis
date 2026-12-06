@@ -27,6 +27,8 @@
 
         <!-- Right side: Actions -->
         <div class="d-flex align-items-center gap-2">
+          <ng-content select="[topActions]" />
+
           @if (config().enableFilters) {
             <button
               class="btn btn-outline-secondary"
@@ -98,7 +100,9 @@
   }
 
   <!-- Content container -->
-  <div class="container-fluid">
+  <div class="container-fluid d-flex flex-column flex-grow-1">
+    <ng-content select="[beforeTable]" />
+
     <!-- Loading state -->
     @if (loading()) {
       <div class="text-center py-5">
