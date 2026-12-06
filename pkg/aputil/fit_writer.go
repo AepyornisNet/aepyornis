@@ -70,44 +70,7 @@ func GenerateWorkoutFITForAudience(workout *model.Workout, audience model.Workou
 		SetTotalTimerTimeScaled(timerDuration.Seconds()).
 		SetSportProfileName(sportProfileName(workout))
 
-	if visible(model.MetricSpeed) {
-		session.SetAvgSpeedScaled(workout.AverageSpeed())
-		if workout.MaxSpeed() > 0 {
-			session.SetMaxSpeedScaled(workout.MaxSpeed())
-		}
-	}
-
-	if visible(model.MetricElevation) {
-		session.SetTotalAscent(clampUint16(math.Round(workout.TotalUp()))).
-			SetTotalDescent(clampUint16(math.Round(workout.TotalDown())))
-	}
-
-	if visible(model.MetricCadence) && workout.Stats != nil {
-		if workout.Stats.AverageCadence > 0 {
-			session.SetAvgCadence(clampUint8(math.Round(workout.Stats.AverageCadence)))
-		}
-		if workout.Stats.MaxCadence > 0 {
-			session.SetMaxCadence(clampUint8(math.Round(workout.Stats.MaxCadence)))
-		}
-	}
-
-	if visible(model.MetricPower) && workout.Stats != nil {
-		if workout.Stats.AveragePower > 0 {
-			session.SetAvgPower(clampUint16(math.Round(workout.Stats.AveragePower)))
-		}
-		if workout.Stats.MaxPower > 0 {
-			session.SetMaxPower(clampUint16(math.Round(workout.Stats.MaxPower)))
-		}
-	}
-
-	if visible(model.MetricHeartRate) && workout.Stats != nil {
-		if workout.Stats.AverageHeartRate > 0 {
-			session.SetAvgHeartRate(clampUint8(math.Round(workout.Stats.AverageHeartRate)))
-		}
-		if workout.Stats.MaxHeartRate > 0 {
-			session.SetMaxHeartRate(clampUint8(math.Round(workout.Stats.MaxHeartRate)))
-		}
-	}
+	applySessionMetrics(session, workout, visible)
 
 	activity.Sessions = append(activity.Sessions, session)
 	activity.Activity = mesgdef.NewActivity(nil).
@@ -260,70 +223,120 @@ func buildWorkoutLaps(workout *model.Workout, start, end time.Time, visible func
 
 	laps := make([]*mesgdef.Lap, 0, len(workout.Laps))
 	for _, lap := range workout.Laps {
-		lapStart := lap.Start
-		if lapStart.IsZero() {
-			lapStart = start
-		}
-
-		lapEnd := lap.Stop
-		if lapEnd.IsZero() {
-			lapEnd = lapStart.Add(max(lap.TotalDuration, time.Second))
-		}
-
-		moving := max(lap.TotalDuration-lap.PauseDuration, 0)
-		lapStats := lap.Stats
-		if lapStats == nil {
-			lapStats = &model.WorkoutStats{}
-		}
-
-		l := mesgdef.NewLap(nil).
-			SetStartTime(lapStart).
-			SetTimestamp(lapEnd).
-			SetTotalDistanceScaled(lap.TotalDistance).
-			SetTotalElapsedTimeScaled(lap.TotalDuration.Seconds()).
-			SetTotalTimerTimeScaled(moving.Seconds())
-
-		if visible(model.MetricSpeed) {
-			l.SetAvgSpeedScaled(lapStats.AverageSpeed).
-				SetMaxSpeedScaled(lapStats.MaxSpeed)
-		}
-
-		if visible(model.MetricElevation) {
-			l.SetTotalAscent(clampUint16(math.Round(lapStats.TotalUp))).
-				SetTotalDescent(clampUint16(math.Round(lapStats.TotalDown)))
-		}
-
-		if visible(model.MetricCadence) {
-			if lapStats.AverageCadence > 0 {
-				l.SetAvgCadence(clampUint8(math.Round(lapStats.AverageCadence)))
-			}
-			if lapStats.MaxCadence > 0 {
-				l.SetMaxCadence(clampUint8(math.Round(lapStats.MaxCadence)))
-			}
-		}
-
-		if visible(model.MetricPower) {
-			if lapStats.AveragePower > 0 {
-				l.SetAvgPower(clampUint16(math.Round(lapStats.AveragePower)))
-			}
-			if lapStats.MaxPower > 0 {
-				l.SetMaxPower(clampUint16(math.Round(lapStats.MaxPower)))
-			}
-		}
-
-		if visible(model.MetricHeartRate) {
-			if lapStats.AverageHeartRate > 0 {
-				l.SetAvgHeartRate(clampUint8(math.Round(lapStats.AverageHeartRate)))
-			}
-			if lapStats.MaxHeartRate > 0 {
-				l.SetMaxHeartRate(clampUint8(math.Round(lapStats.MaxHeartRate)))
-			}
-		}
-
-		laps = append(laps, l)
+		laps = append(laps, buildSingleWorkoutLap(lap, start, visible))
 	}
 
 	return laps
+}
+
+func applySessionMetrics(session *mesgdef.Session, workout *model.Workout, visible func(model.MetricKey) bool) {
+	if visible(model.MetricSpeed) {
+		session.SetAvgSpeedScaled(workout.AverageSpeed())
+		if workout.MaxSpeed() > 0 {
+			session.SetMaxSpeedScaled(workout.MaxSpeed())
+		}
+	}
+
+	if visible(model.MetricElevation) {
+		session.SetTotalAscent(clampUint16(math.Round(workout.TotalUp()))).
+			SetTotalDescent(clampUint16(math.Round(workout.TotalDown())))
+	}
+
+	stats := workout.Stats
+	if stats == nil {
+		return
+	}
+
+	if visible(model.MetricCadence) {
+		if stats.AverageCadence > 0 {
+			session.SetAvgCadence(clampUint8(math.Round(stats.AverageCadence)))
+		}
+		if stats.MaxCadence > 0 {
+			session.SetMaxCadence(clampUint8(math.Round(stats.MaxCadence)))
+		}
+	}
+
+	if visible(model.MetricPower) {
+		if stats.AveragePower > 0 {
+			session.SetAvgPower(clampUint16(math.Round(stats.AveragePower)))
+		}
+		if stats.MaxPower > 0 {
+			session.SetMaxPower(clampUint16(math.Round(stats.MaxPower)))
+		}
+	}
+
+	if visible(model.MetricHeartRate) {
+		if stats.AverageHeartRate > 0 {
+			session.SetAvgHeartRate(clampUint8(math.Round(stats.AverageHeartRate)))
+		}
+		if stats.MaxHeartRate > 0 {
+			session.SetMaxHeartRate(clampUint8(math.Round(stats.MaxHeartRate)))
+		}
+	}
+}
+
+func buildSingleWorkoutLap(lap model.WorkoutLap, fallbackStart time.Time, visible func(model.MetricKey) bool) *mesgdef.Lap {
+	lapStart := lap.Start
+	if lapStart.IsZero() {
+		lapStart = fallbackStart
+	}
+
+	lapEnd := lap.Stop
+	if lapEnd.IsZero() {
+		lapEnd = lapStart.Add(max(lap.TotalDuration, time.Second))
+	}
+
+	moving := max(lap.TotalDuration-lap.PauseDuration, 0)
+	lapStats := lap.Stats
+	if lapStats == nil {
+		lapStats = &model.WorkoutStats{}
+	}
+
+	l := mesgdef.NewLap(nil).
+		SetStartTime(lapStart).
+		SetTimestamp(lapEnd).
+		SetTotalDistanceScaled(lap.TotalDistance).
+		SetTotalElapsedTimeScaled(lap.TotalDuration.Seconds()).
+		SetTotalTimerTimeScaled(moving.Seconds())
+
+	if visible(model.MetricSpeed) {
+		l.SetAvgSpeedScaled(lapStats.AverageSpeed).
+			SetMaxSpeedScaled(lapStats.MaxSpeed)
+	}
+
+	if visible(model.MetricElevation) {
+		l.SetTotalAscent(clampUint16(math.Round(lapStats.TotalUp))).
+			SetTotalDescent(clampUint16(math.Round(lapStats.TotalDown)))
+	}
+
+	if visible(model.MetricCadence) {
+		if lapStats.AverageCadence > 0 {
+			l.SetAvgCadence(clampUint8(math.Round(lapStats.AverageCadence)))
+		}
+		if lapStats.MaxCadence > 0 {
+			l.SetMaxCadence(clampUint8(math.Round(lapStats.MaxCadence)))
+		}
+	}
+
+	if visible(model.MetricPower) {
+		if lapStats.AveragePower > 0 {
+			l.SetAvgPower(clampUint16(math.Round(lapStats.AveragePower)))
+		}
+		if lapStats.MaxPower > 0 {
+			l.SetMaxPower(clampUint16(math.Round(lapStats.MaxPower)))
+		}
+	}
+
+	if visible(model.MetricHeartRate) {
+		if lapStats.AverageHeartRate > 0 {
+			l.SetAvgHeartRate(clampUint8(math.Round(lapStats.AverageHeartRate)))
+		}
+		if lapStats.MaxHeartRate > 0 {
+			l.SetMaxHeartRate(clampUint8(math.Round(lapStats.MaxHeartRate)))
+		}
+	}
+
+	return l
 }
 
 func fitSportForWorkout(workout *model.Workout) typedef.Sport {

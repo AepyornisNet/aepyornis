@@ -66,65 +66,76 @@ func RedactWorkoutDetailResponse(resp *WorkoutDetailResponse, prefs model.Metric
 		resp.IntervalPowerBests = nil
 	}
 
-	for i := range resp.Laps {
+	redactWorkoutLaps(resp.Laps, visible)
+	redactWorkoutRecords(resp.Records, visible)
+}
+
+func redactWorkoutLaps(laps []WorkoutLapResponse, visible func(model.MetricKey) bool) {
+	for i := range laps {
 		if !visible(model.MetricElevation) {
-			resp.Laps[i].MinElevation = 0
-			resp.Laps[i].MaxElevation = 0
-			resp.Laps[i].TotalUp = 0
-			resp.Laps[i].TotalDown = 0
+			laps[i].MinElevation = 0
+			laps[i].MaxElevation = 0
+			laps[i].TotalUp = 0
+			laps[i].TotalDown = 0
 		}
 		if !visible(model.MetricSpeed) {
-			resp.Laps[i].AverageSpeed = 0
-			resp.Laps[i].AverageSpeedNoPause = 0
-			resp.Laps[i].MaxSpeed = 0
+			laps[i].AverageSpeed = 0
+			laps[i].AverageSpeedNoPause = 0
+			laps[i].MaxSpeed = 0
 		}
 		if !visible(model.MetricCadence) {
-			resp.Laps[i].AverageCadence = 0
-			resp.Laps[i].MaxCadence = 0
+			laps[i].AverageCadence = 0
+			laps[i].MaxCadence = 0
 		}
 		if !visible(model.MetricHeartRate) {
-			resp.Laps[i].AverageHeartRate = 0
-			resp.Laps[i].MaxHeartRate = 0
+			laps[i].AverageHeartRate = 0
+			laps[i].MaxHeartRate = 0
 		}
 		if !visible(model.MetricPower) {
-			resp.Laps[i].AveragePower = 0
-			resp.Laps[i].MaxPower = 0
+			laps[i].AveragePower = 0
+			laps[i].MaxPower = 0
 		}
 	}
+}
 
-	if resp.Records != nil {
-		filteredExtra := make([]string, 0, len(resp.Records.ExtraMetrics))
-		for _, m := range resp.Records.ExtraMetrics {
-			if isDerivedOrMetricHidden(m, visible) {
-				continue
-			}
-			filteredExtra = append(filteredExtra, m)
-		}
-		resp.Records.ExtraMetrics = filteredExtra
+func redactWorkoutRecords(records *WorkoutRecordsResponse, visible func(model.MetricKey) bool) {
+	if records == nil {
+		return
+	}
 
-		if resp.Records.Details != nil {
-			d := resp.Records.Details
-			if !visible(model.MetricSpeed) {
-				d.Speed = nil
-			}
-			if !visible(model.MetricElevation) {
-				d.Elevation = nil
-				d.Slope = nil
-			}
-			for key := range d.ExtraMetrics {
-				if isDerivedOrMetricHidden(key, visible) {
-					delete(d.ExtraMetrics, key)
-				}
-			}
-			for key := range d.ZoneRanges {
-				if isDerivedOrMetricHidden(key, visible) {
-					delete(d.ZoneRanges, key)
-				}
-			}
-			if len(d.ZoneRanges) == 0 {
-				d.ZoneRanges = nil
-			}
+	filteredExtra := make([]string, 0, len(records.ExtraMetrics))
+	for _, m := range records.ExtraMetrics {
+		if isDerivedOrMetricHidden(m, visible) {
+			continue
 		}
+		filteredExtra = append(filteredExtra, m)
+	}
+	records.ExtraMetrics = filteredExtra
+
+	if records.Details == nil {
+		return
+	}
+
+	d := records.Details
+	if !visible(model.MetricSpeed) {
+		d.Speed = nil
+	}
+	if !visible(model.MetricElevation) {
+		d.Elevation = nil
+		d.Slope = nil
+	}
+	for key := range d.ExtraMetrics {
+		if isDerivedOrMetricHidden(key, visible) {
+			delete(d.ExtraMetrics, key)
+		}
+	}
+	for key := range d.ZoneRanges {
+		if isDerivedOrMetricHidden(key, visible) {
+			delete(d.ZoneRanges, key)
+		}
+	}
+	if len(d.ZoneRanges) == 0 {
+		d.ZoneRanges = nil
 	}
 }
 

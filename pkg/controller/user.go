@@ -624,20 +624,30 @@ func (uc *userController) buildFollowSummaryResponse(c *echo.Context, targetUser
 	}, nil
 }
 
+func bindHandleParam(c *echo.Context) (string, error) {
+	var req dto.UserHandleRequest
+	if err := c.Bind(&req); err != nil {
+		return "", err
+	}
+	if err := c.Validate(&req); err != nil {
+		return "", err
+	}
+	handle := strings.TrimSpace(req.Handle)
+	if handle == "" {
+		handle = strings.TrimSpace(c.QueryParam("handle"))
+	}
+	return handle, nil
+}
+
 // @Success      200  {object}  dto.Response[dto.ActivityPubProfileSummaryResponse]
 // @Failure      400  {object}  dto.Response[string]
 // @Failure      404  {object}  dto.Response[string]
 // @Router       /user-profile/follow [post]
 func (uc *userController) FollowUserByHandle(c *echo.Context) error {
-	var req dto.UserHandleRequest
-	if err := c.Bind(&req); err != nil {
+	handle, err := bindHandleParam(c)
+	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
-	if err := c.Validate(&req); err != nil {
-		return renderApiError(c, http.StatusBadRequest, err)
-	}
-
-	handle := strings.TrimSpace(req.Handle)
 	if handle != "" {
 		if _, _, parsedAsRemote, err := uc.parseHandleWithHost(c, handle); err == nil && parsedAsRemote {
 			return uc.followRemoteUserByHandle(c, handle)
@@ -688,15 +698,10 @@ func (uc *userController) FollowUserByHandle(c *echo.Context) error {
 // @Failure      404  {object}  dto.Response[string]
 // @Router       /user-profile/unfollow [post]
 func (uc *userController) UnfollowUserByHandle(c *echo.Context) error {
-	var req dto.UserHandleRequest
-	if err := c.Bind(&req); err != nil {
+	handle, err := bindHandleParam(c)
+	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
-	if err := c.Validate(&req); err != nil {
-		return renderApiError(c, http.StatusBadRequest, err)
-	}
-
-	handle := strings.TrimSpace(req.Handle)
 	if handle != "" {
 		if _, _, parsedAsRemote, err := uc.parseHandleWithHost(c, handle); err == nil && parsedAsRemote {
 			return uc.unfollowRemoteUserByHandle(c, handle)
