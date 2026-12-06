@@ -32,6 +32,7 @@ type ProfileController interface {
 	AcceptFollowRequest(c *echo.Context) error
 	RefreshWorkouts(c *echo.Context) error
 	UpdateVersion(c *echo.Context) error
+	ApplyMetricPreferences(c *echo.Context) error
 }
 
 var ErrCurrentPasswordIncorrect = errors.New("current password is incorrect")
@@ -135,6 +136,12 @@ func (pc *profileController) UpdateProfile(c *echo.Context) error {
 	user.TotalsShow = model.WorkoutType(updateData.TotalsShow)
 	user.TZ = updateData.Timezone
 	user.DefaultWorkoutVisibility = updateData.DefaultWorkoutVisibility
+	if updateData.StoreOriginalFile != nil {
+		user.StoreOriginalFile = *updateData.StoreOriginalFile
+	}
+	if len(updateData.DefaultMetricPreferences) > 0 {
+		user.DefaultMetricPreferences = updateData.DefaultMetricPreferences.Normalize()
+	}
 	if !pc.cfg.AutoImportEnabled {
 		if updateData.AutoImportDirectory != "" {
 			return renderApiError(c, http.StatusBadRequest, errors.New("auto import is disabled"))
@@ -430,4 +437,50 @@ func (pc *profileController) UpdateVersion(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, u.LastVersion)
+}
+
+// ApplyMetricPreferences applies user default metric preferences to existing workouts,
+// optionally purging disabled metrics and original files when purge_disabled_data is true.
+func (pc *profileController) ApplyMetricPreferences(c *echo.Context) error {
+	user := currentUser(c)
+
+	var req struct {
+		PurgeDisabledData bool `json:"purge_disabled_data"`
+	}
+	if err := c.Bind(&req); err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	prefs := user.EffectiveDefaultMetricPreferences()
+	var workouts []*model.Workout
+	if err := model.PreloadWorkoutDetails(pc.db).
+		Where("profile_id = ?", user.Profile.ID).
+		Find(&workouts).Error; err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	for _, w := range workouts {
+		w.StoreOriginalFile = user.StoreOriginalFile
+		w.MetricPreferences = prefs
+
+		if req.PurgeDisabledData {
+			w.StripUnstoredMetrics()
+			if err := purgeWorkoutDisabledData(pc.db, w); err != nil {
+				return renderApiError(c, http.StatusInternalServerError, err)
+			}
+		} else {
+			if err := pc.db.Model(&model.Workout{}).Where("id = ?", w.ID).Updates(map[string]any{
+				"store_original_file": w.StoreOriginalFile,
+				"metric_preferences":  w.MetricPreferences,
+			}).Error; err != nil {
+				return renderApiError(c, http.StatusInternalServerError, err)
+			}
+		}
+	}
+
+	return c.JSON(http.StatusOK, dto.Response[map[string]any]{
+		Results: map[string]any{
+			"updated_workouts": len(workouts),
+		},
+	})
 }

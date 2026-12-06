@@ -25,8 +25,11 @@ type ManualWorkout struct {
 	Weight          *float64                 `form:"weight" json:"weight"`
 	Notes           *string                  `form:"notes" json:"notes"`
 	Type            *model.WorkoutType       `form:"type" json:"type"`
-	CustomType      *string                  `form:"custom_type" json:"custom_type"`
-	EquipmentIDs    []uint64                 `form:"equipment_ids" json:"equipment_ids"`
+	CustomType        *string                  `form:"custom_type" json:"custom_type"`
+	EquipmentIDs      []uint64                 `form:"equipment_ids" json:"equipment_ids"`
+	StoreOriginalFile *bool                    `form:"store_original_file" json:"store_original_file"`
+	MetricPreferences model.MetricPreferences  `form:"metric_preferences" json:"metric_preferences"`
+	PurgeDisabledData *bool                    `form:"purge_disabled_data" json:"purge_disabled_data"`
 
 	Units *model.UserPreferredUnits `json:"-" form:"-"`
 }
@@ -151,6 +154,10 @@ func (m *ManualWorkout) Update(w *model.Workout) error {
 	setIfNotNil(&w.TotalDuration, m.ToDuration())
 	setIfNotNil(&w.TotalRepetitions, m.Repetitions)
 	setIfNotNil(&w.TotalWeight, m.ToWeight())
+	setIfNotNil(&w.StoreOriginalFile, m.StoreOriginalFile)
+	if len(m.MetricPreferences) > 0 {
+		w.MetricPreferences = m.MetricPreferences.Normalize()
+	}
 
 	w.UpdateExtraMetrics()
 
@@ -305,6 +312,8 @@ type ProfileUpdateData struct {
 	Timezone                 string                   `json:"timezone"`
 	AutoImportDirectory      string                   `json:"auto_import_directory"`
 	DefaultWorkoutVisibility model.WorkoutVisibility  `json:"default_workout_visibility" validate:"omitempty,oneof=public followers"`
+	StoreOriginalFile        *bool                    `json:"store_original_file"`
+	DefaultMetricPreferences model.MetricPreferences  `json:"default_metric_preferences"`
 	APIActive                bool                     `json:"api_active"`
 	PreferFullDate           bool                     `json:"prefer_full_date"`
 }

@@ -26,6 +26,8 @@ type WorkoutResponse struct {
 	ProfileID            uint64                  `json:"profile_id"`
 	User                 *UserSummaryResponse    `json:"user,omitempty"`
 	Visibility           model.WorkoutVisibility `json:"visibility,omitempty"`
+	StoreOriginalFile    bool                    `json:"store_original_file"`
+	MetricPreferences    model.MetricPreferences `json:"metric_preferences,omitempty"`
 	Locked               bool                    `json:"locked"`
 	CreatedAt            time.Time               `json:"created_at"`
 	UpdatedAt            time.Time               `json:"updated_at"`
@@ -311,8 +313,10 @@ func NewWorkoutResponse(w *model.Workout) WorkoutResponse {
 		Creator:         w.Creator,
 		CustomType:      w.CustomType,
 		ProfileID:       w.ProfileID,
-		Visibility:      w.Visibility,
-		Locked:          w.Locked,
+		Visibility:        w.Visibility,
+		StoreOriginalFile: w.StoreOriginalFile,
+		MetricPreferences: w.EffectiveMetricPreferences(),
+		Locked:            w.Locked,
 		CreatedAt:       w.CreatedAt,
 		UpdatedAt:       w.UpdatedAt,
 		HasFile:         w.HasFile(),

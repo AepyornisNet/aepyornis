@@ -4,7 +4,7 @@
 
 import { PaginationParams } from './api-response';
 import { Like } from './like';
-import { UserSummary } from './user';
+import { MetricPreferences, UserSummary } from './user';
 
 export type Workout = {
   id: number;
@@ -19,6 +19,8 @@ export type Workout = {
   profile_id: number;
   user?: UserSummary;
   visibility?: '' | 'followers' | 'public';
+  store_original_file?: boolean;
+  metric_preferences?: MetricPreferences;
   locked: boolean;
   created_at: string;
   updated_at: string;

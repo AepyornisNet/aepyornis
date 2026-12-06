@@ -334,6 +334,93 @@
                 </div>
               }
 
+              @if (editMode()) {
+                <div class="mb-3 pt-3 border-top">
+                  <h5 class="h6 mb-2">{{ 'Metric Storage & Visibility' | translate }}</h5>
+
+                  <div class="form-check mb-2">
+                    <input
+                      class="form-check-input"
+                      id="workout_store_original_file"
+                      name="workout_store_original_file"
+                      type="checkbox"
+                      [ngModel]="storeOriginalFile()"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="storeOriginalFile.set($event)"
+                    />
+                    <label class="form-check-label" for="workout_store_original_file">
+                      {{ 'Store original uploaded workout file' | translate }}
+                    </label>
+                  </div>
+
+                  @if (showOriginalFileWarning()) {
+                    <div class="alert alert-warning py-2 small" role="alert">
+                      {{
+                        'Original file storage is enabled while one or more metrics are disabled. The raw uploaded file still contains all original sensor streams.'
+                          | translate
+                      }}
+                    </div>
+                  }
+
+                  <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-2">
+                      <thead>
+                        <tr>
+                          <th>{{ 'Metric' | translate }}</th>
+                          <th>{{ 'Store' | translate }}</th>
+                          <th>{{ 'Visibility' | translate }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (key of metricKeys; track key) {
+                          <tr>
+                            <td>{{ metricLabel(key) | translate }}</td>
+                            <td>
+                              <input
+                                class="form-check-input"
+                                type="checkbox"
+                                [checked]="metricPreferences()[key].store"
+                                (change)="setMetricStore(key, $any($event.target).checked)"
+                              />
+                            </td>
+                            <td>
+                              <select
+                                class="form-select form-select-sm"
+                                [ngModel]="metricPreferences()[key].visibility"
+                                [ngModelOptions]="{ standalone: true }"
+                                (ngModelChange)="setMetricVisibility(key, $event)"
+                              >
+                                <option value="">{{ 'Private' | translate }}</option>
+                                <option value="followers">{{ 'Followers' | translate }}</option>
+                                <option value="public">{{ 'Public' | translate }}</option>
+                              </select>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div class="form-check mb-2">
+                    <input
+                      class="form-check-input"
+                      id="workout_purge_disabled_data"
+                      name="workout_purge_disabled_data"
+                      type="checkbox"
+                      [ngModel]="purgeDisabledData()"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="purgeDisabledData.set($event)"
+                    />
+                    <label class="form-check-label text-danger" for="workout_purge_disabled_data">
+                      {{
+                        'Permanently purge disabled metrics & original file (if unchecked) on save'
+                          | translate
+                      }}
+                    </label>
+                  </div>
+                </div>
+              }
+
               <div class="d-grid">
                 <button
                   class="btn btn-primary"

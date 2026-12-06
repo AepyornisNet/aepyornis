@@ -134,9 +134,11 @@ type Workout struct {
 	ProfileID uint64   `gorm:"not null;index;uniqueIndex:idx_start_user" json:"profile_id"` // The ID of the user who owns the workout
 	Profile   *Profile `gorm:"foreignKey:ProfileID" json:"profile"`                         // The user who owns the workout
 
-	Date       time.Time         `gorm:"not null;uniqueIndex:idx_start_user" json:"date"` // The timestamp the workout was recorded
-	DateEnd    time.Time         `json:"date_end"`                                        // The stop time of the workout
-	Visibility WorkoutVisibility `json:"visibility"`                                      // The visibility of the workout (private, followers, public)
+	Date              time.Time         `gorm:"not null;uniqueIndex:idx_start_user" json:"date"` // The timestamp the workout was recorded
+	DateEnd           time.Time         `json:"date_end"`                                        // The stop time of the workout
+	Visibility        WorkoutVisibility `json:"visibility"`                                      // The visibility of the workout (private, followers, public)
+	StoreOriginalFile bool              `gorm:"default:true" json:"store_original_file"`
+	MetricPreferences MetricPreferences `gorm:"type:jsonb" json:"metric_preferences"`
 
 	Data                *WorkoutGeoMeta      `gorm:"constraint:OnDelete:CASCADE" json:"data,omitempty"` // The map data associated with the workout
 	File                *WorkoutFile         `gorm:"constraint:OnDelete:CASCADE" json:"file,omitempty"` // The file data associated with the workout
@@ -1036,6 +1038,7 @@ func (w *Workout) HasAccuracy() bool {
 
 func (w *Workout) UpdateExtraMetrics() {
 	if len(w.Records) == 0 {
+		w.ExtraMetrics = nil
 		return
 	}
 
@@ -1052,6 +1055,44 @@ func (w *Workout) UpdateExtraMetrics() {
 	}
 	slices.Sort(metrics)
 	w.ExtraMetrics = metrics
+}
+
+func (w *Workout) EffectiveMetricPreferences() MetricPreferences {
+	if w == nil {
+		return DefaultMetricPreferences()
+	}
+	return w.MetricPreferences.Normalize()
+}
+
+// StripUnstoredMetrics removes parsed metric data for any metric whose Store flag is false.
+func (w *Workout) StripUnstoredMetrics() {
+	if w == nil {
+		return
+	}
+	prefs := w.EffectiveMetricPreferences()
+
+	for i := range w.Records {
+		if !prefs.ShouldStore(MetricElevation) {
+			w.Records[i].Elevation = 0
+			w.Records[i].SlopeGrade = 0
+		}
+		for _, k := range AllMetricKeys() {
+			if !prefs.ShouldStore(k) {
+				delete(w.Records[i].ExtraMetrics, string(k))
+			}
+		}
+	}
+
+	FilterStatsByMetric(w.Stats, prefs.ShouldStore)
+	for i := range w.Laps {
+		FilterStatsByMetric(w.Laps[i].Stats, prefs.ShouldStore)
+	}
+
+	if !prefs.ShouldStore(MetricElevation) {
+		w.Climbs = nil
+	}
+
+	w.UpdateExtraMetrics()
 }
 
 // UpdateRecords recalculates and persists best distance and power intervals for this workout.
@@ -1072,9 +1113,10 @@ func (w *Workout) UpdateRecords(db *gorm.DB) error {
 			return nil
 		}
 
+		prefs := w.EffectiveMetricPreferences()
 		rows := make([]*WorkoutIntervalBest, 0)
 
-		if len(distTargets) > 0 && !w.ExcludeFromRecords() {
+		if len(distTargets) > 0 && !w.ExcludeFromRecords() && prefs.ShouldStore(MetricSpeed) {
 			records := fastestDistancesForWorkout(w, distTargets)
 			for _, r := range records {
 				rows = append(rows, &WorkoutIntervalBest{
@@ -1091,7 +1133,7 @@ func (w *Workout) UpdateRecords(db *gorm.DB) error {
 			}
 		}
 
-		if len(powerTargets) > 0 {
+		if len(powerTargets) > 0 && prefs.ShouldStore(MetricPower) {
 			powerRecords := bestPowerIntervalsForWorkout(w, powerTargets)
 			for _, r := range powerRecords {
 				rows = append(rows, &WorkoutIntervalBest{

@@ -347,12 +347,22 @@ func (p *Profile) AddWorkout(db *gorm.DB, workoutType WorkoutType, notes string,
 
 	errs := []error{}
 	defaultVisibility := WorkoutVisibilityPrivate
+	storeOriginal := true
+	defaultPrefs := DefaultMetricPreferences()
 	if p.User != nil {
 		defaultVisibility = p.User.EffectiveDefaultWorkoutVisibility()
+		storeOriginal = p.User.StoreOriginalFile
+		defaultPrefs = p.User.EffectiveDefaultMetricPreferences()
 	}
 
 	for _, w := range ws {
 		w.Visibility = defaultVisibility
+		w.StoreOriginalFile = storeOriginal
+		w.MetricPreferences = defaultPrefs
+		w.StripUnstoredMetrics()
+		if !w.StoreOriginalFile {
+			w.File = nil
+		}
 
 		if err := w.Create(db); err != nil {
 			errs = append(errs, err)

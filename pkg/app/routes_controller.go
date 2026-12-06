@@ -115,6 +115,7 @@ func (a *App) registerProfileController(apiGroup *echo.Group) {
 	profileGroup.POST("/follow-requests/:id/accept", pc.AcceptFollowRequest)
 	profileGroup.POST("/refresh-workouts", pc.RefreshWorkouts)
 	profileGroup.POST("/update-version", pc.UpdateVersion)
+	profileGroup.POST("/apply-metric-preferences", pc.ApplyMetricPreferences)
 	profileGroup.GET("/apps/hammerhead", hc.GetConnection)
 	profileGroup.POST("/apps/hammerhead/connect", hc.Connect)
 	profileGroup.DELETE("/apps/hammerhead", hc.Disconnect)
