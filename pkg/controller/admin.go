@@ -28,6 +28,8 @@ type AdminController interface {
 	GetOAuthClients(c *echo.Context) error
 	DeleteOAuthClient(c *echo.Context) error
 	CleanupFailedJobs(c *echo.Context) error
+	GetSecurityStatus(c *echo.Context) error
+	LogoutAllUsers(c *echo.Context) error
 	UpdateConfig(c *echo.Context) error
 }
 
@@ -424,6 +426,58 @@ func (ac *adminController) CleanupFailedJobs(c *echo.Context) error {
 
 	return c.JSON(http.StatusOK, dto.Response[map[string]int64]{
 		Results: map[string]int64{"deleted_count": deleted},
+	})
+}
+
+// GetSecurityStatus returns active session and API key usage counts (admin only).
+func (ac *adminController) GetSecurityStatus(c *echo.Context) error {
+	now := time.Now().UTC()
+	var out dto.AdminSecurityStatusResponse
+
+	_ = ac.db.Model(&model.AuthSession{}).
+		Where("client_id IS NULL AND revoked_at IS NULL AND expires_at > ?", now).
+		Count(&out.ActiveWebSessions).Error
+	_ = ac.db.Model(&model.AuthSession{}).
+		Where("client_id IS NOT NULL AND revoked_at IS NULL AND expires_at > ?", now).
+		Count(&out.ActiveOAuthSessions).Error
+	_ = ac.db.Model(&model.User{}).
+		Where("active = ? AND api_active = ?", true, true).
+		Count(&out.ActiveAPIKeyUsers).Error
+
+	return c.JSON(http.StatusOK, dto.Response[dto.AdminSecurityStatusResponse]{Results: out})
+}
+
+// LogoutAllUsers revokes all active sessions, pending OAuth codes, and SCS sessions (admin only).
+func (ac *adminController) LogoutAllUsers(c *echo.Context) error {
+	now := time.Now().UTC()
+	var revoked int64
+
+	if err := ac.db.Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&model.AuthSession{}).
+			Where("revoked_at IS NULL").
+			Update("revoked_at", now)
+		if res.Error != nil {
+			return res.Error
+		}
+		revoked = res.RowsAffected
+
+		if err := tx.Where("1 = 1").Delete(&model.OAuthAuthorizationCode{}).Error; err != nil {
+			return err
+		}
+
+		if tx.Migrator().HasTable("sessions") {
+			if err := tx.Exec(`DELETE FROM sessions`).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	}); err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	return c.JSON(http.StatusOK, dto.Response[map[string]int64]{
+		Results: map[string]int64{"revoked_sessions": revoked},
 	})
 }
 

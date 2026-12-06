@@ -1,0 +1,77 @@
+@if (error()) {
+  <div class="alert alert-danger" role="alert">
+    {{ error() }}
+  </div>
+}
+
+@if (loading()) {
+  <div class="text-center py-5">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">{{ 'Loading' | translate }}</span>
+    </div>
+  </div>
+} @else if (status(); as data) {
+  <div class="d-flex flex-column gap-4">
+    <!-- Security Summary -->
+    <div class="card shadow-sm">
+      <div class="card-header d-flex align-items-center justify-content-between">
+        <h3 class="h5 mb-0">{{ 'Security overview' | translate }}</h3>
+        <button class="btn btn-sm btn-outline-secondary" type="button" (click)="loadStatus()">
+          {{ 'Refresh' | translate }}
+        </button>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-sm-4">
+            <div class="border rounded p-3 h-100">
+              <div class="small text-muted">{{ 'Active web sessions' | translate }}</div>
+              <div class="fs-4 fw-bold">{{ data.active_web_sessions }}</div>
+            </div>
+          </div>
+          <div class="col-sm-4">
+            <div class="border rounded p-3 h-100">
+              <div class="small text-muted">{{ 'Active OAuth app sessions' | translate }}</div>
+              <div class="fs-4 fw-bold">{{ data.active_oauth_sessions }}</div>
+            </div>
+          </div>
+          <div class="col-sm-4">
+            <div class="border rounded p-3 h-100">
+              <div class="small text-muted">{{ 'Users with API access' | translate }}</div>
+              <div class="fs-4 fw-bold">{{ data.active_api_key_users }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Session Control -->
+    <div class="card shadow-sm border-danger">
+      <div class="card-header text-danger">
+        <h3 class="h5 mb-0">{{ 'Session control' | translate }}</h3>
+      </div>
+      <div class="card-body">
+        <p class="small text-muted mb-3">
+          {{
+            'Revokes all active web and OAuth app sessions and clears pending authorization codes. Everyone, including you, will need to sign in again.'
+              | translate
+          }}
+        </p>
+        <button
+          class="btn btn-danger"
+          type="button"
+          [disabled]="loggingOutAll()"
+          (click)="logoutEveryone()"
+        >
+          @if (loggingOutAll()) {
+            <span
+              aria-hidden="true"
+              class="spinner-border spinner-border-sm me-2"
+              role="status"
+            ></span>
+          }
+          {{ 'Logout everyone' | translate }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

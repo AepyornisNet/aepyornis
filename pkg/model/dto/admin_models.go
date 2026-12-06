@@ -43,3 +43,9 @@ type AdminOAuthClientResponse struct {
 	CreatedAt           time.Time `json:"created_at"`
 	ActiveSessionsCount int64     `json:"active_sessions_count"`
 }
+
+type AdminSecurityStatusResponse struct {
+	ActiveWebSessions   int64 `json:"active_web_sessions"`
+	ActiveOAuthSessions int64 `json:"active_oauth_sessions"`
+	ActiveAPIKeyUsers   int64 `json:"active_api_key_users"`
+}

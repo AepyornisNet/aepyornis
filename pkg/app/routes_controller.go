@@ -140,6 +140,8 @@ func (a *App) registerAdminController(apiGroup *echo.Group) {
 	adminGroup.GET("/oauth-clients", ac.GetOAuthClients)
 	adminGroup.DELETE("/oauth-clients/:clientId", ac.DeleteOAuthClient)
 	adminGroup.DELETE("/jobs/failed", ac.CleanupFailedJobs)
+	adminGroup.GET("/security", ac.GetSecurityStatus)
+	adminGroup.POST("/security/logout-all", ac.LogoutAllUsers)
 	adminGroup.PUT("/config", ac.UpdateConfig)
 }
 
