@@ -36,7 +36,7 @@ export class BaseList {
   public readonly config = input.required<BaseListConfig>();
   public readonly loading = input<boolean>(false);
   public readonly error = input<string | null>(null);
-  public readonly paginationSource = input.required<PaginationSource>();
+  public readonly paginationSource = input<PaginationSource | null>(null);
   public readonly hasItems = input<boolean>(false);
   public readonly emptyMessage = input<string>('misc.no_items');
 

@@ -132,7 +132,9 @@
         <ng-content select="[table]" />
 
         <!-- Pagination -->
-        <app-pagination [source]="paginationSource()" />
+        @if (paginationSource(); as source) {
+          <app-pagination [source]="source" />
+        }
       }
     }
   </div>

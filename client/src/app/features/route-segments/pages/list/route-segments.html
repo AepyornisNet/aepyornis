@@ -4,7 +4,7 @@
   [error]="error()"
   [hasItems]="viewMode() === 'map' || hasRouteSegments()"
   [loading]="viewMode() !== 'map' && loading()"
-  [paginationSource]="pagination()"
+  [paginationSource]="viewMode() === 'map' ? null : pagination()"
   (addClicked)="onAddRouteSegment()"
 >
   <div class="btn-group" role="group" topActions [attr.aria-label]="'View mode' | translate">
