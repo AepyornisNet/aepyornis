@@ -236,9 +236,6 @@ github.com/jinzhu/now
 # github.com/jordan-wright/email v4.0.1-0.20210109023952-943e75fe5223+incompatible
 ## explicit
 github.com/jordan-wright/email
-# github.com/labstack/echo-jwt/v5 v5.0.2
-## explicit; go 1.25.0
-github.com/labstack/echo-jwt/v5
 # github.com/labstack/echo/v5 v5.4.4
 ## explicit; go 1.25.0
 github.com/labstack/echo/v5
@@ -314,8 +311,6 @@ github.com/paulmach/orb
 github.com/paulmach/orb/geo
 github.com/paulmach/orb/geojson
 github.com/paulmach/orb/internal/length
-github.com/paulmach/orb/planar
-github.com/paulmach/orb/simplify
 # github.com/pelletier/go-toml/v2 v2.2.4
 ## explicit; go 1.21.0
 github.com/pelletier/go-toml/v2
@@ -340,7 +335,13 @@ github.com/remyoudompheng/bigfft
 # github.com/restayway/gogis v1.0.1
 ## explicit; go 1.19
 github.com/restayway/gogis
-# github.com/ringsaturn/tzf v1.2.1
+# github.com/ringsaturn/orb v0.15.0
+## explicit; go 1.18
+github.com/ringsaturn/orb
+github.com/ringsaturn/orb/internal/length
+github.com/ringsaturn/orb/planar
+github.com/ringsaturn/orb/simplify
+# github.com/ringsaturn/tzf v1.2.5
 ## explicit; go 1.25.0
 github.com/ringsaturn/tzf
 github.com/ringsaturn/tzf/convert
@@ -351,7 +352,7 @@ github.com/ringsaturn/tzf/internal/maps
 github.com/ringsaturn/tzf/internal/polyline
 github.com/ringsaturn/tzf/internal/topology
 github.com/ringsaturn/tzf/reduce
-# github.com/ringsaturn/tzf-dist v0.0.2026-b-fix1
+# github.com/ringsaturn/tzf-dist v0.0.2026-c-fix1
 ## explicit; go 1.25.0
 github.com/ringsaturn/tzf-dist
 # github.com/sagikazarmark/locafero v0.12.0
