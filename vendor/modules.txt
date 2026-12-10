@@ -236,10 +236,7 @@ github.com/jinzhu/now
 # github.com/jordan-wright/email v4.0.1-0.20210109023952-943e75fe5223+incompatible
 ## explicit
 github.com/jordan-wright/email
-# github.com/labstack/echo-jwt/v5 v5.0.2
-## explicit; go 1.25.0
-github.com/labstack/echo-jwt/v5
-# github.com/labstack/echo/v5 v5.4.4
+# github.com/labstack/echo/v5 v5.4.7
 ## explicit; go 1.25.0
 github.com/labstack/echo/v5
 github.com/labstack/echo/v5/middleware
