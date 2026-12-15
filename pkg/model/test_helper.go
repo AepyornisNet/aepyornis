@@ -3,9 +3,9 @@ package model
 import (
 	"context"
 	"database/sql"
-	"os"
 	"testing"
 
+	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/fsouza/slognil"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/peterldowns/pgtestdb"
@@ -13,71 +13,22 @@ import (
 	"gorm.io/gorm"
 )
 
-// GormMigrator implements pgtestdb.Migrator to set up template databases
-// using GORM AutoMigrate and model migrations.
+// GormMigrator implements pgtestdb.Migrator using embedded Goose SQL migrations.
 type GormMigrator struct{}
 
 func (GormMigrator) Hash() (string, error) {
-	return "aepyornis-postgis-schema-v2", nil
+	return dbpkg.GooseMigrator{}.Hash()
 }
 
-func (GormMigrator) Migrate(_ context.Context, _ *sql.DB, conf pgtestdb.Config) error {
-	gdb, err := Connect("postgres", conf.URL(), false, slognil.NewLogger())
-	if err != nil {
-		return err
-	}
-	sqlDB, err := gdb.DB()
-	if err != nil {
-		return err
-	}
-	return sqlDB.Close()
+func (GormMigrator) Migrate(ctx context.Context, sqlDB *sql.DB, conf pgtestdb.Config) error {
+	return dbpkg.GooseMigrator{}.Migrate(ctx, sqlDB, conf)
 }
 
 // TestDBURL provisions a test database via pgtestdb and returns its connection URL.
 func TestDBURL(t *testing.T) string {
 	t.Helper()
 
-	user := os.Getenv("PGUSER")
-	if user == "" {
-		user = "postgres"
-	}
-	password := os.Getenv("PGPASSWORD")
-	if password == "" {
-		password = "password"
-	}
-	host := os.Getenv("PGHOST")
-	if host == "" {
-		host = "localhost"
-	}
-	port := os.Getenv("PGPORT")
-	if port == "" {
-		port = "5433"
-	}
-	database := os.Getenv("PGDATABASE")
-	if database == "" {
-		database = "postgres"
-	}
-
-	role := pgtestdb.Role{
-		Username:     "pgtdbuser",
-		Password:     "pgtdbpass",
-		Capabilities: "SUPERUSER",
-	}
-
-	conf := pgtestdb.Config{
-		DriverName:                "pgx",
-		User:                      user,
-		Password:                  password,
-		Host:                      host,
-		Port:                      port,
-		Database:                  database,
-		Options:                   "sslmode=disable",
-		TestRole:                  &role,
-		ForceTerminateConnections: true,
-	}
-
-	dbConf := pgtestdb.Custom(t, conf, GormMigrator{})
-	return dbConf.URL()
+	return dbpkg.TestPoolURL(t)
 }
 
 // TestDB is a test helper that returns a fresh, isolated, fully-migrated
@@ -86,7 +37,7 @@ func TestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 
 	url := TestDBURL(t)
-	db, err := Connect("postgres", url, false, slognil.NewLogger())
+	db, err := ConnectExisting("postgres", url, false, slognil.NewLogger())
 	require.NoError(t, err)
 	return db
 }

@@ -1,11 +1,13 @@
 package model
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
+	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	slogGorm "github.com/orandin/slog-gorm"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -23,6 +25,42 @@ type Model struct {
 }
 
 func Connect(driver, dsn string, debug bool, logger *slog.Logger) (*gorm.DB, error) {
+	db, err := openGorm(driver, dsn, debug, logger)
+	if err != nil {
+		return nil, err
+	}
+
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, fmt.Errorf("get sql.DB from gorm: %w", err)
+	}
+
+	if err := dbpkg.RunMigrationsSQL(context.Background(), sqlDB, logger); err != nil {
+		return nil, err
+	}
+
+	if err := setUserAPIKeys(db); err != nil {
+		return nil, err
+	}
+
+	return db, nil
+}
+
+// ConnectExisting opens GORM against a database that has already been migrated by pkg/db.Connect.
+func ConnectExisting(driver, dsn string, debug bool, logger *slog.Logger) (*gorm.DB, error) {
+	db, err := openGorm(driver, dsn, debug, logger)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := setUserAPIKeys(db); err != nil {
+		return nil, err
+	}
+
+	return db, nil
+}
+
+func openGorm(driver, dsn string, debug bool, logger *slog.Logger) (*gorm.DB, error) {
 	loggerOptions := []slogGorm.Option{
 		slogGorm.WithHandler(logger.With("module", "database").Handler()),
 		slogGorm.WithSlowThreshold(thresholdSlowQueries),
@@ -41,44 +79,10 @@ func Connect(driver, dsn string, debug bool, logger *slog.Logger) (*gorm.DB, err
 		return nil, err
 	}
 
-	db, err := gorm.Open(d, &gorm.Config{
+	return gorm.Open(d, &gorm.Config{
 		Logger:         gormLogger,
 		TranslateError: true,
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	if err := db.Exec("CREATE EXTENSION IF NOT EXISTS postgis").Error; err != nil {
-		return nil, fmt.Errorf("enable postgis extension: %w", err)
-	}
-
-	if err := RunMigrations(db, func(db *gorm.DB) error {
-		return db.AutoMigrate(
-			&Config{},
-
-			&Equipment{}, &Measurement{},
-
-			&User{}, &Profile{}, &UserIdentity{}, &OAuthClient{}, &OAuthAuthorizationCode{}, &AuthSession{}, &FederatedProviderApp{}, &Notification{}, &UserNotificationSettings{}, &UserWebpushSubscription{},
-
-			&Workout{}, &WorkoutStats{}, &WorkoutFile{}, &WorkoutGeoMeta{}, &WorkoutIntervalBest{},
-			&WorkoutLap{}, &WorkoutClimb{}, &WorkoutRecord{}, &WorkoutEvent{}, &WorkoutAttachment{},
-
-			&RouteSegment{}, &RouteSegmentMatch{},
-
-			&Follower{}, &APStatusWorkout{}, &APStatusDelivery{}, &APStatus{}, &APStatusLike{},
-
-			&HammerheadConnection{},
-		)
-	}); err != nil {
-		return nil, err
-	}
-
-	if err := setUserAPIKeys(db); err != nil {
-		return nil, err
-	}
-
-	return db, nil
 }
 
 func setUserAPIKeys(db *gorm.DB) error {

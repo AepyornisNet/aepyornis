@@ -33,6 +33,10 @@ type OAuthClient struct {
 	ClientSecretHash string                      `gorm:"type:varchar(128)" json:"-"`
 }
 
+func (OAuthClient) TableName() string {
+	return "oauth_clients"
+}
+
 // OAuthAuthorizationCode represents a short-lived single-use OAuth 2.0 authorization code with PKCE.
 type OAuthAuthorizationCode struct {
 	Model
@@ -47,6 +51,10 @@ type OAuthAuthorizationCode struct {
 	UsedAt              *time.Time `gorm:""`
 
 	User *User `gorm:"foreignKey:UserID;constraint:OnDelete:CASCADE"`
+}
+
+func (OAuthAuthorizationCode) TableName() string {
+	return "oauth_authorization_codes"
 }
 
 // AuthSession represents a revocable login session and rotating refresh token family

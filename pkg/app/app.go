@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/config"
+	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/geocoder"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	_ "github.com/AepyornisNet/aepyornis/pkg/model/migrations"
@@ -17,6 +18,7 @@ import (
 	"github.com/alexedwards/scs/v2"
 	"github.com/fsouza/slognil"
 	"github.com/invopop/ctxi18n/i18n"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 	"github.com/lmittmann/tint"
 	"github.com/mattn/go-isatty"
@@ -32,8 +34,10 @@ type App struct {
 	echo           *echo.Echo
 	logger         *slog.Logger
 	rawLogger      *slog.Logger
+	pool           *pgxpool.Pool
 	db             *gorm.DB
 	sessionManager *scs.SessionManager
+	sessionStore   *dbpkg.SCSSessionStore
 	translator     *i18n.Locale
 	Version        version.Version
 	Config         *config.Config
@@ -44,6 +48,10 @@ func (a *App) Serve() error {
 	w, err := worker.New(a.injector)
 	if err != nil {
 		return err
+	}
+
+	if a.sessionStore != nil {
+		a.sessionStore.StartCleanup(context.Background(), 5*time.Minute)
 	}
 
 	go w.Start(context.Background())
@@ -107,8 +115,14 @@ func (a *App) ConfigureDatabase() error {
 
 	a.logger.Info("Connecting to the database '" + a.Config.DatabaseDriver + "': " + a.Config.DSN)
 
-	db, err := model.Connect(a.Config.DatabaseDriver, a.Config.DSN, a.Config.Debug, a.rawLogger)
+	pool, err := dbpkg.Connect(context.Background(), a.Config.DatabaseDriver, a.Config.DSN, a.Config.Debug, a.rawLogger)
 	if err != nil {
+		return err
+	}
+
+	db, err := model.ConnectExisting(a.Config.DatabaseDriver, a.Config.DSN, a.Config.Debug, a.rawLogger)
+	if err != nil {
+		pool.Close()
 		return err
 	}
 
@@ -116,6 +130,7 @@ func (a *App) ConfigureDatabase() error {
 		db = db.Debug()
 	}
 
+	a.pool = pool
 	a.db = db
 
 	err = db.First(&model.User{}).Error
@@ -204,6 +219,10 @@ func (a *App) createAdminUser() error {
 
 func (a *App) DB() *gorm.DB {
 	return a.db
+}
+
+func (a *App) Pool() *pgxpool.Pool {
+	return a.pool
 }
 
 func (a *App) Logger() *slog.Logger {

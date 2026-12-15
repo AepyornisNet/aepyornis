@@ -205,7 +205,7 @@ func (u *User) AfterCreate(tx *gorm.DB) error {
 		WorkoutLike:   true,
 		WorkoutReply:  true,
 	}
-	return tx.Create(&defaultSettings).Error
+	return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&defaultSettings).Error
 }
 
 func (u *User) GenerateAPIKey(force bool) {
