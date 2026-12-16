@@ -1,8 +1,15 @@
 package app
 
-import "github.com/AepyornisNet/aepyornis/pkg/config"
+import (
+	"context"
+	"errors"
 
-func (a *App) ResetConfiguration() error {
+	"github.com/AepyornisNet/aepyornis/pkg/config"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
+	"github.com/samber/do/v2"
+)
+
+func (a *App) ResetConfiguration(ctx context.Context) error {
 	if a.Config == nil {
 		cfg, err := config.NewConfig()
 		if err != nil {
@@ -12,5 +19,22 @@ func (a *App) ResetConfiguration() error {
 		a.Config = cfg
 	}
 
-	return a.Config.Reset(a.db)
+	if err := a.Config.Reset(); err != nil {
+		return err
+	}
+
+	if a.injector == nil {
+		return nil
+	}
+
+	dbCfg, err := do.MustInvoke[repository.Config](a.injector).Get(ctx)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+
+	a.Config.ApplyUserConfig(dbCfg)
+	return nil
 }

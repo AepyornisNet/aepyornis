@@ -51,6 +51,7 @@ services:
       - asset-volume:/app/assets
       - cache-volume:/root/.cache
       - ../cmd:/app/cmd
+      - ../db:/app/db
       - ../pkg:/app/pkg
       - ../vendor:/app/vendor
       - ../translations:/app/translations

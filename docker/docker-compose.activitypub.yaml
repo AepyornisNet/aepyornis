@@ -134,6 +134,7 @@ services:
       - ap-asset-volume:/app/assets
       - ap-cache-volume:/root/.cache
       - ../cmd:/app/cmd
+      - ../db:/app/db
       - ../pkg:/app/pkg
       - ../vendor:/app/vendor
       - ../translations:/app/translations
@@ -172,6 +173,7 @@ services:
       - ap-asset-volume:/app/assets
       - ap-cache-volume:/root/.cache
       - ../cmd:/app/cmd
+      - ../db:/app/db
       - ../pkg:/app/pkg
       - ../vendor:/app/vendor
       - ../translations:/app/translations

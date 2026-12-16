@@ -10,7 +10,7 @@ GO_TEST = go test -short -count 1 -mod vendor -covermode=atomic
 
 BRANCH_NAME_DEPS ?= update-deps
 
-.PHONY: all clean test build meta install-deps test-db test-db-stop
+.PHONY: all clean test build meta install-deps test-db test-db-stop sqlc-generate
 
 all: clean install-deps test build
 
@@ -136,8 +136,11 @@ build-image:
 swagger:
 	go run github.com/swaggo/swag/cmd/swag@latest init \
 			--parseDependency \
-			--dir ./pkg/app/,./pkg/controller/,./pkg/model/,./pkg/model/dto/,./vendor/gorm.io/gorm/,./vendor/github.com/codingsince1985/geo-golang/ \
+			--dir ./pkg/app/,./pkg/controller/,./pkg/model/,./pkg/model/dto/,./vendor/github.com/codingsince1985/geo-golang/ \
 			--generalInfo routes.go
+
+sqlc-generate:
+	sqlc generate
 
 generate-workout-types:
 	go generate ./...

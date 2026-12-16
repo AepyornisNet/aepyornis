@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -14,7 +15,6 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/version"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
-	"gorm.io/gorm"
 )
 
 type AdminController interface {
@@ -35,17 +35,21 @@ type AdminController interface {
 
 type adminController struct {
 	cfg                *config.Config
-	db                 *gorm.DB
-	resetConfiguration func() error
+	resetConfiguration func(ctx context.Context) error
+	adminRepo          repository.Admin
+	configRepo         repository.Config
+	sessionRepo        repository.AuthSession
 	userRepo           repository.User
 	version            *version.Version
 }
 
-func NewAdminController(injector do.Injector, resetConfiguration func() error) AdminController {
+func NewAdminController(injector do.Injector, resetConfiguration func(ctx context.Context) error) AdminController {
 	return &adminController{
 		cfg:                do.MustInvoke[*config.Config](injector),
-		db:                 do.MustInvoke[*gorm.DB](injector),
 		resetConfiguration: resetConfiguration,
+		adminRepo:          do.MustInvoke[repository.Admin](injector),
+		configRepo:         do.MustInvoke[repository.Config](injector),
+		sessionRepo:        do.MustInvoke[repository.AuthSession](injector),
 		userRepo:           do.MustInvoke[repository.User](injector),
 		version:            do.MustInvoke[*version.Version](injector),
 	}
@@ -67,30 +71,35 @@ func (ac *adminController) GetOverview(c *echo.Context) error {
 		NotificationProviders: ac.cfg.AvailableNotificationProviders(),
 	}
 
-	_ = ac.db.Model(&model.User{}).Count(&out.UsersCount).Error
-	_ = ac.db.Model(&model.User{}).Where("active = ?", true).Count(&out.ActiveUsersCount).Error
+	ctx := c.Request().Context()
+	counts, _ := ac.adminRepo.GetOverviewCounts(ctx, now)
+	out.UsersCount = counts.TotalUsers
+	out.ActiveUsersCount = counts.ActiveUsers
 	out.PendingUsersCount = max(out.UsersCount-out.ActiveUsersCount, 0)
-	_ = ac.db.Model(&model.Workout{}).Count(&out.WorkoutsCount).Error
-	_ = ac.db.Model(&model.RouteSegment{}).Count(&out.RouteSegmentsCount).Error
-	_ = ac.db.Model(&model.OAuthClient{}).Count(&out.OAuthClientsCount).Error
-	_ = ac.db.Model(&model.AuthSession{}).Where("revoked_at IS NULL AND expires_at > ?", now).Count(&out.ActiveSessionsCount).Error
-
+	out.WorkoutsCount = counts.TotalWorkouts
+	out.RouteSegmentsCount = counts.TotalRouteSegments
+	out.OAuthClientsCount = counts.TotalOAuthClients
+	out.ActiveSessionsCount = counts.ActiveSessions
 	if ac.cfg.ActivityPubActive {
-		_ = ac.db.Model(&model.APStatus{}).Count(&out.ActivityPubOutboxCount).Error
-		_ = ac.db.Model(&model.APStatusDelivery{}).Where("status <> ?", "delivered").Count(&out.ActivityPubPendingDeliveries).Error
+		out.ActivityPubOutboxCount = counts.TotalAPStatuses
 	}
-
-	if ac.db.Migrator().HasTable("gue_jobs") {
-		_ = ac.db.Table("gue_jobs").Where("error_count = 0").Count(&out.PendingJobsCount).Error
-		_ = ac.db.Table("gue_jobs").Where("error_count > 0").Count(&out.FailedJobsCount).Error
-		if out.FailedJobsCount > 0 {
-			var failed []dto.AdminJobError
-			_ = ac.db.Table("gue_jobs").
-				Select("job_type, error_count, COALESCE(last_error, '') AS last_error, run_at").
-				Where("error_count > 0").
-				Order("run_at DESC").
-				Limit(20).
-				Scan(&failed).Error
+	out.PendingJobsCount = counts.PendingJobs
+	out.FailedJobsCount = counts.FailedJobs
+	if counts.FailedJobs > 0 {
+		if jobs, err := ac.adminRepo.ListFailedJobs(ctx, 20, 0); err == nil {
+			failed := make([]dto.AdminJobError, 0, len(jobs))
+			for _, job := range jobs {
+				lastErr := ""
+				if job.LastError != nil {
+					lastErr = *job.LastError
+				}
+				failed = append(failed, dto.AdminJobError{
+					JobType:    job.JobType,
+					ErrorCount: job.ErrorCount,
+					LastError:  lastErr,
+					RunAt:      job.RunAt,
+				})
+			}
 			out.FailedJobs = failed
 		}
 	}
@@ -110,29 +119,17 @@ func (ac *adminController) GetOverview(c *echo.Context) error {
 // @Failure      500  {object}  dto.Response[string]
 // @Router       /admin/users [get]
 func (ac *adminController) GetUsers(c *echo.Context) error {
-	users, err := ac.userRepo.GetAll()
+	users, err := ac.userRepo.GetAll(c.Request().Context())
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	type workoutCountRow struct {
-		ProfileID uint64
-		Count     int64
-	}
-	var countRows []workoutCountRow
-	_ = ac.db.Model(&model.Workout{}).
-		Select("profile_id, COUNT(*) AS count").
-		Group("profile_id").
-		Scan(&countRows).Error
-	countsByProfile := make(map[uint64]int64, len(countRows))
-	for _, row := range countRows {
-		countsByProfile[row.ProfileID] = row.Count
-	}
+	countsByUser, _ := ac.adminRepo.GetUserWorkoutCounts(c.Request().Context())
 
 	results := make([]dto.UserProfileResponse, len(users))
 	for i, u := range users {
 		resp := dto.NewUserProfileResponse(u)
-		resp.WorkoutsCount = countsByProfile[u.Profile.ID]
+		resp.WorkoutsCount = countsByUser[u.ID]
 		results[i] = resp
 	}
 
@@ -159,7 +156,7 @@ func (ac *adminController) GetUser(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	user, err := ac.userRepo.GetByID(userID)
+	user, err := ac.userRepo.GetByID(c.Request().Context(), userID)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
@@ -213,7 +210,7 @@ func (ac *adminController) CreateUser(c *echo.Context) error {
 		}
 	}
 
-	if err := u.Create(ac.db); err != nil {
+	if err := ac.userRepo.Create(c.Request().Context(), u); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -241,7 +238,7 @@ func (ac *adminController) UpdateUser(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	user, err := ac.userRepo.GetByID(userID)
+	user, err := ac.userRepo.GetByID(c.Request().Context(), userID)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
@@ -273,11 +270,7 @@ func (ac *adminController) UpdateUser(c *echo.Context) error {
 		}
 	}
 
-	if err := user.Save(ac.db); err != nil {
-		return renderApiError(c, http.StatusInternalServerError, err)
-	}
-
-	if err := user.Profile.Save(ac.db); err != nil {
+	if err := ac.userRepo.Save(c.Request().Context(), user); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -309,12 +302,12 @@ func (ac *adminController) DeleteUser(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, errors.New("cannot delete your own account"))
 	}
 
-	user, err := ac.userRepo.GetByID(userID)
+	user, err := ac.userRepo.GetByID(c.Request().Context(), userID)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
-	if err := user.Delete(ac.db); err != nil {
+	if err := ac.userRepo.Delete(c.Request().Context(), user.ID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -331,9 +324,7 @@ func (ac *adminController) RevokeUserSessions(c *echo.Context) error {
 	}
 
 	now := time.Now().UTC()
-	if err := ac.db.Model(&model.AuthSession{}).
-		Where("user_id = ? AND revoked_at IS NULL", userID).
-		Update("revoked_at", now).Error; err != nil {
+	if err := ac.sessionRepo.RevokeAllForUser(c.Request().Context(), userID, now); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -344,36 +335,22 @@ func (ac *adminController) RevokeUserSessions(c *echo.Context) error {
 
 // GetOAuthClients lists dynamically registered OAuth clients and their active session counts.
 func (ac *adminController) GetOAuthClients(c *echo.Context) error {
-	var clients []model.OAuthClient
-	if err := ac.db.Order("created_at DESC").Find(&clients).Error; err != nil {
+	clients, err := ac.sessionRepo.ListOAuthClientsWithSessionCounts(c.Request().Context(), time.Now().UTC())
+	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	type sessionCountRow struct {
-		ClientID string
-		Count    int64
-	}
-	var countRows []sessionCountRow
-	_ = ac.db.Model(&model.AuthSession{}).
-		Select("client_id, COUNT(*) AS count").
-		Where("client_id IS NOT NULL AND revoked_at IS NULL AND expires_at > ?", time.Now().UTC()).
-		Group("client_id").
-		Scan(&countRows).Error
-	counts := make(map[string]int64, len(countRows))
-	for _, r := range countRows {
-		counts[r.ClientID] = r.Count
-	}
-
 	res := make([]dto.AdminOAuthClientResponse, len(clients))
-	for i, cl := range clients {
+	for i, item := range clients {
+		cl := item.Client
 		res[i] = dto.AdminOAuthClientResponse{
 			ClientID:            cl.ClientID,
 			ClientName:          cl.ClientName,
 			ClientURI:           cl.ClientURI,
-			RedirectURIs:        []string(cl.RedirectURIs),
+			RedirectURIs:        cl.RedirectURIs,
 			Scopes:              cl.Scopes,
 			CreatedAt:           cl.CreatedAt,
-			ActiveSessionsCount: counts[cl.ClientID],
+			ActiveSessionsCount: item.ActiveSessions,
 		}
 	}
 
@@ -387,21 +364,7 @@ func (ac *adminController) DeleteOAuthClient(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, errors.New("client_id is required"))
 	}
 
-	now := time.Now().UTC()
-	if err := ac.db.Transaction(func(tx *gorm.DB) error {
-		_ = tx.Model(&model.AuthSession{}).
-			Where("client_id = ? AND revoked_at IS NULL", clientID).
-			Update("revoked_at", now).Error
-		_ = tx.Where("client_id = ?", clientID).Delete(&model.OAuthAuthorizationCode{}).Error
-		res := tx.Where("client_id = ?", clientID).Delete(&model.OAuthClient{})
-		if res.Error != nil {
-			return res.Error
-		}
-		if res.RowsAffected == 0 {
-			return repository.ErrOAuthClientNotFound
-		}
-		return nil
-	}); err != nil {
+	if err := ac.sessionRepo.DeleteOAuthClientCascade(c.Request().Context(), clientID, time.Now().UTC()); err != nil {
 		if errors.Is(err, repository.ErrOAuthClientNotFound) {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -415,13 +378,9 @@ func (ac *adminController) DeleteOAuthClient(c *echo.Context) error {
 
 // CleanupFailedJobs deletes failed background jobs from gue_jobs (admin only).
 func (ac *adminController) CleanupFailedJobs(c *echo.Context) error {
-	var deleted int64
-	if ac.db.Migrator().HasTable("gue_jobs") {
-		res := ac.db.Table("gue_jobs").Where("error_count > 0").Delete(nil)
-		if res.Error != nil {
-			return renderApiError(c, http.StatusInternalServerError, res.Error)
-		}
-		deleted = res.RowsAffected
+	deleted, err := ac.adminRepo.CleanupFailedJobs(c.Request().Context())
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
 	return c.JSON(http.StatusOK, dto.Response[map[string]int64]{
@@ -431,48 +390,23 @@ func (ac *adminController) CleanupFailedJobs(c *echo.Context) error {
 
 // GetSecurityStatus returns active session and API key usage counts (admin only).
 func (ac *adminController) GetSecurityStatus(c *echo.Context) error {
+	ctx := c.Request().Context()
 	now := time.Now().UTC()
 	var out dto.AdminSecurityStatusResponse
 
-	_ = ac.db.Model(&model.AuthSession{}).
-		Where("client_id IS NULL AND revoked_at IS NULL AND expires_at > ?", now).
-		Count(&out.ActiveWebSessions).Error
-	_ = ac.db.Model(&model.AuthSession{}).
-		Where("client_id IS NOT NULL AND revoked_at IS NULL AND expires_at > ?", now).
-		Count(&out.ActiveOAuthSessions).Error
-	_ = ac.db.Model(&model.User{}).
-		Where("active = ? AND api_active = ?", true, true).
-		Count(&out.ActiveAPIKeyUsers).Error
+	out.ActiveWebSessions, out.ActiveOAuthSessions, _ = ac.sessionRepo.CountActiveSessionsByType(ctx, now)
+	out.ActiveAPIKeyUsers, _ = ac.userRepo.CountAPIActive(ctx)
 
 	return c.JSON(http.StatusOK, dto.Response[dto.AdminSecurityStatusResponse]{Results: out})
 }
 
 // LogoutAllUsers revokes all active sessions, pending OAuth codes, and SCS sessions (admin only).
 func (ac *adminController) LogoutAllUsers(c *echo.Context) error {
+	ctx := c.Request().Context()
 	now := time.Now().UTC()
-	var revoked int64
+	revoked, _ := ac.sessionRepo.CountActiveSessions(ctx, now)
 
-	if err := ac.db.Transaction(func(tx *gorm.DB) error {
-		res := tx.Model(&model.AuthSession{}).
-			Where("revoked_at IS NULL").
-			Update("revoked_at", now)
-		if res.Error != nil {
-			return res.Error
-		}
-		revoked = res.RowsAffected
-
-		if err := tx.Where("1 = 1").Delete(&model.OAuthAuthorizationCode{}).Error; err != nil {
-			return err
-		}
-
-		if tx.Migrator().HasTable("sessions") {
-			if err := tx.Exec(`DELETE FROM sessions`).Error; err != nil {
-				return err
-			}
-		}
-
-		return nil
-	}); err != nil {
+	if err := ac.sessionRepo.RevokeAllAndClearCodes(ctx, now); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -500,11 +434,11 @@ func (ac *adminController) UpdateConfig(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	if err := cnf.Save(ac.db); err != nil {
+	if err := ac.configRepo.Save(c.Request().Context(), &cnf.Config); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	if err := ac.resetConfiguration(); err != nil {
+	if err := ac.resetConfiguration(c.Request().Context()); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 

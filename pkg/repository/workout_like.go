@@ -1,271 +1,204 @@
 package repository
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"strings"
+	"time"
 
+	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/samber/do/v2"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type WorkoutLike interface {
-	LikeByProfile(workoutID uint64, profileID uint64) error
-	LikeByActorIRI(workoutID uint64, actorIRI string) error
-	UnlikeByActorIRI(workoutID uint64, actorIRI string) error
-	ListByWorkoutID(workoutID uint64) ([]model.APStatusLike, error)
-	CountMapByWorkoutIDs(workoutIDs []uint64) (map[uint64]int64, error)
-	LikedMapByProfile(workoutIDs []uint64, profileID uint64) (map[uint64]bool, error)
-	RecentLikesMapByWorkoutIDs(workoutIDs []uint64, limit int) (map[uint64][]model.APStatusLike, error)
+	LikeByProfile(ctx context.Context, workoutID uint64, profileID uint64) error
+	LikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error
+	UnlikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error
+	ListByWorkoutID(ctx context.Context, workoutID uint64) ([]model.APStatusLike, error)
+	CountMapByWorkoutIDs(ctx context.Context, workoutIDs []uint64) (map[uint64]int64, error)
+	LikedMapByProfile(ctx context.Context, workoutIDs []uint64, profileID uint64) (map[uint64]bool, error)
+	RecentLikesMapByWorkoutIDs(ctx context.Context, workoutIDs []uint64, limit int) (map[uint64][]model.APStatusLike, error)
 }
 
 type workoutLikeRepository struct {
-	db *gorm.DB
+	queries     *sqlc.Queries
+	profileRepo Profile
 }
 
 func NewWorkoutLike(injector do.Injector) (WorkoutLike, error) {
-	return &workoutLikeRepository{db: do.MustInvoke[*gorm.DB](injector)}, nil
+	return &workoutLikeRepository{
+		queries:     do.MustInvoke[*sqlc.Queries](injector),
+		profileRepo: do.MustInvoke[Profile](injector),
+	}, nil
 }
 
-func (r *workoutLikeRepository) LikeByProfile(workoutID uint64, profileID uint64) error {
+func (r *workoutLikeRepository) LikeByProfile(ctx context.Context, workoutID uint64, profileID uint64) error {
 	if workoutID == 0 || profileID == 0 {
 		return errors.New("workout id and profile id are required")
 	}
 
-	statusID, err := r.workoutStatusID(workoutID)
+	status, err := r.queries.GetAPStatusByWorkoutID(ctx, uint64ToInt64(workoutID))
 	if err != nil {
-		return err
+		return mapDBError(err)
 	}
 
-	like := &model.APStatusLike{StatusID: statusID, ProfileID: &profileID}
-	return r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(like).Error
+	now := time.Now().UTC()
+	profID := uint64ToInt64(profileID)
+	return mapDBError(r.queries.InsertAPStatusLike(ctx, sqlc.InsertAPStatusLikeParams{
+		CreatedAt: &now,
+		UpdatedAt: &now,
+		StatusID:  status.ID,
+		ProfileID: &profID,
+	}))
 }
 
-func (r *workoutLikeRepository) LikeByActorIRI(workoutID uint64, actorIRI string) error {
-	if workoutID == 0 || actorIRI == "" {
-		return errors.New("workout id and actor IRI are required")
+func (r *workoutLikeRepository) LikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error {
+	if workoutID == 0 || strings.TrimSpace(actorIRI) == "" {
+		return errors.New("workout id and actor iri are required")
 	}
 
 	profileURL := strings.TrimSpace(actorIRI)
-	profile, err := (&model.Profile{URL: &profileURL}).UpsertRemote(r.db)
+	profile, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{URL: &profileURL})
 	if err != nil {
 		return err
 	}
 
-	statusID, err := r.workoutStatusID(workoutID)
-	if err != nil {
-		return err
-	}
-
-	like := &model.APStatusLike{StatusID: statusID, ProfileID: &profile.ID}
-	return r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(like).Error
+	return r.LikeByProfile(ctx, workoutID, profile.ID)
 }
 
-func (r *workoutLikeRepository) UnlikeByActorIRI(workoutID uint64, actorIRI string) error {
-	if workoutID == 0 || actorIRI == "" {
-		return errors.New("workout id and actor IRI are required")
+func (r *workoutLikeRepository) UnlikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error {
+	if workoutID == 0 || strings.TrimSpace(actorIRI) == "" {
+		return nil
 	}
 
-	statusID, err := r.workoutStatusID(workoutID)
+	profile, err := r.profileRepo.GetByURL(ctx, strings.TrimSpace(actorIRI))
 	if err != nil {
-		return err
-	}
-
-	profile := &model.Profile{}
-	err = r.db.Where("url = ?", strings.TrimSpace(actorIRI)).First(profile).Error
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, ErrNotFound) {
 			return nil
 		}
 		return err
 	}
 
-	return r.db.Where("status_id = ? AND profile_id = ?", statusID, profile.ID).Delete(&model.APStatusLike{}).Error
+	status, err := r.queries.GetAPStatusByWorkoutID(ctx, uint64ToInt64(workoutID))
+	if err != nil {
+		if errors.Is(mapDBError(err), ErrNotFound) {
+			return nil
+		}
+		return mapDBError(err)
+	}
+
+	profID := uint64ToInt64(profile.ID)
+	_, err = r.queries.DeleteAPStatusLike(ctx, sqlc.DeleteAPStatusLikeParams{
+		StatusID:  status.ID,
+		ProfileID: &profID,
+	})
+	return mapDBError(err)
 }
 
-func (r *workoutLikeRepository) ListByWorkoutID(workoutID uint64) ([]model.APStatusLike, error) {
+func (r *workoutLikeRepository) ListByWorkoutID(ctx context.Context, workoutID uint64) ([]model.APStatusLike, error) {
 	if workoutID == 0 {
-		return nil, errors.New("workout id is required")
+		return []model.APStatusLike{}, nil
 	}
 
-	likes := make([]model.APStatusLike, 0)
-	if err := r.db.Preload("Profile").Preload("Profile.User").
-		Joins("JOIN ap_statuses ON ap_statuses.id = ap_status_likes.status_id").
-		Joins("JOIN ap_outbox_workout ON ap_outbox_workout.id = ap_statuses.ap_status_workout_id").
-		Where("ap_outbox_workout.workout_id = ?", workoutID).
-		Order("ap_status_likes.created_at DESC, ap_status_likes.id DESC").
-		Find(&likes).Error; err != nil {
-		return nil, err
+	rows, err := r.queries.ListWorkoutLikesByWorkoutID(ctx, uint64ToInt64(workoutID))
+	if err != nil {
+		return nil, mapDBError(err)
 	}
 
-	return likes, nil
-}
-
-func (r *workoutLikeRepository) CountMapByWorkoutIDs(workoutIDs []uint64) (map[uint64]int64, error) {
-	counts := map[uint64]int64{}
-	if len(workoutIDs) == 0 {
-		return counts, nil
-	}
-
-	type row struct {
-		WorkoutID uint64
-		Total     int64
-	}
-
-	rows := []row{}
-	if err := r.db.Table("ap_status_likes").
-		Select("ap_outbox_workout.workout_id, COUNT(ap_status_likes.id) as total").
-		Joins("JOIN ap_statuses ON ap_statuses.id = ap_status_likes.status_id").
-		Joins("JOIN ap_outbox_workout ON ap_outbox_workout.id = ap_statuses.ap_status_workout_id").
-		Where("ap_outbox_workout.workout_id IN ?", workoutIDs).
-		Group("ap_outbox_workout.workout_id").
-		Find(&rows).Error; err != nil {
-		return nil, err
-	}
-
+	out := make([]model.APStatusLike, 0, len(rows))
 	for _, row := range rows {
-		counts[row.WorkoutID] = row.Total
+		like := model.APStatusLike{
+			Model: model.Model{
+				ID:        int64ToUint64(row.ID),
+				CreatedAt: derefTime(row.CreatedAt),
+				UpdatedAt: derefTime(row.UpdatedAt),
+			},
+			StatusID:  int64ToUint64(row.StatusID),
+			ProfileID: int64PtrToUint64Ptr(row.ProfileID),
+		}
+		if like.ProfileID != nil {
+			if p, pErr := r.profileRepo.GetByID(ctx, *like.ProfileID); pErr == nil {
+				like.Profile = p
+			}
+		}
+		out = append(out, like)
 	}
-
-	return counts, nil
+	return out, nil
 }
 
-func (r *workoutLikeRepository) LikedMapByProfile(workoutIDs []uint64, profileID uint64) (map[uint64]bool, error) {
-	liked := map[uint64]bool{}
+func (r *workoutLikeRepository) CountMapByWorkoutIDs(ctx context.Context, workoutIDs []uint64) (map[uint64]int64, error) {
+	out := make(map[uint64]int64, len(workoutIDs))
+	if len(workoutIDs) == 0 {
+		return out, nil
+	}
+
+	rows, err := r.queries.CountWorkoutLikesMap(ctx, uint64SliceToInt64(workoutIDs))
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	for _, row := range rows {
+		out[int64ToUint64(row.WorkoutID)] = row.LikeCount
+	}
+	return out, nil
+}
+
+func (r *workoutLikeRepository) LikedMapByProfile(ctx context.Context, workoutIDs []uint64, profileID uint64) (map[uint64]bool, error) {
+	out := make(map[uint64]bool, len(workoutIDs))
 	if len(workoutIDs) == 0 || profileID == 0 {
-		return liked, nil
+		return out, nil
 	}
 
-	type row struct {
-		WorkoutID uint64
+	profID := uint64ToInt64(profileID)
+	ids, err := r.queries.LikedWorkoutMapByProfile(ctx, sqlc.LikedWorkoutMapByProfileParams{
+		Column1:   uint64SliceToInt64(workoutIDs),
+		ProfileID: &profID,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	for _, id := range ids {
+		out[int64ToUint64(id)] = true
+	}
+	return out, nil
+}
+
+func (r *workoutLikeRepository) RecentLikesMapByWorkoutIDs(ctx context.Context, workoutIDs []uint64, limit int) (map[uint64][]model.APStatusLike, error) {
+	out := make(map[uint64][]model.APStatusLike, len(workoutIDs))
+	if len(workoutIDs) == 0 || limit <= 0 {
+		return out, nil
 	}
 
-	rows := []row{}
-	if err := r.db.Table("ap_status_likes").
-		Select("ap_outbox_workout.workout_id").
-		Joins("JOIN ap_statuses ON ap_statuses.id = ap_status_likes.status_id").
-		Joins("JOIN ap_outbox_workout ON ap_outbox_workout.id = ap_statuses.ap_status_workout_id").
-		Where("ap_outbox_workout.workout_id IN ?", workoutIDs).
-		Where("ap_status_likes.profile_id = ?", profileID).
-		Find(&rows).Error; err != nil {
-		return nil, err
+	rows, err := r.queries.ListRecentWorkoutLikesByWorkoutIDs(ctx, sqlc.ListRecentWorkoutLikesByWorkoutIDsParams{
+		WorkoutIds:      uint64SliceToInt64(workoutIDs),
+		LimitPerWorkout: int32(limit),
+	})
+	if err != nil {
+		return nil, mapDBError(err)
 	}
 
+	profileCache := make(map[uint64]*model.Profile)
 	for _, row := range rows {
-		liked[row.WorkoutID] = true
-	}
-
-	return liked, nil
-}
-
-func (r *workoutLikeRepository) workoutStatusID(workoutID uint64) (uint64, error) {
-	type row struct {
-		StatusID uint64
-	}
-
-	found := &row{}
-	if err := r.db.Table("ap_statuses").
-		Select("ap_statuses.id AS status_id").
-		Joins("JOIN ap_outbox_workout ON ap_outbox_workout.id = ap_statuses.ap_status_workout_id").
-		Where("ap_statuses.status_type = ?", model.APStatusTypeWorkout).
-		Where("ap_outbox_workout.workout_id = ?", workoutID).
-		Take(found).Error; err == nil {
-		return found.StatusID, nil
-	}
-
-	type workoutOwnerRow struct {
-		WorkoutID uint64
-		ProfileID uint64
-	}
-
-	workout := &workoutOwnerRow{}
-	if err := r.db.Table("workouts").
-		Select("workouts.id AS workout_id, workouts.profile_id AS profile_id").
-		Where("workouts.id = ?", workoutID).
-		Take(workout).Error; err != nil {
-		return 0, err
-	}
-
-	outboxWorkout := &model.APStatusWorkout{
-		ProfileID:   &workout.ProfileID,
-		WorkoutID:   workoutID,
-		FitFilename: fmt.Sprintf("workout-%d.fit", workoutID),
-		FitContent:  []byte("placeholder"),
-	}
-	if err := r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(outboxWorkout).Error; err != nil {
-		return 0, err
-	}
-
-	if outboxWorkout.ID == 0 {
-		if err := r.db.Where("workout_id = ?", workoutID).Take(outboxWorkout).Error; err != nil {
-			return 0, err
+		wid := int64ToUint64(row.WorkoutID)
+		like := model.APStatusLike{
+			Model: model.Model{
+				ID:        int64ToUint64(row.ID),
+				CreatedAt: derefTime(row.CreatedAt),
+				UpdatedAt: derefTime(row.UpdatedAt),
+			},
+			StatusID:  int64ToUint64(row.StatusID),
+			ProfileID: int64PtrToUint64Ptr(row.ProfileID),
 		}
-	}
-
-	status := &model.APStatus{
-		ProfileID:         &workout.ProfileID,
-		APStatusWorkoutID: &outboxWorkout.ID,
-		StatusType:        model.APStatusTypeWorkout,
-		Origin:            "local",
-		ActivityID:        fmt.Sprintf("local:workout:%d:activity", workoutID),
-		ObjectID:          fmt.Sprintf("local:workout:%d:object", workoutID),
-		Activity:          []byte("{}"),
-		Content:           "",
-	}
-
-	if err := r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(status).Error; err != nil {
-		return 0, err
-	}
-
-	if status.ID == 0 {
-		if err := r.db.Where("ap_status_workout_id = ? AND status_type = ?", outboxWorkout.ID, model.APStatusTypeWorkout).Take(status).Error; err != nil {
-			return 0, err
+		if like.ProfileID != nil {
+			pid := *like.ProfileID
+			if cached, ok := profileCache[pid]; ok {
+				like.Profile = cached
+			} else if p, pErr := r.profileRepo.GetByID(ctx, pid); pErr == nil {
+				profileCache[pid] = p
+				like.Profile = p
+			}
 		}
+		out[wid] = append(out[wid], like)
 	}
-
-	return status.ID, nil
-}
-
-func (r *workoutLikeRepository) RecentLikesMapByWorkoutIDs(workoutIDs []uint64, limit int) (map[uint64][]model.APStatusLike, error) {
-	result := map[uint64][]model.APStatusLike{}
-	if len(workoutIDs) == 0 {
-		return result, nil
-	}
-
-	var likes []model.APStatusLike
-	if err := r.db.Preload("Profile").Preload("Profile.User").
-		Joins("JOIN ap_statuses ON ap_statuses.id = ap_status_likes.status_id").
-		Joins("JOIN ap_outbox_workout ON ap_outbox_workout.id = ap_statuses.ap_status_workout_id").
-		Where("ap_outbox_workout.workout_id IN ?", workoutIDs).
-		Order("ap_status_likes.created_at DESC, ap_status_likes.id DESC").
-		Find(&likes).Error; err != nil {
-		return nil, err
-	}
-
-	type statusWorkout struct {
-		StatusID  uint64
-		WorkoutID uint64
-	}
-	var sws []statusWorkout
-	_ = r.db.Table("ap_statuses").
-		Select("ap_statuses.id as status_id, ap_outbox_workout.workout_id as workout_id").
-		Joins("JOIN ap_outbox_workout ON ap_outbox_workout.id = ap_statuses.ap_status_workout_id").
-		Where("ap_outbox_workout.workout_id IN ?", workoutIDs).
-		Find(&sws).Error
-
-	statusToWorkout := map[uint64]uint64{}
-	for _, sw := range sws {
-		statusToWorkout[sw.StatusID] = sw.WorkoutID
-	}
-
-	for _, like := range likes {
-		wID := statusToWorkout[like.StatusID]
-		if wID > 0 && len(result[wID]) < limit {
-			result[wID] = append(result[wID], like)
-		}
-	}
-
-	return result, nil
+	return out, nil
 }

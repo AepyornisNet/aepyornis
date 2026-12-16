@@ -48,12 +48,12 @@ func (mc *measurementController) GetMeasurements(c *echo.Context) error {
 	}
 	pagination.SetDefaults()
 
-	totalCount, err := mc.measurementRepo.CountByUserID(user.ID)
+	totalCount, err := mc.measurementRepo.CountByUserID(c.Request().Context(), user.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	measurements, err := mc.measurementRepo.ListByUserID(user.ID, pagination.PerPage, pagination.GetOffset())
+	measurements, err := mc.measurementRepo.ListByUserID(c.Request().Context(), user.ID, pagination.PerPage, pagination.GetOffset())
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -91,14 +91,14 @@ func (mc *measurementController) CreateMeasurement(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	m, err := mc.measurementRepo.GetByUserIDForDateOrNew(user.ID, d.Time())
+	m, err := mc.measurementRepo.GetByUserIDForDateOrNew(c.Request().Context(), user.ID, d.Time())
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
 	d.Update(m)
 
-	if err := mc.measurementRepo.Save(m); err != nil {
+	if err := mc.measurementRepo.Save(c.Request().Context(), m); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -130,12 +130,12 @@ func (mc *measurementController) DeleteMeasurement(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	m, err := mc.measurementRepo.GetByUserIDForDateOrNew(u.ID, t)
+	m, err := mc.measurementRepo.GetByUserIDForDateOrNew(c.Request().Context(), u.ID, t)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
-	if err := mc.measurementRepo.Delete(m); err != nil {
+	if err := mc.measurementRepo.Delete(c.Request().Context(), m); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 

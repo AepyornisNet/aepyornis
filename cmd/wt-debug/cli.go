@@ -1,11 +1,12 @@
 package main
 
 import (
+	"context"
+
 	appassets "github.com/AepyornisNet/aepyornis/assets"
 	"github.com/AepyornisNet/aepyornis/pkg/app"
 	"github.com/AepyornisNet/aepyornis/pkg/version"
 	apptranslations "github.com/AepyornisNet/aepyornis/translations"
-	"gorm.io/gorm"
 )
 
 type cli struct {
@@ -23,7 +24,7 @@ func newCLI() (*cli, error) {
 	a.Assets = appassets.FS()
 	a.Translations = apptranslations.FS()
 
-	if err := a.ResetConfiguration(); err != nil {
+	if err := a.ResetConfiguration(context.Background()); err != nil {
 		return nil, err
 	}
 
@@ -40,8 +41,4 @@ func newCLI() (*cli, error) {
 	}
 
 	return c, nil
-}
-
-func (c *cli) getDatabase() *gorm.DB {
-	return c.app.DB()
 }

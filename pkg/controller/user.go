@@ -1,11 +1,11 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"sort"
 	"strings"
 	"time"
 
@@ -20,7 +20,6 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cast"
-	"gorm.io/gorm"
 )
 
 type UserController interface {
@@ -38,24 +37,24 @@ type UserController interface {
 
 type userController struct {
 	cfg          *config.Config
-	db           *gorm.DB
 	apProfileSvc service.ActivityPubProfileService
 	actorService service.ActivityPubActorService
 	logger       *slog.Logger
 	notify       service.NotificationService
 	followerRepo repository.Follower
+	statsRepo    repository.Statistics
 	userRepo     repository.User
 }
 
 func NewUserController(injector do.Injector) UserController {
 	return &userController{
 		cfg:          do.MustInvoke[*config.Config](injector),
-		db:           do.MustInvoke[*gorm.DB](injector),
 		logger:       do.MustInvoke[*slog.Logger](injector),
 		apProfileSvc: do.MustInvoke[service.ActivityPubProfileService](injector),
 		actorService: do.MustInvoke[service.ActivityPubActorService](injector),
 		notify:       do.MustInvoke[service.NotificationService](injector),
 		followerRepo: do.MustInvoke[repository.Follower](injector),
+		statsRepo:    do.MustInvoke[repository.Statistics](injector),
 		userRepo:     do.MustInvoke[repository.User](injector),
 	}
 }
@@ -105,7 +104,7 @@ func (uc *userController) GetTotals(c *echo.Context) error {
 	targetUser := viewer
 	if handle := strings.TrimSpace(req.Handle); handle != "" {
 		var err error
-		targetUser, err = uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -118,55 +117,22 @@ func (uc *userController) GetTotals(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	totalsQuery := model.ScopeVisibleWorkouts(
-		uc.db.Table("workouts").
-			Select(
-				"count(*) as workouts",
-				"max(workouts.type) as workout_type",
-				"sum(total_duration) as duration",
-				"sum(total_distance) as distance",
-				"sum(coalesce(workout_stats.total_up, 0)) as up",
-				"'all' as bucket",
-			).
-			Joins("left join workout_stats on workouts.stats_id = workout_stats.id").
-			Joins("left join workout_geo_meta on workouts.id = workout_geo_meta.workout_id").
-			Group("workouts.type"),
-		targetUser.Profile.ID,
-		viewer.Profile.ID,
-	)
-
 	totalsShow := targetUser.TotalsShow
-
 	if totalsShow == model.WorkoutTypeAutoDetect {
 		totalsShow = model.WorkoutTypeRunning
 	}
 
-	if totalsShow != "all" {
-		totalsQuery = totalsQuery.Where("workouts.type = ?", totalsShow)
-	}
-
-	if startDate != nil {
-		totalsQuery = totalsQuery.Where("workouts.date >= ?", *startDate)
-	}
-
-	if endDate != nil {
-		totalsQuery = totalsQuery.Where("workouts.date <= ?", *endDate)
-	}
-	rows, err := totalsQuery.Rows()
-	defer rows.Close()
-
+	totals, err := uc.statsRepo.GetTotals(
+		c.Request().Context(),
+		targetUser.Profile.ID,
+		viewer.Profile.ID,
+		viewer.Admin,
+		totalsShow,
+		startDate,
+		endDate,
+	)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
-	}
-
-	totals := []model.Bucket{}
-	for rows.Next() {
-		var total model.Bucket
-		err := uc.db.ScanRows(rows, &total)
-		if err != nil {
-			return renderApiError(c, http.StatusInternalServerError, err)
-		}
-		totals = append(totals, total)
 	}
 
 	resp := dto.Response[dto.TotalsResponse]{
@@ -201,7 +167,7 @@ func (uc *userController) GetRecords(c *echo.Context) error {
 	targetUser := viewer
 	if handle := strings.TrimSpace(req.Handle); handle != "" {
 		var err error
-		targetUser, err = uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -214,7 +180,7 @@ func (uc *userController) GetRecords(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	records, err := uc.getVisibleRecords(targetUser, viewer, viewer.Profile.ID, startDate, endDate)
+	records, err := uc.getVisibleRecords(c.Request().Context(), targetUser, viewer, viewer.Profile.ID, startDate, endDate)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -257,7 +223,7 @@ func (uc *userController) GetRecordsRanking(c *echo.Context) error {
 	targetUser := viewer
 	if handle := strings.TrimSpace(req.Handle); handle != "" {
 		var err error
-		targetUser, err = uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -284,14 +250,14 @@ func (uc *userController) GetRecordsRanking(c *echo.Context) error {
 	var recordResponses []dto.DistanceRecordResponse
 
 	if isPower {
-		powerRecords, count, err := uc.getVisiblePowerRanking(targetUser, viewer.Profile.ID, wt, req.Label, startDate, endDate, req.PerPage, req.GetOffset())
+		powerRecords, count, err := uc.getVisiblePowerRanking(c.Request().Context(), targetUser, viewer, wt, req.Label, startDate, endDate, req.PerPage, req.GetOffset())
 		if err != nil {
 			return renderApiError(c, http.StatusInternalServerError, err)
 		}
 		totalCount = count
 		recordResponses = dto.NewPowerRecordRankingResponses(powerRecords)
 	} else {
-		records, count, err := uc.getVisibleDistanceRanking(targetUser, viewer.Profile.ID, wt, req.Label, startDate, endDate, req.PerPage, req.GetOffset())
+		records, count, err := uc.getVisibleDistanceRanking(c.Request().Context(), targetUser, viewer, wt, req.Label, startDate, endDate, req.PerPage, req.GetOffset())
 		if err != nil {
 			return renderApiError(c, http.StatusInternalServerError, err)
 		}
@@ -340,7 +306,7 @@ func (uc *userController) GetClimbRecordsRanking(c *echo.Context) error {
 	targetUser := viewer
 	if handle := strings.TrimSpace(req.Handle); handle != "" {
 		var err error
-		targetUser, err = uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -355,7 +321,7 @@ func (uc *userController) GetClimbRecordsRanking(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	records, totalCount, err := uc.getVisibleClimbRanking(targetUser, viewer.Profile.ID, wt, startDate, endDate, req.PerPage, req.GetOffset())
+	records, totalCount, err := uc.getVisibleClimbRanking(c.Request().Context(), targetUser, viewer, wt, startDate, endDate, req.PerPage, req.GetOffset())
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -400,7 +366,7 @@ func (uc *userController) GetUserByID(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	u, err := uc.userRepo.GetByID(id)
+	u, err := uc.userRepo.GetByID(c.Request().Context(), id)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -414,7 +380,7 @@ func (uc *userController) GetUserByID(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	records, err := u.GetAllPersonalRecords(startDate, endDate)
+	records, err := uc.statsRepo.GetAllPersonalRecords(c.Request().Context(), u.Profile.ID, u.Profile.ID, u.Admin, startDate, endDate)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -471,7 +437,7 @@ func (uc *userController) SearchProfiles(c *echo.Context) error {
 			if summary, _, err := uc.buildRemoteProfileSummary(c, viewer, username, host); err == nil {
 				results, seenHandles = appendUniqueProfileSummary(results, seenHandles, summary)
 			}
-		} else if targetUser, err := uc.userRepo.GetByHandle(query, uc.localHost(c)); err == nil {
+		} else if targetUser, err := uc.userRepo.GetByHandle(c.Request().Context(), query, uc.localHost(c)); err == nil {
 			if viewer.ID != targetUser.ID && targetUser.ActivityPubEnabled() {
 				summary, err := uc.buildLocalProfileSummary(c, viewer, targetUser)
 				if err != nil {
@@ -483,7 +449,7 @@ func (uc *userController) SearchProfiles(c *echo.Context) error {
 		}
 	}
 
-	localUsers, err := uc.userRepo.SearchProfiles(localQuery)
+	localUsers, err := uc.userRepo.SearchProfiles(c.Request().Context(), localQuery)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -542,7 +508,7 @@ func (uc *userController) GetUserProfileByHandle(c *echo.Context) error {
 	targetUser := viewer
 	if handle != "" {
 		var err error
-		targetUser, err = uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -551,7 +517,7 @@ func (uc *userController) GetUserProfileByHandle(c *echo.Context) error {
 	}
 
 	if viewer.ID != targetUser.ID && !targetUser.ActivityPubEnabled() {
-		return renderApiError(c, http.StatusNotFound, gorm.ErrRecordNotFound)
+		return renderApiError(c, http.StatusNotFound, repository.ErrNotFound)
 	}
 
 	summary, err := uc.buildLocalProfileSummary(c, viewer, targetUser)
@@ -589,7 +555,7 @@ func validateFollowEligibility(viewer, targetUser *model.User) error {
 
 func (uc *userController) resolveTargetUserForFollow(c *echo.Context, handle string, viewer *model.User) (*model.User, error) {
 	if handle != "" {
-		return uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		return uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 	}
 	if viewer.IsAnonymous() {
 		return nil, dto.ErrNotAuthorized
@@ -598,12 +564,12 @@ func (uc *userController) resolveTargetUserForFollow(c *echo.Context, handle str
 }
 
 func (uc *userController) buildFollowSummaryResponse(c *echo.Context, targetUser *model.User, isFollowing bool) (dto.ActivityPubProfileSummaryResponse, error) {
-	followersCount, err := uc.followerRepo.CountApprovedFollowers(targetUser.Profile.ID)
+	followersCount, err := uc.followerRepo.CountApprovedFollowers(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return dto.ActivityPubProfileSummaryResponse{}, err
 	}
 
-	followingCount, err := uc.followerRepo.CountApprovedFollowing(targetUser.Profile.ID)
+	followingCount, err := uc.followerRepo.CountApprovedFollowing(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return dto.ActivityPubProfileSummaryResponse{}, err
 	}
@@ -664,7 +630,7 @@ func (uc *userController) FollowUserByHandle(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	following, err := uc.followerRepo.UpsertFollowingRequest(viewer.Profile.ID, &targetUser.Profile)
+	following, err := uc.followerRepo.UpsertFollowingRequest(c.Request().Context(), viewer.Profile.ID, &targetUser.Profile)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -712,7 +678,7 @@ func (uc *userController) UnfollowUserByHandle(c *echo.Context) error {
 	targetUser := viewer
 	if handle != "" {
 		var err error
-		targetUser, err = uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -725,15 +691,15 @@ func (uc *userController) UnfollowUserByHandle(c *echo.Context) error {
 	}
 
 	targetActorIRI := uc.localActorIRI(c, targetUser)
-	if err := uc.followerRepo.DeleteFollowing(viewer.Profile.ID, targetUser.Profile.ID); err != nil {
+	if err := uc.followerRepo.DeleteFollowing(c.Request().Context(), viewer.Profile.ID, targetUser.Profile.ID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
-	followersCount, err := uc.followerRepo.CountApprovedFollowers(targetUser.Profile.ID)
+	followersCount, err := uc.followerRepo.CountApprovedFollowers(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	followingCount, err := uc.followerRepo.CountApprovedFollowing(targetUser.Profile.ID)
+	followingCount, err := uc.followerRepo.CountApprovedFollowing(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -761,7 +727,7 @@ func (uc *userController) UnfollowUserByHandle(c *echo.Context) error {
 func (uc *userController) parseHandleWithHost(c *echo.Context, handle string) (string, string, bool, error) {
 	username, host, err := aputil.ParseActorHandle(handle)
 	if err != nil {
-		return "", "", false, gorm.ErrRecordNotFound
+		return "", "", false, repository.ErrNotFound
 	}
 
 	return username, host, host != "" && !uc.isLocalHost(c, host), nil
@@ -826,7 +792,7 @@ func (uc *userController) buildRemoteProfileSummary(
 
 	isFollowing := false
 	if viewer != nil && !viewer.IsAnonymous() {
-		isFollowing, err = uc.followerRepo.IsFollowingActive(viewer.Profile.ID, remoteProfile.ID)
+		isFollowing, err = uc.followerRepo.IsFollowingActive(c.Request().Context(), viewer.Profile.ID, remoteProfile.ID)
 		if err != nil {
 			return dto.ActivityPubProfileSummaryResponse{}, http.StatusInternalServerError, err
 		}
@@ -889,7 +855,7 @@ func (uc *userController) followRemoteUserByHandle(c *echo.Context, handle strin
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
-	if _, err := uc.followerRepo.UpsertFollowingRequest(viewer.Profile.ID, remoteProfile); err != nil {
+	if _, err := uc.followerRepo.UpsertFollowingRequest(c.Request().Context(), viewer.Profile.ID, remoteProfile); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -973,7 +939,7 @@ func (uc *userController) unfollowRemoteUserByHandle(c *echo.Context, handle str
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
-	if err := uc.followerRepo.DeleteFollowing(viewer.Profile.ID, remoteProfile.ID); err != nil {
+	if err := uc.followerRepo.DeleteFollowing(c.Request().Context(), viewer.Profile.ID, remoteProfile.ID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -1064,31 +1030,25 @@ func (uc *userController) buildLocalProfileSummary(
 	c *echo.Context,
 	viewer, targetUser *model.User,
 ) (dto.ActivityPubProfileSummaryResponse, error) {
-	postsQuery := model.ScopeVisibleWorkouts(
-		uc.db.Model(&model.Workout{}),
-		targetUser.Profile.ID,
-		viewer.Profile.ID,
-	)
-
-	var postsCount int64
-	if err := postsQuery.Count(&postsCount).Error; err != nil {
+	postsCount, err := uc.statsRepo.CountVisibleWorkouts(c.Request().Context(), targetUser.Profile.ID, viewer.Profile.ID, viewer.Admin)
+	if err != nil {
 		return dto.ActivityPubProfileSummaryResponse{}, err
 	}
 
-	followersCount, err := uc.followerRepo.CountApprovedFollowers(targetUser.Profile.ID)
+	followersCount, err := uc.followerRepo.CountApprovedFollowers(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return dto.ActivityPubProfileSummaryResponse{}, err
 	}
 
 	targetActorIRI := uc.localActorIRI(c, targetUser)
-	followingCount, err := uc.followerRepo.CountApprovedFollowing(targetUser.Profile.ID)
+	followingCount, err := uc.followerRepo.CountApprovedFollowing(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return dto.ActivityPubProfileSummaryResponse{}, err
 	}
 
 	isFollowing := false
 	if viewer.ID != targetUser.ID {
-		isFollowing, err = uc.followerRepo.IsFollowingApproved(viewer.Profile.ID, targetUser.Profile.ID)
+		isFollowing, err = uc.followerRepo.IsFollowingApproved(c.Request().Context(), viewer.Profile.ID, targetUser.Profile.ID)
 		if err != nil {
 			return dto.ActivityPubProfileSummaryResponse{}, err
 		}
@@ -1150,328 +1110,32 @@ func (uc *userController) localHost(c *echo.Context) string {
 	return c.Request().Host
 }
 
-func (uc *userController) getVisibleRecords(targetUser, viewer *model.User, viewerProfileID uint64, startDate, endDate *time.Time) ([]*model.WorkoutPersonalRecord, error) {
+func (uc *userController) getVisibleRecords(ctx context.Context, targetUser, viewer *model.User, viewerProfileID uint64, startDate, endDate *time.Time) ([]*model.WorkoutPersonalRecord, error) {
 	if targetUser.IsAnonymous() {
 		return nil, model.ErrAnonymousUser
 	}
 
-	if viewer != nil && targetUser != nil && viewer.ID != 0 && viewer.ID == targetUser.ID {
-		return targetUser.GetAllPersonalRecords(startDate, endDate)
-	}
-
-	rs := []*model.WorkoutPersonalRecord{}
-
-	for _, w := range model.DistanceWorkoutTypes() {
-		r, err := uc.getVisibleRecordForType(targetUser, viewerProfileID, w, startDate, endDate)
-		if err != nil {
-			return nil, err
-		}
-
-		if r != nil {
-			rs = append(rs, r)
-		}
-	}
-
-	return rs, nil
-}
-
-//nolint:gocyclo // queries gather several aggregates in one pass
-func (uc *userController) getVisibleRecordForType(targetUser *model.User, viewerProfileID uint64, t model.WorkoutType, startDate, endDate *time.Time) (*model.WorkoutPersonalRecord, error) {
-	if t == "" {
-		t = model.WorkoutTypeRunning
-		if targetUser != nil {
-			t = targetUser.TotalsShow
-		}
-	}
-
-	r := &model.WorkoutPersonalRecord{WorkoutType: t}
-
-	mapping := map[*model.Float64Record]string{
-		&r.Distance:            "max(total_distance)",
-		&r.MaxSpeed:            "max(workout_stats.max_speed)",
-		&r.TotalUp:             "max(workout_stats.total_up)",
-		&r.AverageSpeed:        "max(workout_stats.average_speed)",
-		&r.AverageSpeedNoPause: "max(workout_stats.average_speed_no_pause)",
-	}
-
-	for k, v := range mapping {
-		query := model.ScopeExcludeRecordWorkouts(model.ScopeVisibleWorkouts(
-			uc.db.Table("workouts").Joins("left join workout_stats on workouts.stats_id = workout_stats.id").Joins("left join workout_geo_meta on workouts.id = workout_geo_meta.workout_id"),
-			targetUser.Profile.ID,
-			viewerProfileID,
-		)).
-			Where("workouts.type = ?", t).
-			Select("workouts.id as id", v+" as value", "workouts.date as date").
-			Order(v + " DESC").
-			Group("workouts.id").
-			Limit(1)
-
-		if startDate != nil {
-			query = query.Where("workouts.date >= ?", *startDate)
-		}
-
-		if endDate != nil {
-			query = query.Where("workouts.date <= ?", *endDate)
-		}
-
-		if err := query.Scan(k).Error; err != nil {
-			return nil, err
-		}
-	}
-
-	durationQuery := model.ScopeVisibleWorkouts(
-		uc.db.Table("workouts").Joins("left join workout_geo_meta on workouts.id = workout_geo_meta.workout_id"),
-		targetUser.Profile.ID,
-		viewerProfileID,
-	).Where("workouts.type = ?", t).
-		Select("workouts.id as id", "max(total_duration) as value", "workouts.date as date").
-		Order("max(total_duration) DESC").
-		Group("workouts.id").
-		Limit(1)
-
-	if startDate != nil {
-		durationQuery = durationQuery.Where("workouts.date >= ?", *startDate)
-	}
-
-	if endDate != nil {
-		durationQuery = durationQuery.Where("workouts.date <= ?", *endDate)
-	}
-
-	if err := durationQuery.Scan(&r.Duration).Error; err != nil {
-		return nil, err
-	}
-
-	targets := model.DistanceRecordTargetsFor(t)
-	if len(targets) > 0 {
-		dr, derr := uc.getVisibleStoredDistanceRecords(targetUser, viewerProfileID, t, startDate, endDate)
-		if derr != nil {
-			return nil, derr
-		}
-		r.DistanceRecords = dr
-	}
-
-	powerTargets := model.PowerRecordTargetsFor(t)
-	if len(powerTargets) > 0 {
-		pr, perr := uc.getVisibleStoredPowerRecords(targetUser, viewerProfileID, t, startDate, endDate)
-		if perr != nil {
-			return nil, perr
-		}
-		r.PowerRecords = pr
-	}
-
-	r.Active = r.Distance.Value > 0 ||
-		r.MaxSpeed.Value > 0 ||
-		r.TotalUp.Value > 0 ||
-		r.Duration.Value > 0 ||
-		len(r.DistanceRecords) > 0 ||
-		len(r.PowerRecords) > 0
-
-	return r, nil
-}
-
-func (uc *userController) getVisibleStoredDistanceRecords(targetUser *model.User, viewerProfileID uint64, t model.WorkoutType, startDate, endDate *time.Time) ([]model.DistanceRecord, error) {
-	targets := model.DistanceRecordTargetsFor(t)
-	if len(targets) == 0 {
-		return nil, nil
-	}
-
-	validLabels := make(map[string]struct{}, len(targets))
-	for _, target := range targets {
-		validLabels[target.Label] = struct{}{}
-	}
-
-	rows := []struct {
-		model.WorkoutIntervalBest
-		Date time.Time
-	}{}
-
-	q := model.ScopeExcludeRecordWorkouts(model.ScopeVisibleWorkouts(
-		uc.db.Table("workout_interval_records").
-			Select("workout_interval_records.*, workouts.date as date").
-			Joins("join workouts on workouts.id = workout_interval_records.workout_id"),
-		targetUser.Profile.ID,
-		viewerProfileID,
-	)).Where("workouts.type = ?", t).
-		Where("workout_interval_records.type = ?", model.WorkoutIntervalBestTypeSpeed)
-
-	if startDate != nil {
-		q = q.Where("workouts.date >= ?", *startDate)
-	}
-
-	if endDate != nil {
-		q = q.Where("workouts.date <= ?", *endDate)
-	}
-
-	q = q.Order("workout_interval_records.label asc, workout_interval_records.target_distance asc, workout_interval_records.duration_seconds asc, workout_interval_records.distance desc")
-
-	if err := q.Find(&rows).Error; err != nil {
-		return nil, err
-	}
-
-	best := map[string]model.DistanceRecord{}
-
-	for _, r := range rows {
-		if _, ok := validLabels[r.Label]; !ok {
-			continue
-		}
-
-		candidate := model.DistanceRecord{
-			Label:          r.Label,
-			TargetDistance: r.TargetDistance,
-			Distance:       r.Distance,
-			Duration:       time.Duration(r.DurationSeconds * float64(time.Second)),
-			AverageSpeed:   r.Average,
-			WorkoutID:      r.WorkoutID,
-			Date:           r.Date,
-			StartIndex:     r.StartIndex,
-			EndIndex:       r.EndIndex,
-			Active:         true,
-		}
-
-		current, ok := best[candidate.Label]
-		if !ok || (candidate.Duration < current.Duration || (candidate.Duration == current.Duration && candidate.Distance > current.Distance)) {
-			best[candidate.Label] = candidate
-		}
-	}
-
-	result := make([]model.DistanceRecord, 0, len(targets))
-	for _, target := range targets {
-		if rec, ok := best[target.Label]; ok {
-			result = append(result, rec)
-		}
-	}
-
-	return result, nil
-}
-
-func (uc *userController) getVisibleStoredPowerRecords(targetUser *model.User, viewerProfileID uint64, t model.WorkoutType, startDate, endDate *time.Time) ([]model.PowerRecord, error) {
-	targets := model.PowerRecordTargetsFor(t)
-	if len(targets) == 0 {
-		return nil, nil
-	}
-
-	validLabels := make(map[string]struct{}, len(targets))
-	for _, target := range targets {
-		validLabels[target.Label] = struct{}{}
-	}
-
-	rows := []struct {
-		model.WorkoutIntervalBest
-		Date time.Time
-	}{}
-
-	q := model.ScopeVisibleWorkouts(
-		uc.db.Table("workout_interval_records").
-			Select("workout_interval_records.*, workouts.date as date").
-			Joins("join workouts on workouts.id = workout_interval_records.workout_id"),
-		targetUser.Profile.ID,
-		viewerProfileID,
-	).Where("workouts.type = ?", t).
-		Where("workout_interval_records.type = ?", model.WorkoutIntervalBestTypePower)
-
-	if startDate != nil {
-		q = q.Where("workouts.date >= ?", *startDate)
-	}
-
-	if endDate != nil {
-		q = q.Where("workouts.date <= ?", *endDate)
-	}
-
-	q = q.Order("workout_interval_records.label asc, workout_interval_records.target_distance asc, workout_interval_records.average desc, workout_interval_records.duration_seconds desc")
-
-	if err := q.Find(&rows).Error; err != nil {
-		return nil, err
-	}
-
-	best := map[string]model.PowerRecord{}
-
-	for _, r := range rows {
-		if _, ok := validLabels[r.Label]; !ok {
-			continue
-		}
-
-		speed := 0.0
-		if r.DurationSeconds > 0 {
-			speed = r.Distance / r.DurationSeconds
-		}
-
-		candidate := model.PowerRecord{
-			Label:          r.Label,
-			TargetDuration: r.TargetDistance,
-			Distance:       r.Distance,
-			Duration:       time.Duration(r.DurationSeconds * float64(time.Second)),
-			AveragePower:   r.Average,
-			AverageSpeed:   speed,
-			WorkoutID:      r.WorkoutID,
-			Date:           r.Date,
-			StartIndex:     r.StartIndex,
-			EndIndex:       r.EndIndex,
-			Active:         true,
-		}
-
-		current, ok := best[candidate.Label]
-		if !ok || (candidate.AveragePower > current.AveragePower || (candidate.AveragePower == current.AveragePower && candidate.Duration > current.Duration)) {
-			best[candidate.Label] = candidate
-		}
-	}
-
-	result := make([]model.PowerRecord, 0, len(targets))
-	for _, target := range targets {
-		if rec, ok := best[target.Label]; ok {
-			result = append(result, rec)
-		}
-	}
-
-	return result, nil
+	viewerIsAdmin := viewer != nil && viewer.Admin
+	return uc.statsRepo.GetAllPersonalRecords(ctx, targetUser.Profile.ID, viewerProfileID, viewerIsAdmin, startDate, endDate)
 }
 
 func (uc *userController) getVisibleDistanceRanking(
-	targetUser *model.User,
-	viewerProfileID uint64,
+	ctx context.Context,
+	targetUser, viewer *model.User,
 	t model.WorkoutType,
 	label string,
 	startDate, endDate *time.Time,
 	limit, offset int,
 ) ([]model.DistanceRecord, int64, error) {
-	rows := []struct {
-		model.WorkoutIntervalBest
-		Date time.Time
-	}{}
-
-	base := model.ScopeExcludeRecordWorkouts(model.ScopeVisibleWorkouts(
-		uc.db.Table("workout_interval_records").
-			Select("workout_interval_records.*, workouts.date as date").
-			Joins("join workouts on workouts.id = workout_interval_records.workout_id"),
-		targetUser.Profile.ID,
-		viewerProfileID,
-	)).Where("workouts.type = ?", t).
-		Where("workout_interval_records.type = ?", model.WorkoutIntervalBestTypeSpeed).
-		Where("workout_interval_records.label = ?", label)
-
-	if startDate != nil {
-		base = base.Where("workouts.date >= ?", *startDate)
+	var viewerProfileID uint64
+	viewerIsAdmin := false
+	if viewer != nil {
+		viewerProfileID = viewer.Profile.ID
+		viewerIsAdmin = viewer.Admin
 	}
 
-	if endDate != nil {
-		base = base.Where("workouts.date <= ?", *endDate)
-	}
-
-	var totalCount int64
-	if err := base.Count(&totalCount).Error; err != nil {
-		return nil, 0, err
-	}
-
-	q := base
-	if limit > 0 {
-		q = q.Limit(limit)
-	}
-	if offset > 0 {
-		q = q.Offset(offset)
-	}
-
-	q = q.Order("workout_interval_records.duration_seconds asc, workout_interval_records.distance desc, workouts.date asc, workout_interval_records.workout_id asc")
-
-	if err := q.Find(&rows).Error; err != nil {
+	rows, totalCount, err := uc.statsRepo.GetDistanceRecordRanking(ctx, targetUser.Profile.ID, viewerProfileID, viewerIsAdmin, t, label, startDate, endDate, limit, offset)
+	if err != nil {
 		return nil, 0, err
 	}
 
@@ -1484,63 +1148,30 @@ func (uc *userController) getVisibleDistanceRanking(
 			Duration:       time.Duration(row.DurationSeconds * float64(time.Second)),
 			AverageSpeed:   row.Average,
 			WorkoutID:      row.WorkoutID,
-			Date:           row.Date,
-			StartIndex:     row.StartIndex,
-			EndIndex:       row.EndIndex,
+			Date:           row.WorkoutDate,
 			Active:         true,
 		})
 	}
-
 	return result, totalCount, nil
 }
 
 func (uc *userController) getVisiblePowerRanking(
-	targetUser *model.User,
-	viewerProfileID uint64,
+	ctx context.Context,
+	targetUser, viewer *model.User,
 	t model.WorkoutType,
 	label string,
 	startDate, endDate *time.Time,
 	limit, offset int,
 ) ([]model.PowerRecord, int64, error) {
-	rows := []struct {
-		model.WorkoutIntervalBest
-		Date time.Time
-	}{}
-
-	base := model.ScopeVisibleWorkouts(
-		uc.db.Table("workout_interval_records").
-			Select("workout_interval_records.*, workouts.date as date").
-			Joins("join workouts on workouts.id = workout_interval_records.workout_id"),
-		targetUser.Profile.ID,
-		viewerProfileID,
-	).Where("workouts.type = ?", t).
-		Where("workout_interval_records.type = ?", model.WorkoutIntervalBestTypePower).
-		Where("workout_interval_records.label = ?", label)
-
-	if startDate != nil {
-		base = base.Where("workouts.date >= ?", *startDate)
+	var viewerProfileID uint64
+	viewerIsAdmin := false
+	if viewer != nil {
+		viewerProfileID = viewer.Profile.ID
+		viewerIsAdmin = viewer.Admin
 	}
 
-	if endDate != nil {
-		base = base.Where("workouts.date <= ?", *endDate)
-	}
-
-	var totalCount int64
-	if err := base.Count(&totalCount).Error; err != nil {
-		return nil, 0, err
-	}
-
-	q := base
-	if limit > 0 {
-		q = q.Limit(limit)
-	}
-	if offset > 0 {
-		q = q.Offset(offset)
-	}
-
-	q = q.Order("workout_interval_records.average desc, workout_interval_records.duration_seconds desc, workouts.date asc, workout_interval_records.workout_id asc")
-
-	if err := q.Find(&rows).Error; err != nil {
+	rows, totalCount, err := uc.statsRepo.GetPowerRecordRanking(ctx, targetUser.Profile.ID, viewerProfileID, viewerIsAdmin, t, label, startDate, endDate, limit, offset)
+	if err != nil {
 		return nil, 0, err
 	}
 
@@ -1550,7 +1181,6 @@ func (uc *userController) getVisiblePowerRanking(
 		if row.DurationSeconds > 0 {
 			speed = row.Distance / row.DurationSeconds
 		}
-
 		result = append(result, model.PowerRecord{
 			Label:          row.Label,
 			TargetDuration: row.TargetDistance,
@@ -1559,96 +1189,50 @@ func (uc *userController) getVisiblePowerRanking(
 			AveragePower:   row.Average,
 			AverageSpeed:   speed,
 			WorkoutID:      row.WorkoutID,
-			Date:           row.Date,
-			StartIndex:     row.StartIndex,
-			EndIndex:       row.EndIndex,
+			Date:           row.WorkoutDate,
 			Active:         true,
 		})
 	}
-
 	return result, totalCount, nil
 }
 
-func (uc *userController) getVisibleClimbRanking(targetUser *model.User, viewerProfileID uint64, t model.WorkoutType, startDate, endDate *time.Time, limit, offset int) ([]model.ClimbRecord, int64, error) {
+func (uc *userController) getVisibleClimbRanking(
+	ctx context.Context,
+	targetUser, viewer *model.User,
+	t model.WorkoutType,
+	startDate, endDate *time.Time,
+	limit, offset int,
+) ([]model.ClimbRecord, int64, error) {
 	if !t.IsDistance() {
 		return nil, 0, fmt.Errorf("climb ranking is only supported for distance workout types: %s", t)
 	}
 
-	var workouts []*model.Workout
-	q := model.ScopeExcludeRecordWorkouts(model.ScopeVisibleWorkouts(
-		model.PreloadWorkoutData(uc.db),
-		targetUser.Profile.ID,
-		viewerProfileID,
-	)).Where("workouts.type = ?", t)
-
-	if startDate != nil {
-		q = q.Where("workouts.date >= ?", *startDate)
+	var viewerProfileID uint64
+	viewerIsAdmin := false
+	if viewer != nil {
+		viewerProfileID = viewer.Profile.ID
+		viewerIsAdmin = viewer.Admin
 	}
 
-	if endDate != nil {
-		q = q.Where("workouts.date <= ?", *endDate)
-	}
-
-	if err := q.Find(&workouts).Error; err != nil {
+	rows, totalCount, err := uc.statsRepo.GetClimbRanking(ctx, targetUser.Profile.ID, viewerProfileID, viewerIsAdmin, t, startDate, endDate, limit, offset)
+	if err != nil {
 		return nil, 0, err
 	}
 
-	records := make([]model.ClimbRecord, 0)
-	for _, workout := range workouts {
-		if workout == nil || workout.Data == nil || workout.ExcludeFromRecords() {
-			continue
-		}
-
-		for _, climb := range workout.Climbs {
-			if climb.Type != "climb" {
-				continue
-			}
-
-			records = append(records, model.ClimbRecord{
-				ElevationGain: climb.Gain,
-				Distance:      climb.Length,
-				AverageSlope:  climb.AvgSlope,
-				WorkoutID:     workout.ID,
-				Date:          workout.Date,
-				StartIndex:    climb.StartIdx,
-				EndIndex:      climb.EndIdx,
-				Active:        true,
-			})
-		}
+	result := make([]model.ClimbRecord, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, model.ClimbRecord{
+			ElevationGain: row.Gain,
+			Distance:      row.Length,
+			AverageSlope:  row.AvgSlope,
+			WorkoutID:     row.WorkoutID,
+			Date:          row.WorkoutDate,
+			StartIndex:    row.StartIdx,
+			EndIndex:      row.EndIdx,
+			Active:        true,
+		})
 	}
-
-	// Keep same ordering semantics as model.GetClimbRanking
-	sort.SliceStable(records, func(i, j int) bool {
-		a := records[i]
-		b := records[j]
-
-		if a.ElevationGain != b.ElevationGain {
-			return a.ElevationGain > b.ElevationGain
-		}
-
-		if a.Distance != b.Distance {
-			return a.Distance > b.Distance
-		}
-
-		if a.Date.Equal(b.Date) {
-			return false
-		}
-
-		return a.Date.Before(b.Date)
-	})
-
-	totalCount := int64(len(records))
-	start := offset
-	if start > len(records) {
-		start = len(records)
-	}
-
-	end := start + limit
-	if limit <= 0 || end > len(records) {
-		end = len(records)
-	}
-
-	return records[start:end], totalCount, nil
+	return result, totalCount, nil
 }
 
 func parseDateRange(startStr, endStr string) (*time.Time, *time.Time, error) {

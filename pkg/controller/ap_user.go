@@ -55,7 +55,7 @@ func (ac *apUserController) GetUser(c *echo.Context) error {
 		return renderApiError(c, http.StatusNotFound, errors.New("username not found"))
 	}
 
-	user, err := ac.userRepo.GetByUsername(username)
+	user, err := ac.userRepo.GetByUsername(c.Request().Context(), username)
 	if err != nil || !user.ActivityPubEnabled() {
 		return renderApiError(c, http.StatusNotFound, errors.New("resource not found"))
 	}
@@ -102,7 +102,7 @@ func (ac *apUserController) targetActivityPubUser(c *echo.Context) (*model.User,
 		return nil, errors.New("username not found")
 	}
 
-	user, err := ac.userRepo.GetByUsername(username)
+	user, err := ac.userRepo.GetByUsername(c.Request().Context(), username)
 	if err != nil || !user.ActivityPubEnabled() {
 		return nil, errors.New("resource not found")
 	}
@@ -135,7 +135,7 @@ func (ac *apUserController) Following(c *echo.Context) error {
 	}
 	page := query.Page
 
-	following, err := ac.followerRepo.ListApprovedFollowing(targetUser.Profile.ID)
+	following, err := ac.followerRepo.ListApprovedFollowing(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -229,7 +229,7 @@ func (ac *apUserController) Followers(c *echo.Context) error {
 	}
 	page := query.Page
 
-	followers, err := ac.followerRepo.ListApprovedFollowers(targetUser.Profile.ID)
+	followers, err := ac.followerRepo.ListApprovedFollowers(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}

@@ -28,6 +28,7 @@ RUN go mod download
 COPY Makefile ./
 COPY assets ./assets
 COPY cmd ./cmd
+COPY db ./db
 COPY pkg ./pkg
 COPY vendor ./vendor
 COPY translations ./translations

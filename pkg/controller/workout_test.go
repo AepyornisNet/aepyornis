@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
@@ -19,6 +20,7 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/validator"
 	"github.com/fsouza/slognil"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/stretchr/testify/assert"
@@ -28,16 +30,16 @@ import (
 
 func setupWorkoutTestController(t *testing.T) (*workoutController, *model.User) {
 	t.Helper()
-	db := createTestDB(t)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
+	pool := createTestPool(t)
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	gc, err := gue.NewClient(sqlDB)
 	require.NoError(t, err)
 
 	cfg := &config.Config{}
 
 	injector := do.New(repository.Package, service.Package)
-	do.ProvideValue(injector, db)
+	provideTestDB(injector, pool)
 	do.ProvideValue(injector, slognil.NewLogger())
 	do.ProvideValue(injector, gc)
 	do.ProvideValue(injector, cfg)
@@ -57,8 +59,7 @@ func setupWorkoutTestController(t *testing.T) (*workoutController, *model.User) 
 			DisplayName: "Test User",
 		},
 	}
-	user.SetDB(db)
-	require.NoError(t, user.Create(db))
+	createTestUser(t, injector, user)
 
 	return ctrl, user
 }
@@ -147,8 +148,8 @@ func TestWorkoutController_CreateFromFile_Visibility(t *testing.T) {
 			assert.Equal(t, tc.expectedVisibility, resp.Results[0].Visibility)
 
 			// Also verify persisted in database
-			var loaded model.Workout
-			require.NoError(t, ctrl.db.First(&loaded, resp.Results[0].ID).Error)
+			loaded, err := ctrl.workoutRepo.GetByIDForRead(context.Background(), resp.Results[0].ID, false)
+			require.NoError(t, err)
 			assert.Equal(t, tc.expectedVisibility, loaded.Visibility)
 		})
 	}
@@ -164,7 +165,7 @@ func TestWorkoutController_GetWorkout_PopulatesUser(t *testing.T) {
 		Date:       time.Now(),
 		Visibility: model.WorkoutVisibilityPublic,
 	}
-	require.NoError(t, workout.Create(ctrl.db))
+	require.NoError(t, ctrl.workoutRepo.Create(context.Background(), workout))
 
 	e := echo.New()
 	e.Validator = validator.New()

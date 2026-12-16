@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -9,8 +10,8 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
+	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/vgarvardt/gue/v6"
-	"gorm.io/gorm"
 )
 
 const JobUpdateWorkout = "update_workout"
@@ -22,7 +23,6 @@ func EnqueueWorkoutUpdate(ctx context.Context, client *gue.Client, workoutID uin
 }
 
 func makeUpdateWorkoutHandler(
-	db *gorm.DB,
 	cfg *config.Config,
 	client *gue.Client,
 	logger *slog.Logger,
@@ -30,6 +30,7 @@ func makeUpdateWorkoutHandler(
 	deliveryRepo repository.APStatusDelivery,
 	userRepo repository.User,
 	workoutRepo repository.Workout,
+	workoutSvc service.WorkoutService,
 ) gue.WorkFunc {
 	return func(ctx context.Context, j *gue.Job) error {
 		var args idArgs
@@ -39,7 +40,7 @@ func makeUpdateWorkoutHandler(
 
 		l := logger.With("workout_id", args.ID)
 
-		w, err := workoutRepo.GetDetailsByID(args.ID)
+		w, err := workoutRepo.GetDetailsByID(ctx, args.ID)
 		if err != nil {
 			return fmt.Errorf("update_workout: get workout %d: %w", args.ID, err)
 		}
@@ -47,7 +48,7 @@ func makeUpdateWorkoutHandler(
 		if w.Dirty {
 			l.Info("Updating workout")
 
-			if err := w.UpdateData(db); err != nil {
+			if err := workoutSvc.ReprocessWorkout(ctx, w); err != nil {
 				return err
 			}
 
@@ -58,18 +59,18 @@ func makeUpdateWorkoutHandler(
 			}
 		}
 
-		syncWorkoutAttachmentImage(db, l, w)
+		syncWorkoutAttachmentImage(ctx, workoutRepo, l, w)
 
 		if w.Profile == nil || w.Profile.UserID == nil {
 			return nil
 		}
 
-		user, err := userRepo.GetByID(*w.Profile.UserID)
+		user, err := userRepo.GetByID(ctx, *w.Profile.UserID)
 		if err != nil {
 			return fmt.Errorf("update_workout: get user %d: %w", *w.Profile.UserID, err)
 		}
 
-		if err := SyncWorkoutActivityPub(ctx, client, db, cfg, apOutboxRepo, deliveryRepo, user, w, nil); err != nil {
+		if err := SyncWorkoutActivityPub(ctx, client, cfg, apOutboxRepo, deliveryRepo, workoutRepo, user, w, nil); err != nil {
 			l.Warn("Failed to sync workout ActivityPub state", "error", err)
 		}
 
@@ -77,31 +78,33 @@ func makeUpdateWorkoutHandler(
 	}
 }
 
-func storeWorkoutAttachmentImage(db *gorm.DB, logger *slog.Logger, workout *model.Workout) {
+func storeWorkoutAttachmentImage(ctx context.Context, workoutRepo repository.Workout, logger *slog.Logger, workout *model.Workout) {
 	routeImageContent, routeImageErr := model.GenerateWorkoutRouteImage(workout)
 	if routeImageErr != nil {
 		logger.Warn("Failed to generate workout attachment image", "error", routeImageErr)
 		return
 	}
 
-	if _, err := model.UpsertRouteImageAttachment(
-		db,
+	checksum := sha256.Sum256(routeImageContent)
+	if _, err := workoutRepo.UpsertRouteImageAttachment(
+		ctx,
 		workout.ID,
 		model.WorkoutRouteImageFilename(workout),
 		model.RouteImageMIMEType,
 		routeImageContent,
+		checksum[:],
 	); err != nil {
 		logger.Error("Failed to store workout route image attachment", "error", err)
 	}
 }
 
-func syncWorkoutAttachmentImage(db *gorm.DB, logger *slog.Logger, workout *model.Workout) {
+func syncWorkoutAttachmentImage(ctx context.Context, workoutRepo repository.Workout, logger *slog.Logger, workout *model.Workout) {
 	if model.WorkoutRoutePointCount(workout) < 2 {
-		if err := model.DeleteRouteImageAttachment(db, workout.ID); err != nil {
+		if err := workoutRepo.DeleteRouteImageAttachment(ctx, workout.ID); err != nil {
 			logger.Warn("Failed to remove workout route image attachment", "error", err)
 		}
 		return
 	}
 
-	storeWorkoutAttachmentImage(db, logger, workout)
+	storeWorkoutAttachmentImage(ctx, workoutRepo, logger, workout)
 }

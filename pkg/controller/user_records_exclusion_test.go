@@ -1,19 +1,28 @@
 package controller
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
+	"github.com/AepyornisNet/aepyornis/pkg/service"
+	"github.com/samber/do/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestUserController_VisibleRecordsExclusion(t *testing.T) {
-	db := createTestDB(t)
+	ctx := context.Background()
+	pool := createTestPool(t)
+	injector := do.New(repository.Package, service.Package)
+	provideTestDB(injector, pool)
 
-	uc := &userController{db: db}
+	statsRepo := do.MustInvoke[repository.Statistics](injector)
+	workoutRepo := do.MustInvoke[repository.Workout](injector)
+	uc := &userController{statsRepo: statsRepo}
 
 	user := &model.User{
 		UserData: model.UserData{
@@ -29,10 +38,9 @@ func TestUserController_VisibleRecordsExclusion(t *testing.T) {
 			DisplayName: "Records User",
 		},
 	}
-	user.SetDB(db)
-	require.NoError(t, user.Create(db))
+	createTestUser(t, injector, user)
 
-	now := time.Now()
+	now := time.Now().UTC()
 	makeRecords := func(distPerSec, powerVal float64, count int) []model.WorkoutRecord {
 		records := make([]model.WorkoutRecord, count)
 		for i := 0; i < count; i++ {
@@ -66,8 +74,8 @@ func TestUserController_VisibleRecordsExclusion(t *testing.T) {
 		Data:          &model.WorkoutGeoMeta{Center: model.MapCenter{Lat: 50.0, Lng: 8.0}},
 		Records:       makeRecords(10.0, 200, 3600),
 	}
-	require.NoError(t, outdoor.Create(db))
-	require.NoError(t, outdoor.UpdateRecords(db))
+	require.NoError(t, workoutRepo.Create(ctx, outdoor))
+	require.NoError(t, workoutRepo.UpdateIntervalRecords(ctx, outdoor.ID, outdoor.ComputeIntervalRecords()))
 
 	virtualStats := &model.WorkoutStats{
 		MaxSpeed:            30.0,
@@ -88,14 +96,21 @@ func TestUserController_VisibleRecordsExclusion(t *testing.T) {
 		Stats:         virtualStats,
 		Records:       makeRecords(25.0, 400, 7200),
 	}
-	require.NoError(t, virtual.Create(db))
-	require.NoError(t, virtual.UpdateRecords(db))
+	require.NoError(t, workoutRepo.Create(ctx, virtual))
+	require.NoError(t, workoutRepo.UpdateIntervalRecords(ctx, virtual.ID, virtual.ComputeIntervalRecords()))
 
 	viewerProfileID := uint64(0) // anonymous viewer
 
-	t.Run("getVisibleRecordForType excludes virtual workout from speed and distance but includes duration", func(t *testing.T) {
-		record, err := uc.getVisibleRecordForType(user, viewerProfileID, model.WorkoutTypeCycling, nil, nil)
+	t.Run("GetAllPersonalRecords excludes virtual workout from speed and distance but includes duration", func(t *testing.T) {
+		records, err := statsRepo.GetAllPersonalRecords(ctx, user.Profile.ID, viewerProfileID, false, nil, nil)
 		require.NoError(t, err)
+		var record *model.WorkoutPersonalRecord
+		for _, r := range records {
+			if r.WorkoutType == model.WorkoutTypeCycling {
+				record = r
+				break
+			}
+		}
 		require.NotNil(t, record)
 
 		assert.Equal(t, outdoor.ID, record.MaxSpeed.ID)
@@ -111,8 +126,8 @@ func TestUserController_VisibleRecordsExclusion(t *testing.T) {
 		assert.Equal(t, 7200*time.Second, record.Duration.Value)
 	})
 
-	t.Run("getVisibleStoredDistanceRecords excludes virtual workouts", func(t *testing.T) {
-		distRecs, err := uc.getVisibleStoredDistanceRecords(user, viewerProfileID, model.WorkoutTypeCycling, nil, nil)
+	t.Run("ListStoredDistanceRecords excludes virtual workouts", func(t *testing.T) {
+		distRecs, err := statsRepo.ListStoredDistanceRecords(ctx, user.Profile.ID, viewerProfileID, false, nil, nil)
 		require.NoError(t, err)
 		require.NotEmpty(t, distRecs)
 
@@ -121,8 +136,8 @@ func TestUserController_VisibleRecordsExclusion(t *testing.T) {
 		}
 	})
 
-	t.Run("getVisibleStoredPowerRecords includes virtual workouts", func(t *testing.T) {
-		powerRecs, err := uc.getVisibleStoredPowerRecords(user, viewerProfileID, model.WorkoutTypeCycling, nil, nil)
+	t.Run("ListStoredPowerRecords includes virtual workouts", func(t *testing.T) {
+		powerRecs, err := statsRepo.ListStoredPowerRecords(ctx, user.Profile.ID, viewerProfileID, false, nil, nil)
 		require.NoError(t, err)
 		require.NotEmpty(t, powerRecs)
 
@@ -137,7 +152,7 @@ func TestUserController_VisibleRecordsExclusion(t *testing.T) {
 	})
 
 	t.Run("getVisibleDistanceRanking excludes virtual workouts", func(t *testing.T) {
-		rankings, count, err := uc.getVisibleDistanceRanking(user, viewerProfileID, model.WorkoutTypeCycling, "10 km", nil, nil, 10, 0)
+		rankings, count, err := uc.getVisibleDistanceRanking(ctx, user, nil, model.WorkoutTypeCycling, "10 km", nil, nil, 10, 0)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), count)
 		require.Len(t, rankings, 1)

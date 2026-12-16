@@ -27,7 +27,7 @@ func newMemoryFederatedRepo() *memoryFederatedRepo {
 	}
 }
 
-func (m *memoryFederatedRepo) GetFederatedProviderApp(provider, instance string) (*model.FederatedProviderApp, error) {
+func (m *memoryFederatedRepo) GetFederatedProviderApp(_ context.Context, provider, instance string) (*model.FederatedProviderApp, error) {
 	app, ok := m.apps[provider+":"+instance]
 	if !ok {
 		return nil, assert.AnError
@@ -35,7 +35,7 @@ func (m *memoryFederatedRepo) GetFederatedProviderApp(provider, instance string)
 	return app, nil
 }
 
-func (m *memoryFederatedRepo) CreateFederatedProviderApp(app *model.FederatedProviderApp) error {
+func (m *memoryFederatedRepo) CreateFederatedProviderApp(_ context.Context, app *model.FederatedProviderApp) error {
 	m.apps[app.Provider+":"+app.Instance] = app
 	return nil
 }
@@ -64,32 +64,32 @@ func TestFediverseAuthService_DynamicAppAndOAuth2Exchange(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/.well-known/oauth-authorization-server":
-			_ = json.NewEncoder(w).Encode(map[string]string{
+			assert.NoError(t, json.NewEncoder(w).Encode(map[string]string{
 				"authorization_endpoint": srvURL + "/oauth/authorize",
 				"token_endpoint":         srvURL + "/oauth/token",
-			})
+			}))
 		case "/api/v1/apps":
 			appRegisterCalls.Add(1)
-			_ = json.NewEncoder(w).Encode(map[string]string{
+			assert.NoError(t, json.NewEncoder(w).Encode(map[string]string{
 				"client_id":     "fedi-cid",
 				"client_secret": "fedi-csecret",
-			})
+			}))
 		case "/oauth/token":
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{
 				"access_token": "fedi-access-tok",
 				"token_type":   "Bearer",
 				"expires_in":   3600,
-			})
+			}))
 		case "/api/v1/accounts/verify_credentials":
 			assert.Equal(t, "Bearer fedi-access-tok", r.Header.Get("Authorization"))
-			_ = json.NewEncoder(w).Encode(FediverseAccount{
+			assert.NoError(t, json.NewEncoder(w).Encode(FediverseAccount{
 				ID:          "1099",
 				Username:    "runner",
 				Acct:        "runner",
 				DisplayName: "Trail Runner",
 				URL:         srvURL + "/@runner",
-			})
+			}))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}

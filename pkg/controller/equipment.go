@@ -38,7 +38,7 @@ func (ec *equipmentController) getEquipment(c *echo.Context) (*model.Equipment, 
 	user := currentUser(c)
 	profileID := user.Profile.ID
 
-	e, err := ec.equipmentRepo.GetByUserID(profileID, id)
+	e, err := ec.equipmentRepo.GetByProfileID(c.Request().Context(), profileID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -69,12 +69,12 @@ func (ec *equipmentController) GetEquipmentList(c *echo.Context) error {
 	}
 	pagination.SetDefaults()
 
-	totalCount, err := ec.equipmentRepo.CountByUserID(profileID)
+	totalCount, err := ec.equipmentRepo.CountByProfileID(c.Request().Context(), profileID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	equipment, err := ec.equipmentRepo.ListByUserID(profileID, pagination.PerPage, pagination.GetOffset())
+	equipment, err := ec.equipmentRepo.ListByProfileID(c.Request().Context(), profileID, pagination.PerPage, pagination.GetOffset())
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -143,7 +143,7 @@ func (ec *equipmentController) CreateEquipment(c *echo.Context) error {
 	req.Update(&e)
 	e.ProfileID = user.Profile.ID
 
-	if err := ec.equipmentRepo.Save(&e); err != nil {
+	if err := ec.equipmentRepo.Save(c.Request().Context(), &e); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -191,7 +191,7 @@ func (ec *equipmentController) UpdateEquipment(c *echo.Context) error {
 	req.Update(e)
 	e.ProfileID = user.Profile.ID
 
-	if err := ec.equipmentRepo.Save(e); err != nil {
+	if err := ec.equipmentRepo.Save(c.Request().Context(), e); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -225,7 +225,7 @@ func (ec *equipmentController) DeleteEquipment(c *echo.Context) error {
 		return renderApiError(c, http.StatusForbidden, dto.ErrNotAuthorized)
 	}
 
-	if err := ec.equipmentRepo.Delete(e); err != nil {
+	if err := ec.equipmentRepo.Delete(c.Request().Context(), e); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 

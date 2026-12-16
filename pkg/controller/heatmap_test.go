@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -21,10 +22,10 @@ import (
 )
 
 func TestHeatmapController_GetWorkoutCoordinates(t *testing.T) {
-	db := createTestDB(t)
+	pool := createTestPool(t)
 
 	injector := do.New(repository.Package, service.Package)
-	do.ProvideValue(injector, db)
+	provideTestDB(injector, pool)
 	do.ProvideValue(injector, slognil.NewLogger())
 	ctrl := NewHeatmapController(injector)
 
@@ -38,8 +39,7 @@ func TestHeatmapController_GetWorkoutCoordinates(t *testing.T) {
 		},
 		Profile: model.Profile{Username: "heatmapuser", DisplayName: "Heatmap User"},
 	}
-	user.SetDB(db)
-	require.NoError(t, user.Create(db))
+	createTestUser(t, injector, user)
 
 	workout := &model.Workout{
 		ProfileID: user.Profile.ID,
@@ -52,7 +52,7 @@ func TestHeatmapController_GetWorkoutCoordinates(t *testing.T) {
 			{Point: nil, SortOrder: 3},
 		},
 	}
-	require.NoError(t, workout.Save(db))
+	require.NoError(t, do.MustInvoke[repository.Workout](injector).Save(context.Background(), workout))
 
 	e := echo.New()
 	e.Validator = validator.New()

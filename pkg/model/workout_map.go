@@ -8,15 +8,9 @@ import (
 	"github.com/codingsince1985/geo-golang"
 	"github.com/labstack/gommon/log"
 	"github.com/paulmach/orb"
-	"gorm.io/gorm"
 )
 
 const UnknownLocation = "(unknown location)"
-
-const (
-	mapDataPointsInsertBatchSize = 500
-	mapDataClimbsInsertBatchSize = 500
-)
 
 // MapDataRangeStats describes aggregate statistics for a contiguous slice of map points.
 // It is intentionally rich so callers can derive per-item breakdowns as well as overall averages.
@@ -38,32 +32,6 @@ type MapCenter struct {
 
 func (m *MapCenter) ToOrbPoint() *orb.Point {
 	return &orb.Point{m.Lng, m.Lat}
-}
-
-func PreloadWorkoutData(db *gorm.DB) *gorm.DB {
-	return db.
-		Preload("Stats").
-		Preload("Data").
-		Preload("Laps", func(tx *gorm.DB) *gorm.DB {
-			return tx.Order("sort_order ASC")
-		}).
-		Preload("Laps.Stats").
-		Preload("Climbs", func(tx *gorm.DB) *gorm.DB {
-			return tx.Order("sort_order ASC")
-		}).
-		Preload("Attachments", func(tx *gorm.DB) *gorm.DB {
-			return tx.Order("sort_order ASC").Order("id ASC")
-		})
-}
-
-func PreloadWorkoutDetails(db *gorm.DB) *gorm.DB {
-	return PreloadWorkoutData(db).
-		Preload("Events", func(tx *gorm.DB) *gorm.DB {
-			return tx.Order("sort_order ASC")
-		}).
-		Preload("Records", func(tx *gorm.DB) *gorm.DB {
-			return tx.Order("sort_order ASC")
-		})
 }
 
 // StatsForRange aggregates statistics for a slice of points identified by start and end indices (inclusive).

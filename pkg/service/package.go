@@ -11,4 +11,5 @@ var Package = do.Package(
 	do.Lazy(NewFediverseAuthService),
 	do.Lazy(NewNotificationService),
 	do.Lazy(NewTokenService),
+	do.Lazy(NewWorkoutService),
 )

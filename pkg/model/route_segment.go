@@ -9,8 +9,6 @@ import (
 	"github.com/codingsince1985/geo-golang"
 	"github.com/restayway/gogis"
 	"github.com/tkrajina/gpxgo/gpx"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type RouteSegmentDifficulty string
@@ -84,62 +82,6 @@ type RouteSegment struct {
 	Circular      bool    `json:"circular"`      // Whether the route segment is circular
 
 	Dirty bool `json:"dirty"` // Whether the route segment should be recalculated
-}
-
-func CanReadRouteSegment(db *gorm.DB, requester *User, rs *RouteSegment) (bool, error) {
-	if rs == nil {
-		return false, nil
-	}
-
-	if requester != nil && (requester.Admin || (rs.ProfileID != 0 && requester.Profile.ID == rs.ProfileID)) {
-		return true, nil
-	}
-
-	switch rs.Visibility {
-	case WorkoutVisibilityPublic:
-		return true, nil
-	case WorkoutVisibilityFollowers:
-		if requester == nil || requester.Profile.ID == 0 || rs.ProfileID == 0 {
-			return false, nil
-		}
-
-		var count int64
-		err := db.
-			Model(&Follower{}).
-			Where("profile_id = ? AND following_profile_id = ? AND approved = ?", requester.Profile.ID, rs.ProfileID, true).
-			Count(&count).Error
-		return count > 0, err
-	default:
-		return false, nil
-	}
-}
-
-func ScopeVisibleRouteSegments(query *gorm.DB, viewer *User) *gorm.DB {
-	if viewer != nil && viewer.Admin {
-		return query
-	}
-
-	if viewer == nil || viewer.Profile.ID == 0 {
-		return query.Where("route_segments.visibility = ?", WorkoutVisibilityPublic)
-	}
-
-	return query.Where(
-		`route_segments.profile_id = ? OR route_segments.visibility = ? OR (
-			route_segments.visibility = ? AND
-			EXISTS (
-				SELECT 1
-				FROM followers f
-				WHERE f.profile_id = ?
-					AND f.following_profile_id = route_segments.profile_id
-					AND f.approved = ?
-			)
-		)`,
-		viewer.Profile.ID,
-		WorkoutVisibilityPublic,
-		WorkoutVisibilityFollowers,
-		viewer.Profile.ID,
-		true,
-	)
 }
 
 func (rs *RouteSegment) HasFile() bool {
@@ -252,90 +194,6 @@ func (rs *RouteSegment) UpdateFromContent() error {
 	}
 
 	return nil
-}
-
-func (rs *RouteSegment) Delete(db *gorm.DB) error {
-	return db.Select(clause.Associations).Delete(rs).Error
-}
-
-func (rs *RouteSegment) Create(db *gorm.DB) error {
-	if rs.Content == nil {
-		return ErrInvalidData
-	}
-
-	if rs.ProfileID == 0 {
-		var firstProfile Profile
-		if err := db.Order("id ASC").First(&firstProfile).Error; err == nil {
-			rs.ProfileID = firstProfile.ID
-		} else {
-			defaultProfile := Profile{Username: "default", DisplayName: "Default"}
-			if err := db.Create(&defaultProfile).Error; err == nil {
-				rs.ProfileID = defaultProfile.ID
-			}
-		}
-	}
-
-	return db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Omit("RouteSegmentMatches").Create(rs).Error; err != nil {
-			return err
-		}
-
-		if rs.RouteSegmentMatches != nil {
-			if err := replaceRouteSegmentMatches(tx, rs.ID, rs.RouteSegmentMatches); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	})
-}
-
-func (rs *RouteSegment) Save(db *gorm.DB) error {
-	if rs.Content == nil {
-		return ErrInvalidData
-	}
-
-	return db.Transaction(func(tx *gorm.DB) error {
-		if rs.RouteSegmentMatches != nil {
-			if err := replaceRouteSegmentMatches(tx, rs.ID, rs.RouteSegmentMatches); err != nil {
-				return err
-			}
-		}
-
-		return tx.Omit("RouteSegmentMatches").Save(rs).Error
-	})
-}
-
-func replaceRouteSegmentMatches(tx *gorm.DB, routeSegmentID uint64, matches []*RouteSegmentMatch) error {
-	if err := tx.Where("route_segment_id = ?", routeSegmentID).Delete(&RouteSegmentMatch{}).Error; err != nil {
-		return err
-	}
-
-	if len(matches) == 0 {
-		return nil
-	}
-
-	rows := make([]*RouteSegmentMatch, 0, len(matches))
-	for _, m := range matches {
-		if m == nil || m.WorkoutID == 0 {
-			continue
-		}
-
-		rows = append(rows, &RouteSegmentMatch{
-			RouteSegmentID: routeSegmentID,
-			WorkoutID:      m.WorkoutID,
-			FirstID:        m.FirstID,
-			LastID:         m.LastID,
-			Distance:       m.Distance,
-			Duration:       m.Duration,
-		})
-	}
-
-	if len(rows) == 0 {
-		return nil
-	}
-
-	return tx.Omit(clause.Associations).CreateInBatches(&rows, mapDataPointsInsertBatchSize).Error
 }
 
 func (rs *RouteSegment) Address() string {

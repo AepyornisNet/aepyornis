@@ -7,9 +7,12 @@ import (
 	"slices"
 	"strings"
 
+	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/templatehelpers"
 	"github.com/aquasecurity/table"
+	"github.com/samber/do/v2"
 	"github.com/spf13/cast"
 	"github.com/spf13/cobra"
 )
@@ -29,6 +32,12 @@ func (c *cli) workoutsCmd() *cobra.Command {
 	return cmd
 }
 
+func (c *cli) workoutRepo() repository.Workout {
+	inj := do.New(repository.Package)
+	dbpkg.Provide(inj, c.app.Pool())
+	return do.MustInvoke[repository.Workout](inj)
+}
+
 func (c *cli) workoutsDiagCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "diag",
@@ -37,16 +46,17 @@ func (c *cli) workoutsDiagCmd() *cobra.Command {
 			t := table.New(os.Stdout)
 			t.SetHeaders("ID", "Name", "Issues")
 
-			var ids []uint64
-
-			if err := c.getDatabase().Model(&model.Workout{}).Pluck("ID", &ids).Error; err != nil {
+			repo := c.workoutRepo()
+			ctx := cmd.Context()
+			ids, err := repo.ListAllIDs(ctx)
+			if err != nil {
 				return err
 			}
 
 			for _, id := range ids {
 				issues := []string{}
 
-				wo, err := model.GetWorkout(c.getDatabase(), id)
+				wo, err := repo.GetDetailsByID(ctx, id)
 				if err != nil {
 					issues = append(issues, err.Error())
 				}
@@ -55,7 +65,11 @@ func (c *cli) workoutsDiagCmd() *cobra.Command {
 					issues = []string{"OK"}
 				}
 
-				t.AddRow(cast.ToString(id), wo.Name, strings.Join(issues, "; "))
+				name := ""
+				if wo != nil {
+					name = wo.Name
+				}
+				t.AddRow(cast.ToString(id), name, strings.Join(issues, "; "))
 			}
 
 			t.Render()
@@ -73,12 +87,18 @@ func (c *cli) workoutsListCmd() *cobra.Command {
 			t := table.New(os.Stdout)
 			t.SetHeaders("ID", "Date", "Name")
 
-			workouts, err := model.GetWorkouts(c.getDatabase())
+			repo := c.workoutRepo()
+			ctx := cmd.Context()
+			ids, err := repo.ListAllIDs(ctx)
 			if err != nil {
 				return err
 			}
 
-			for _, wo := range workouts {
+			for _, id := range ids {
+				wo, err := repo.GetByIDForRead(ctx, id, false)
+				if err != nil {
+					return err
+				}
 				t.AddRow(cast.ToString(wo.ID), wo.Date.String(), wo.Name)
 			}
 
@@ -103,7 +123,7 @@ func (c *cli) workoutsShowCmd() *cobra.Command {
 			t := table.New(os.Stdout)
 			t.SetRowLines(false)
 
-			wo, err := model.GetWorkout(c.getDatabase(), id)
+			wo, err := c.workoutRepo().GetDetailsByID(cmd.Context(), id)
 			if err != nil {
 				return err
 			}
@@ -128,9 +148,10 @@ func (c *cli) workoutsExportCmd() *cobra.Command {
 		Use:   "export [workout-id...]",
 		Short: "Export all, or some workouts to json (stdout)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var ids []uint64
-
-			if err := c.getDatabase().Model(&model.Workout{}).Pluck("ID", &ids).Error; err != nil {
+			repo := c.workoutRepo()
+			ctx := cmd.Context()
+			ids, err := repo.ListAllIDs(ctx)
+			if err != nil {
 				return err
 			}
 
@@ -143,7 +164,7 @@ func (c *cli) workoutsExportCmd() *cobra.Command {
 
 				c.app.Logger().Info("Exporting workout", "id", id)
 
-				wo, err := model.GetWorkoutDetails(c.getDatabase(), id)
+				wo, err := repo.GetDetailsByID(ctx, id)
 				if err != nil {
 					return err
 				}
@@ -190,7 +211,10 @@ func (c *cli) workoutsImportCmd() *cobra.Command {
 
 				c.app.Logger().Info("Importing workout", "id", wo.ID)
 
-				if err := wo.Save(c.app.DB()); err != nil {
+				inj := do.New(repository.Package)
+				dbpkg.Provide(inj, c.app.Pool())
+				workoutRepo := do.MustInvoke[repository.Workout](inj)
+				if err := workoutRepo.Save(cmd.Context(), &wo); err != nil {
 					return err
 				}
 			}

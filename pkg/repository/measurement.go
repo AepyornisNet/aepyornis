@@ -1,78 +1,155 @@
 package repository
 
 import (
+	"context"
 	"errors"
 	"time"
 
+	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/samber/do/v2"
-	"gorm.io/datatypes"
-	"gorm.io/gorm"
 )
 
 type Measurement interface {
-	CountByUserID(userID uint64) (int64, error)
-	ListByUserID(userID uint64, limit int, offset int) ([]*model.Measurement, error)
-	GetByUserIDForDateOrNew(userID uint64, date time.Time) (*model.Measurement, error)
-	Save(measurement *model.Measurement) error
-	Delete(measurement *model.Measurement) error
+	CountByUserID(ctx context.Context, userID uint64) (int64, error)
+	ListByUserID(ctx context.Context, userID uint64, limit int, offset int) ([]*model.Measurement, error)
+	GetByUserIDForDateOrNew(ctx context.Context, userID uint64, date time.Time) (*model.Measurement, error)
+	LatestValuesAt(ctx context.Context, userID uint64, at time.Time) (model.MeasurementSnapshot, error)
+	Save(ctx context.Context, measurement *model.Measurement) error
+	Delete(ctx context.Context, measurement *model.Measurement) error
 }
 
 type measurementRepository struct {
-	db *gorm.DB
+	queries *sqlc.Queries
 }
 
 func NewMeasurement(injector do.Injector) (Measurement, error) {
-	return &measurementRepository{db: do.MustInvoke[*gorm.DB](injector)}, nil
+	return &measurementRepository{queries: do.MustInvoke[*sqlc.Queries](injector)}, nil
 }
 
-func (r *measurementRepository) CountByUserID(userID uint64) (int64, error) {
-	var total int64
-	if err := r.db.Model(&model.Measurement{}).Where("user_id = ?", userID).Count(&total).Error; err != nil {
-		return 0, err
+func (r *measurementRepository) CountByUserID(ctx context.Context, userID uint64) (int64, error) {
+	total, err := r.queries.CountMeasurementsByUserID(ctx, uint64ToInt64(userID))
+	if err != nil {
+		return 0, mapDBError(err)
 	}
-
 	return total, nil
 }
 
-func (r *measurementRepository) ListByUserID(userID uint64, limit int, offset int) ([]*model.Measurement, error) {
-	measurements := make([]*model.Measurement, 0)
-	q := r.db.Where("user_id = ?", userID).Order("date DESC")
+func (r *measurementRepository) ListByUserID(ctx context.Context, userID uint64, limit int, offset int) ([]*model.Measurement, error) {
+	var (
+		rows []sqlc.Measurement
+		err  error
+	)
+
 	if limit > 0 {
-		q = q.Limit(limit)
+		rows, err = r.queries.ListMeasurementsByUserID(ctx, sqlc.ListMeasurementsByUserIDParams{
+			UserID: uint64ToInt64(userID),
+			Limit:  nonZeroLimit(limit),
+			Offset: nonZeroOffset(offset),
+		})
+	} else {
+		rows, err = r.queries.ListAllMeasurementsByUserID(ctx, uint64ToInt64(userID))
 	}
-	if offset > 0 {
-		q = q.Offset(offset)
+	if err != nil {
+		return nil, mapDBError(err)
 	}
 
-	if err := q.Find(&measurements).Error; err != nil {
-		return nil, err
+	measurements := make([]*model.Measurement, len(rows))
+	for i, row := range rows {
+		measurements[i] = mapMeasurementFromSQLC(row)
 	}
-
 	return measurements, nil
 }
 
-func (r *measurementRepository) GetByUserIDForDateOrNew(userID uint64, date time.Time) (*model.Measurement, error) {
-	var measurement model.Measurement
-
-	if err := r.db.Where(&model.Measurement{UserID: userID}).Where("date = ?", datatypes.Date(date.UTC())).First(&measurement).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+func (r *measurementRepository) GetByUserIDForDateOrNew(ctx context.Context, userID uint64, date time.Time) (*model.Measurement, error) {
+	d := model.DateFromTime(date)
+	row, err := r.queries.GetMeasurementByUserIDAndDate(ctx, sqlc.GetMeasurementByUserIDAndDateParams{
+		UserID: uint64ToInt64(userID),
+		Date:   d.Time(),
+	})
+	if err != nil {
+		if errors.Is(mapDBError(err), ErrNotFound) {
 			return &model.Measurement{
 				UserID: userID,
-				Date:   datatypes.Date(date),
+				Date:   d,
 			}, nil
 		}
-
-		return nil, err
+		return nil, mapDBError(err)
 	}
 
-	return &measurement, nil
+	return mapMeasurementFromSQLC(row), nil
 }
 
-func (r *measurementRepository) Save(measurement *model.Measurement) error {
-	return measurement.Save(r.db)
+func (r *measurementRepository) LatestValuesAt(ctx context.Context, userID uint64, at time.Time) (model.MeasurementSnapshot, error) {
+	d := model.DateFromTime(at)
+	row, err := r.queries.GetLatestMeasurementValuesAt(ctx, sqlc.GetLatestMeasurementValuesAtParams{
+		UserID: uint64ToInt64(userID),
+		Date:   d.Time(),
+	})
+	if err != nil {
+		return model.MeasurementSnapshot{}, mapDBError(err)
+	}
+
+	return model.MeasurementSnapshot{
+		Weight:           row.Weight,
+		Height:           row.Height,
+		FTP:              row.Ftp,
+		RestingHeartRate: row.RestingHeartRate,
+		MaxHeartRate:     row.MaxHeartRate,
+	}, nil
 }
 
-func (r *measurementRepository) Delete(measurement *model.Measurement) error {
-	return measurement.Delete(r.db)
+func (r *measurementRepository) Save(ctx context.Context, measurement *model.Measurement) error {
+	if measurement == nil {
+		return ErrInvalidInput
+	}
+
+	now := time.Now().UTC()
+	d := model.DateFromTime(measurement.Date.Time())
+	row, err := r.queries.UpsertMeasurement(ctx, sqlc.UpsertMeasurementParams{
+		CreatedAt:        &now,
+		UpdatedAt:        &now,
+		Date:             d.Time(),
+		Weight:           ptrFloat64(measurement.Weight),
+		Height:           ptrFloat64(measurement.Height),
+		Steps:            ptrFloat64(measurement.Steps),
+		Ftp:              ptrFloat64(measurement.FTP),
+		RestingHeartRate: ptrFloat64(measurement.RestingHeartRate),
+		MaxHeartRate:     ptrFloat64(measurement.MaxHeartRate),
+		UserID:           uint64ToInt64(measurement.UserID),
+	})
+	if err != nil {
+		return mapDBError(err)
+	}
+
+	*measurement = *mapMeasurementFromSQLC(row)
+	return nil
+}
+
+func (r *measurementRepository) Delete(ctx context.Context, measurement *model.Measurement) error {
+	if measurement == nil || measurement.ID == 0 {
+		return ErrInvalidInput
+	}
+	return mapDBError(r.queries.DeleteMeasurementByID(ctx, sqlc.DeleteMeasurementByIDParams{
+		ID:     uint64ToInt64(measurement.ID),
+		UserID: uint64ToInt64(measurement.UserID),
+	}))
+}
+
+func mapMeasurementFromSQLC(row sqlc.Measurement) *model.Measurement {
+	return &model.Measurement{
+		Model: model.Model{
+			ID:        uint64(row.ID),
+			CreatedAt: derefTime(row.CreatedAt),
+			UpdatedAt: derefTime(row.UpdatedAt),
+		},
+		Date:             model.DateFromTime(row.Date),
+		Weight:           derefFloat64(row.Weight),
+		Height:           derefFloat64(row.Height),
+		Steps:            derefFloat64(row.Steps),
+		FTP:              derefFloat64(row.Ftp),
+		RestingHeartRate: derefFloat64(row.RestingHeartRate),
+		MaxHeartRate:     derefFloat64(row.MaxHeartRate),
+		UserID:           uint64(row.UserID),
+	}
 }

@@ -11,12 +11,13 @@ import (
 	"strings"
 	"time"
 
+	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/geocoder"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/validator"
-	"github.com/alexedwards/scs/gormstore"
 	"github.com/alexedwards/scs/v2"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 	"github.com/labstack/gommon/log"
@@ -78,8 +79,6 @@ func newEcho(logger *slog.Logger) *echo.Echo {
 }
 
 func (a *App) ConfigureWebserver() error {
-	var err error
-
 	e := newEcho(a.rawLogger)
 	e.HTTPErrorHandler = echo.DefaultHTTPErrorHandler(a.Config.Debug)
 
@@ -88,21 +87,17 @@ func (a *App) ConfigureWebserver() error {
 	a.sessionManager.Cookie.HttpOnly = true
 	a.sessionManager.Lifetime = 24 * time.Hour
 
-	if a.sessionManager.Store, err = gormstore.New(a.db); err != nil {
-		return err
-	}
+	a.sessionStore = dbpkg.NewSCSSessionStore(a.pool, a.logger.With("module", "session"))
+	a.sessionManager.Store = a.sessionStore
 
-	sqlDB, err := a.db.DB()
-	if err != nil {
-		return fmt.Errorf("configure webserver: getting sql.DB from gorm: %w", err)
-	}
+	sqlDB := stdlib.OpenDBFromPool(a.pool)
 
 	gc, err := gue.NewClient(sqlDB, gue.WithClientLogger(a.logger.With("module", "worker")))
 	if err != nil {
 		return fmt.Errorf("configure webserver: creating gue client: %w", err)
 	}
 
-	a.injector = newInjector(a.db, a.Config, &a.Version, a.sessionManager, a.logger, gc)
+	a.injector = newInjector(a.pool, a.Config, &a.Version, a.sessionManager, a.logger, gc)
 
 	e.Use(session.LoadAndSave(a.sessionManager))
 	e.Use(func(handlerFunc echo.HandlerFunc) echo.HandlerFunc {

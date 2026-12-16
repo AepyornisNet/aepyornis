@@ -10,7 +10,6 @@ import (
 	"github.com/labstack/echo/v5"
 	geojson "github.com/paulmach/orb/geojson"
 	"github.com/samber/do/v2"
-	"gorm.io/gorm"
 )
 
 const (
@@ -25,31 +24,11 @@ type HeatmapController interface {
 }
 
 type heatmapController struct {
-	db          *gorm.DB
 	workoutRepo repository.Workout
-}
-
-type heatmapBounds struct {
-	minLat float64
-	minLng float64
-	maxLat float64
-	maxLng float64
-}
-
-type aggregatedCoordinateRow struct {
-	Lat    float64 `gorm:"column:lat"`
-	Lng    float64 `gorm:"column:lng"`
-	Weight int64   `gorm:"column:weight"`
-}
-
-type rawCoordinateRow struct {
-	Lat float64 `gorm:"column:lat"`
-	Lng float64 `gorm:"column:lng"`
 }
 
 func NewHeatmapController(injector do.Injector) HeatmapController {
 	return &heatmapController{
-		db:          do.MustInvoke[*gorm.DB](injector),
 		workoutRepo: do.MustInvoke[repository.Workout](injector),
 	}
 }
@@ -98,58 +77,27 @@ func (hc *heatmapController) GetWorkoutCoordinates(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	query := hc.db.Table("workout_records AS wr").
-		Joins("JOIN workouts ON workouts.id = wr.workout_id").
-		Where("workouts.profile_id = ?", u.Profile.ID).
-		Where("wr.point IS NOT NULL")
-
-	query = filters.ToQueryWithoutOrder(query)
-
-	if bounds != nil {
-		query = query.Where(
-			"ST_Intersects(wr.point, ST_MakeEnvelope(?, ?, ?, ?, 4326))",
-			bounds.minLng, bounds.minLat, bounds.maxLng, bounds.maxLat,
-		)
-	}
-
+	var pts []repository.CoordinatePoint
 	if !hasCellSize {
-		rows := make([]rawCoordinateRow, 0)
-		if err := query.Select("ST_Y(wr.point) AS lat, ST_X(wr.point) AS lng").Find(&rows).Error; err != nil {
-			return renderApiError(c, http.StatusInternalServerError, err)
-		}
-
-		coords := make([][]float64, 0, len(rows))
-		for _, row := range rows {
-			coords = append(coords, []float64{row.Lat, row.Lng, 1})
-		}
-
-		resp := dto.Response[[][]float64]{
-			Results: coords,
-		}
-		return c.JSON(http.StatusOK, resp)
+		pts, err = hc.workoutRepo.GetCoordinates(c.Request().Context(), u.Profile.ID, filters, bounds)
+	} else {
+		pts, err = hc.workoutRepo.GetAggregatedCoordinates(c.Request().Context(), u.Profile.ID, filters, bounds, cellSize)
 	}
-
-	rows := make([]aggregatedCoordinateRow, 0)
-	if err := query.
-		Select("ST_Y(ST_SnapToGrid(wr.point, ?)) AS lat, ST_X(ST_SnapToGrid(wr.point, ?)) AS lng, count(*) AS weight", cellSize, cellSize).
-		Group("1, 2").
-		Find(&rows).Error; err != nil {
+	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	coords := make([][]float64, 0, len(rows))
-	for _, row := range rows {
-		coords = append(coords, []float64{row.Lat, row.Lng, float64(row.Weight)})
+	coords := make([][]float64, 0, len(pts))
+	for _, p := range pts {
+		coords = append(coords, []float64{p.Lat, p.Lng, float64(p.Weight)})
 	}
 
-	resp := dto.Response[[][]float64]{
+	return c.JSON(http.StatusOK, dto.Response[[][]float64]{
 		Results: coords,
-	}
-
-	return c.JSON(http.StatusOK, resp)
+	})
 }
 
-func parseHeatmapBoundsFromRequest(req *dto.HeatmapCoordinatesRequest) (*heatmapBounds, error) {
+func parseHeatmapBoundsFromRequest(req *dto.HeatmapCoordinatesRequest) (*repository.HeatmapBounds, error) {
 	if req.MinLat == nil && req.MinLng == nil && req.MaxLat == nil && req.MaxLng == nil {
 		return nil, nil
 	}
@@ -158,16 +106,16 @@ func parseHeatmapBoundsFromRequest(req *dto.HeatmapCoordinatesRequest) (*heatmap
 	}
 
 	minLat, minLng, maxLat, maxLng := *req.MinLat, *req.MinLng, *req.MaxLat, *req.MaxLng
-	withingBounds := minLat < -90 || maxLat > 90 || minLng < -180 || maxLng > 180
-	if withingBounds || minLat > maxLat || minLng > maxLng {
+	withinBounds := minLat < -90 || maxLat > 90 || minLng < -180 || maxLng > 180
+	if withinBounds || minLat > maxLat || minLng > maxLng {
 		return nil, errors.New("invalid viewport bounds")
 	}
 
-	return &heatmapBounds{
-		minLat: minLat,
-		minLng: minLng,
-		maxLat: maxLat,
-		maxLng: maxLng,
+	return &repository.HeatmapBounds{
+		MinLat: minLat,
+		MinLng: minLng,
+		MaxLat: maxLat,
+		MaxLng: maxLng,
 	}, nil
 }
 
@@ -190,7 +138,7 @@ func (hc *heatmapController) GetWorkoutCenters(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	wos, err := hc.workoutRepo.ListByProfileAndFilters(u.Profile.ID, filters, 0, 0)
+	wos, err := hc.workoutRepo.ListByProfileAndFilters(c.Request().Context(), u.Profile.ID, filters, 0, 0)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -211,9 +159,7 @@ func (hc *heatmapController) GetWorkoutCenters(c *echo.Context) error {
 		coords.Append(f)
 	}
 
-	resp := dto.Response[*geojson.FeatureCollection]{
+	return c.JSON(http.StatusOK, dto.Response[*geojson.FeatureCollection]{
 		Results: coords,
-	}
-
-	return c.JSON(http.StatusOK, resp)
+	})
 }

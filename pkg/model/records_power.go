@@ -3,8 +3,6 @@ package model
 import (
 	"math"
 	"time"
-
-	"gorm.io/gorm"
 )
 
 // PowerRecord represents a computed best power interval for a workout.
@@ -32,31 +30,6 @@ func betterPowerRecord(a, b PowerRecord) bool {
 	}
 
 	return a.AveragePower > b.AveragePower
-}
-
-// GetWorkoutPowerIntervalRecordsWithRank returns all stored power interval records for the given workout
-// with their rank computed on the fly for the owning user and workout type.
-func GetWorkoutPowerIntervalRecordsWithRank(db *gorm.DB, profileID uint64, workoutType WorkoutType, workoutID uint64) ([]WorkoutIntervalRecordWithRank, error) {
-	base := db.
-		Table("workout_interval_records as wir").
-		Select(`wir.*, RANK() OVER (
-			PARTITION BY wir.type, wir.label
-			ORDER BY wir.average DESC, wir.duration_seconds DESC, workouts.date ASC, wir.workout_id ASC
-		) AS rank`).
-		Joins("join workouts on workouts.id = wir.workout_id").
-		Where("workouts.profile_id = ?", profileID).
-		Where("workouts.type = ?", workoutType).
-		Where("wir.type = ?", WorkoutIntervalBestTypePower)
-
-	rows := []WorkoutIntervalRecordWithRank{}
-	if err := db.Table("(?) as ranked", base).
-		Where("workout_id = ?", workoutID).
-		Order("target_distance asc, duration_seconds asc").
-		Find(&rows).Error; err != nil {
-		return nil, err
-	}
-
-	return rows, nil
 }
 
 //nolint:gocyclo // sliding window search evaluates all targets in one pass

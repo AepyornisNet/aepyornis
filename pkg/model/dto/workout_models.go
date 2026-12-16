@@ -1,6 +1,7 @@
 package dto
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -9,8 +10,14 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/templatehelpers"
-	"gorm.io/datatypes"
 )
+
+// UserZoneMetrics carries pre-fetched physiological thresholds for workout zone calculations.
+type UserZoneMetrics struct {
+	MaxHR  float64
+	RestHR float64
+	FTP    float64
+}
 
 // WorkoutResponse represents a workout in API v2 responses
 type WorkoutResponse struct {
@@ -188,12 +195,12 @@ type WorkoutDetailResponse struct {
 
 // WorkoutEventResponse represents parsed workout event data.
 type WorkoutEventResponse struct {
-	Timestamp      time.Time      `json:"timestamp"`
-	StartTimestamp time.Time      `json:"start_timestamp"`
-	Event          string         `json:"event"`
-	EventType      string         `json:"event_type"`
-	EventGroup     uint8          `json:"event_group"`
-	Payload        datatypes.JSON `json:"payload,omitempty"`
+	Timestamp      time.Time       `json:"timestamp"`
+	StartTimestamp time.Time       `json:"start_timestamp"`
+	Event          string          `json:"event"`
+	EventType      string          `json:"event_type"`
+	EventGroup     uint8           `json:"event_group"`
+	Payload        json.RawMessage `json:"payload,omitempty"`
 }
 
 // MapDataResponse represents workout map data in API v2 responses
@@ -433,7 +440,12 @@ func NewWorkoutDetailResponse(
 	w *model.Workout,
 	records []model.WorkoutIntervalRecordWithRank,
 	powerRecords []model.WorkoutIntervalRecordWithRank,
+	zoneMetrics ...UserZoneMetrics,
 ) WorkoutDetailResponse {
+	var zm UserZoneMetrics
+	if len(zoneMetrics) > 0 {
+		zm = zoneMetrics[0]
+	}
 	wr := WorkoutDetailResponse{
 		WorkoutResponse: NewWorkoutResponse(w),
 	}
@@ -487,7 +499,7 @@ func NewWorkoutDetailResponse(
 		}
 	}
 
-	wr.Records = workoutResponseRecords(w)
+	wr.Records = workoutResponseRecords(w, zm)
 
 	if w.Data != nil {
 		wr.MapData = workoutResponseMapData(w)
@@ -785,7 +797,7 @@ func workoutResponseMapData(w *model.Workout) *MapDataResponse {
 	return mapData
 }
 
-func workoutResponseRecords(w *model.Workout) *WorkoutRecordsResponse {
+func workoutResponseRecords(w *model.Workout, zm UserZoneMetrics) *WorkoutRecordsResponse {
 	if len(w.Records) == 0 {
 		return nil
 	}
@@ -809,7 +821,7 @@ func workoutResponseRecords(w *model.Workout) *WorkoutRecordsResponse {
 		ExtraMetrics: make(map[string][]any),
 	}
 
-	zoneMetrics := newZoneMetricsBuilder(w, recordMetrics)
+	zoneMetrics := newZoneMetricsBuilder(w, recordMetrics, zm)
 
 	// Initialize extra metrics arrays
 	for _, metric := range recordMetrics {
@@ -905,7 +917,7 @@ type zoneMetricsBuilder struct {
 	ftpZones []any
 }
 
-func newZoneMetricsBuilder(w *model.Workout, metrics []string) *zoneMetricsBuilder {
+func newZoneMetricsBuilder(w *model.Workout, metrics []string, zm UserZoneMetrics) *zoneMetricsBuilder {
 	if w == nil {
 		return &zoneMetricsBuilder{}
 	}
@@ -926,9 +938,9 @@ func newZoneMetricsBuilder(w *model.Workout, metrics []string) *zoneMetricsBuild
 	return &zoneMetricsBuilder{
 		user:     w.Profile.User,
 		date:     w.Date,
-		maxHR:    0,
-		restHR:   0,
-		ftp:      0,
+		maxHR:    zm.MaxHR,
+		restHR:   zm.RestHR,
+		ftp:      zm.FTP,
 		hasHR:    hasMetric("heart-rate"),
 		hasPower: hasMetric("power"),
 	}
@@ -1041,19 +1053,7 @@ func float64Ptr(val float64) *float64 {
 }
 
 func (z *zoneMetricsBuilder) populateUserMetrics() {
-	if z.user == nil || z.user.Profile.ID == 0 {
-		return
-	}
-
-	if z.maxHR == 0 {
-		z.maxHR = z.user.Profile.MaxHeartRateAt(z.date)
-	}
-	if z.restHR == 0 {
-		z.restHR = z.user.RestingHeartRateAt(z.date)
-	}
-	if z.ftp == 0 {
-		z.ftp = z.user.FTPAt(z.date)
-	}
+	// Pre-populated from repository measurements via UserZoneMetrics.
 }
 
 func (z *zoneMetricsBuilder) zoneRanges() map[string][]ZoneRangeResponse {

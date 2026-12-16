@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
@@ -18,6 +19,8 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/validator"
 	"github.com/fsouza/slognil"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/labstack/echo/v5"
 	"github.com/restayway/gogis"
 	"github.com/samber/do/v2"
@@ -38,16 +41,16 @@ const sampleRouteSegmentGPX = `<?xml version="1.0" encoding="UTF-8"?>
   </trk>
 </gpx>`
 
-func setupRouteSegmentTestController(t *testing.T) (*routeSegmentController, *model.User) {
+func setupRouteSegmentTestController(t *testing.T) (*routeSegmentController, *model.User, do.Injector) {
 	t.Helper()
-	db := createTestDB(t)
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
+	pool := createTestPool(t)
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	gc, err := gue.NewClient(sqlDB)
 	require.NoError(t, err)
 
 	injector := do.New(repository.Package, service.Package)
-	do.ProvideValue(injector, db)
+	provideTestDB(injector, pool)
 	do.ProvideValue(injector, slognil.NewLogger())
 	do.ProvideValue(injector, gc)
 	ctrl := NewRouteSegmentController(injector).(*routeSegmentController)
@@ -60,14 +63,13 @@ func setupRouteSegmentTestController(t *testing.T) (*routeSegmentController, *mo
 		},
 		Profile: model.Profile{Username: fmt.Sprintf("user_%d", time.Now().UnixNano()), DisplayName: "Test User"},
 	}
-	user.SetDB(db)
-	require.NoError(t, user.Create(db))
+	createTestUser(t, injector, user)
 
-	return ctrl, user
+	return ctrl, user, injector
 }
 
 func TestRouteSegmentController_CreateWithCategory(t *testing.T) {
-	ctrl, user := setupRouteSegmentTestController(t)
+	ctrl, user, _ := setupRouteSegmentTestController(t)
 
 	var b bytes.Buffer
 	w := multipart.NewWriter(&b)
@@ -101,7 +103,7 @@ func TestRouteSegmentController_CreateWithCategory(t *testing.T) {
 }
 
 func TestRouteSegmentController_CreateFromWorkout_PrefillCategory(t *testing.T) {
-	ctrl, user := setupRouteSegmentTestController(t)
+	ctrl, user, injector := setupRouteSegmentTestController(t)
 
 	workout := &model.Workout{
 		ProfileID:  user.Profile.ID,
@@ -115,7 +117,7 @@ func TestRouteSegmentController_CreateFromWorkout_PrefillCategory(t *testing.T) 
 			{Point: &gogis.Point{Lat: 50.96000, Lng: 4.72600}, SortOrder: 3},
 		},
 	}
-	require.NoError(t, workout.Save(ctrl.db))
+	require.NoError(t, do.MustInvoke[repository.Workout](injector).Save(context.Background(), workout))
 
 	e := echo.New()
 	e.Validator = validator.New()
@@ -162,7 +164,8 @@ func TestRouteSegmentController_CreateFromWorkout_PrefillCategory(t *testing.T) 
 }
 
 func TestRouteSegmentController_Visibility_GetRouteSegment(t *testing.T) {
-	ctrl, userOwner := setupRouteSegmentTestController(t)
+	ctx := context.Background()
+	ctrl, userOwner, injector := setupRouteSegmentTestController(t)
 
 	// Create userViewer
 	userViewer := &model.User{
@@ -173,8 +176,7 @@ func TestRouteSegmentController_Visibility_GetRouteSegment(t *testing.T) {
 		},
 		Profile: model.Profile{Username: "viewer", DisplayName: "Viewer User"},
 	}
-	userViewer.SetDB(ctrl.db)
-	require.NoError(t, userViewer.Create(ctrl.db))
+	createTestUser(t, injector, userViewer)
 
 	// Create userFollower
 	userFollower := &model.User{
@@ -185,39 +187,35 @@ func TestRouteSegmentController_Visibility_GetRouteSegment(t *testing.T) {
 		},
 		Profile: model.Profile{Username: "follower", DisplayName: "Follower User"},
 	}
-	userFollower.SetDB(ctrl.db)
-	require.NoError(t, userFollower.Create(ctrl.db))
+	createTestUser(t, injector, userFollower)
 
 	// follower follows userOwner
-	followerRecord := &model.Follower{
-		ProfileID:          userFollower.Profile.ID,
-		FollowingProfileID: userOwner.Profile.ID,
-		Approved:           true,
-	}
-	require.NoError(t, ctrl.db.Create(followerRecord).Error)
+	pool := do.MustInvoke[*pgxpool.Pool](injector)
+	_, err := pool.Exec(ctx, "INSERT INTO followers (profile_id, following_profile_id, approved, created_at, updated_at) VALUES ($1, $2, true, NOW(), NOW())", userFollower.Profile.ID, userOwner.Profile.ID)
+	require.NoError(t, err)
 
 	// 1. Private route segment
-	rsPrivate, err := ctrl.routeSegmentRepo.CreateFromContent("Private note", "private.gpx", []byte(sampleRouteSegmentGPX))
+	rsPrivate, err := ctrl.routeSegmentRepo.CreateFromContent(ctx, userOwner.Profile.ID, "Private note", "private.gpx", []byte(sampleRouteSegmentGPX))
 	require.NoError(t, err)
 	rsPrivate.ProfileID = userOwner.Profile.ID
 	rsPrivate.Visibility = model.WorkoutVisibilityPrivate
-	require.NoError(t, rsPrivate.Save(ctrl.db))
+	require.NoError(t, ctrl.routeSegmentRepo.Save(ctx, rsPrivate))
 
 	// 2. Followers-only route segment
 	gpxFollowers := bytes.ReplaceAll([]byte(sampleRouteSegmentGPX), []byte("50.95786"), []byte("50.95787"))
-	rsFollowers, err := ctrl.routeSegmentRepo.CreateFromContent("Followers note", "followers.gpx", gpxFollowers)
+	rsFollowers, err := ctrl.routeSegmentRepo.CreateFromContent(ctx, userOwner.Profile.ID, "Followers note", "followers.gpx", gpxFollowers)
 	require.NoError(t, err)
 	rsFollowers.ProfileID = userOwner.Profile.ID
 	rsFollowers.Visibility = model.WorkoutVisibilityFollowers
-	require.NoError(t, rsFollowers.Save(ctrl.db))
+	require.NoError(t, ctrl.routeSegmentRepo.Save(ctx, rsFollowers))
 
 	// 3. Public route segment
 	gpxPublic := bytes.ReplaceAll([]byte(sampleRouteSegmentGPX), []byte("50.95786"), []byte("50.95788"))
-	rsPublic, err := ctrl.routeSegmentRepo.CreateFromContent("Public note", "public.gpx", gpxPublic)
+	rsPublic, err := ctrl.routeSegmentRepo.CreateFromContent(ctx, userOwner.Profile.ID, "Public note", "public.gpx", gpxPublic)
 	require.NoError(t, err)
 	rsPublic.ProfileID = userOwner.Profile.ID
 	rsPublic.Visibility = model.WorkoutVisibilityPublic
-	require.NoError(t, rsPublic.Save(ctrl.db))
+	require.NoError(t, ctrl.routeSegmentRepo.Save(ctx, rsPublic))
 
 	e := echo.New()
 	e.Validator = validator.New()
@@ -263,7 +261,8 @@ func TestRouteSegmentController_Visibility_GetRouteSegment(t *testing.T) {
 }
 
 func TestRouteSegmentController_Visibility_ListRouteSegments(t *testing.T) {
-	ctrl, userOwner := setupRouteSegmentTestController(t)
+	ctx := context.Background()
+	ctrl, userOwner, injector := setupRouteSegmentTestController(t)
 
 	userViewer := &model.User{
 		UserData: model.UserData{Active: true},
@@ -273,23 +272,22 @@ func TestRouteSegmentController_Visibility_ListRouteSegments(t *testing.T) {
 		},
 		Profile: model.Profile{Username: "viewer_list", DisplayName: "Viewer List User"},
 	}
-	userViewer.SetDB(ctrl.db)
-	require.NoError(t, userViewer.Create(ctrl.db))
+	createTestUser(t, injector, userViewer)
 
 	// 1. Private route segment
-	rsPrivate, err := ctrl.routeSegmentRepo.CreateFromContent("Private note", "private_list.gpx", []byte(sampleRouteSegmentGPX))
+	rsPrivate, err := ctrl.routeSegmentRepo.CreateFromContent(ctx, userOwner.Profile.ID, "Private note", "private_list.gpx", []byte(sampleRouteSegmentGPX))
 	require.NoError(t, err)
 	rsPrivate.ProfileID = userOwner.Profile.ID
 	rsPrivate.Visibility = model.WorkoutVisibilityPrivate
-	require.NoError(t, rsPrivate.Save(ctrl.db))
+	require.NoError(t, ctrl.routeSegmentRepo.Save(ctx, rsPrivate))
 
 	// 2. Public route segment
 	gpxPublic := bytes.ReplaceAll([]byte(sampleRouteSegmentGPX), []byte("50.95786"), []byte("50.95789"))
-	rsPublic, err := ctrl.routeSegmentRepo.CreateFromContent("Public note", "public_list.gpx", gpxPublic)
+	rsPublic, err := ctrl.routeSegmentRepo.CreateFromContent(ctx, userOwner.Profile.ID, "Public note", "public_list.gpx", gpxPublic)
 	require.NoError(t, err)
 	rsPublic.ProfileID = userOwner.Profile.ID
 	rsPublic.Visibility = model.WorkoutVisibilityPublic
-	require.NoError(t, rsPublic.Save(ctrl.db))
+	require.NoError(t, ctrl.routeSegmentRepo.Save(ctx, rsPublic))
 
 	e := echo.New()
 	e.Validator = validator.New()
@@ -336,7 +334,8 @@ func TestRouteSegmentController_Visibility_ListRouteSegments(t *testing.T) {
 }
 
 func TestRouteSegmentController_Visibility_MatchesAndStatsDoNotLeakPrivateWorkouts(t *testing.T) {
-	ctrl, userOwner := setupRouteSegmentTestController(t)
+	ctx := context.Background()
+	ctrl, userOwner, injector := setupRouteSegmentTestController(t)
 
 	userAthlete := &model.User{
 		UserData: model.UserData{Active: true},
@@ -346,8 +345,7 @@ func TestRouteSegmentController_Visibility_MatchesAndStatsDoNotLeakPrivateWorkou
 		},
 		Profile: model.Profile{Username: "athlete", DisplayName: "Athlete Private User"},
 	}
-	userAthlete.SetDB(ctrl.db)
-	require.NoError(t, userAthlete.Create(ctrl.db))
+	createTestUser(t, injector, userAthlete)
 
 	userViewer := &model.User{
 		UserData: model.UserData{Active: true},
@@ -357,15 +355,14 @@ func TestRouteSegmentController_Visibility_MatchesAndStatsDoNotLeakPrivateWorkou
 		},
 		Profile: model.Profile{Username: "viewer_stats", DisplayName: "Viewer Stats User"},
 	}
-	userViewer.SetDB(ctrl.db)
-	require.NoError(t, userViewer.Create(ctrl.db))
+	createTestUser(t, injector, userViewer)
 
 	// Public route segment
-	rsPublic, err := ctrl.routeSegmentRepo.CreateFromContent("Public note", "public_segment.gpx", []byte(sampleRouteSegmentGPX))
+	rsPublic, err := ctrl.routeSegmentRepo.CreateFromContent(ctx, userOwner.Profile.ID, "Public note", "public_segment.gpx", []byte(sampleRouteSegmentGPX))
 	require.NoError(t, err)
 	rsPublic.ProfileID = userOwner.Profile.ID
 	rsPublic.Visibility = model.WorkoutVisibilityPublic
-	require.NoError(t, rsPublic.Save(ctrl.db))
+	require.NoError(t, ctrl.routeSegmentRepo.Save(ctx, rsPublic))
 
 	// Private workout by userAthlete
 	workoutPrivate := &model.Workout{
@@ -380,16 +377,12 @@ func TestRouteSegmentController_Visibility_MatchesAndStatsDoNotLeakPrivateWorkou
 			{Point: &gogis.Point{Lat: 50.95900, Lng: 4.72500}, SortOrder: 2},
 		},
 	}
-	require.NoError(t, workoutPrivate.Save(ctrl.db))
+	require.NoError(t, do.MustInvoke[repository.Workout](injector).Save(ctx, workoutPrivate))
 
 	// Create match for private workout
-	match := &model.RouteSegmentMatch{
-		WorkoutID:      workoutPrivate.ID,
-		RouteSegmentID: rsPublic.ID,
-		Duration:       60 * time.Second,
-		Distance:       1000.0,
-	}
-	require.NoError(t, ctrl.db.Create(match).Error)
+	pool := do.MustInvoke[*pgxpool.Pool](injector)
+	_, err = pool.Exec(ctx, "INSERT INTO route_segment_matches (workout_id, route_segment_id, first_id, last_id, duration, distance) VALUES ($1, $2, 0, 2, $3, $4)", workoutPrivate.ID, rsPublic.ID, int64(60*time.Second), 1000.0)
+	require.NoError(t, err)
 
 	e := echo.New()
 	e.Validator = validator.New()
@@ -452,7 +445,7 @@ func TestRouteSegmentController_Visibility_MatchesAndStatsDoNotLeakPrivateWorkou
 }
 
 func TestRouteSegmentController_CreateWithCustomName(t *testing.T) {
-	ctrl, user := setupRouteSegmentTestController(t)
+	ctrl, user, _ := setupRouteSegmentTestController(t)
 
 	var b bytes.Buffer
 	w := multipart.NewWriter(&b)
@@ -484,7 +477,8 @@ func TestRouteSegmentController_CreateWithCustomName(t *testing.T) {
 }
 
 func TestRouteSegmentController_GetRouteSegmentsWithFiltersAndMap(t *testing.T) {
-	ctrl, user := setupRouteSegmentTestController(t)
+	ctx := context.Background()
+	ctrl, user, injector := setupRouteSegmentTestController(t)
 
 	otherUser := &model.User{
 		UserData: model.UserData{Active: true},
@@ -494,8 +488,7 @@ func TestRouteSegmentController_GetRouteSegmentsWithFiltersAndMap(t *testing.T) 
 		},
 		Profile: model.Profile{Username: fmt.Sprintf("other_%d", time.Now().UnixNano()), DisplayName: "Other"},
 	}
-	otherUser.SetDB(ctrl.db)
-	require.NoError(t, otherUser.Create(ctrl.db))
+	createTestUser(t, injector, otherUser)
 
 	seg1 := &model.RouteSegment{
 		ProfileID:     user.Profile.ID,
@@ -535,8 +528,8 @@ func TestRouteSegmentController_GetRouteSegmentsWithFiltersAndMap(t *testing.T) 
 		TotalUp:       15,
 		Circular:      true,
 	}
-	require.NoError(t, ctrl.db.Create(seg1).Error)
-	require.NoError(t, ctrl.db.Create(seg2).Error)
+	require.NoError(t, ctrl.routeSegmentRepo.Save(ctx, seg1))
+	require.NoError(t, ctrl.routeSegmentRepo.Save(ctx, seg2))
 
 	e := echo.New()
 

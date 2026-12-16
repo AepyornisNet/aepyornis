@@ -1,267 +1,257 @@
 package repository
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"time"
 
+	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/samber/do/v2"
-	"gorm.io/gorm"
 )
 
 type Follower interface {
-	UpsertFollowerRequest(profileID uint64, followerProfile *model.Profile) (*model.Follower, error)
-	UpsertFollowingRequest(profileID uint64, followingProfile *model.Profile) (*model.Follower, error)
-	ListFollowerRequests(profileID uint64) ([]model.Follower, error)
-	ListApprovedFollowers(profileID uint64) ([]model.Follower, error)
-	ListApprovedFollowing(profileID uint64) ([]model.Follower, error)
-	ApproveFollowerRequest(profileID uint64, requestID uint64) (*model.Follower, error)
-	DeleteFollower(profileID, followingProfileID uint64) error
-	DeleteFollowerByURL(profileID uint64, followingProfileURL string) error
-	DeleteFollowing(profileID, followingProfileID uint64) error
-	DeleteFollowingByURL(profileID uint64, followingProfileURL string) error
-	CountApprovedFollowers(profileID uint64) (int64, error)
-	CountApprovedFollowing(profileID uint64) (int64, error)
-	IsFollowingApproved(profileID, followingProfileID uint64) (bool, error)
-	IsFollowingActive(profileID, followingProfileID uint64) (bool, error)
-	IsFollowingActiveByURL(profileID uint64, followingProfileURL string) (bool, error)
-	MarkFollowingApprovedByURL(profileID uint64, followingProfileURL string) (*model.Follower, error)
-	MarkFollowingRejectedByURL(profileID uint64, followingProfileURL string) (*model.Follower, error)
+	UpsertFollowerRequest(ctx context.Context, profileID uint64, followerProfile *model.Profile) (*model.Follower, error)
+	UpsertFollowingRequest(ctx context.Context, profileID uint64, followingProfile *model.Profile) (*model.Follower, error)
+	ListFollowerRequests(ctx context.Context, profileID uint64) ([]model.Follower, error)
+	ListApprovedFollowers(ctx context.Context, profileID uint64) ([]model.Follower, error)
+	ListApprovedFollowing(ctx context.Context, profileID uint64) ([]model.Follower, error)
+	ApproveFollowerRequest(ctx context.Context, profileID uint64, requestID uint64) (*model.Follower, error)
+	DeleteFollower(ctx context.Context, profileID, followingProfileID uint64) error
+	DeleteFollowerByURL(ctx context.Context, profileID uint64, followingProfileURL string) error
+	DeleteFollowing(ctx context.Context, profileID, followingProfileID uint64) error
+	DeleteFollowingByURL(ctx context.Context, profileID uint64, followingProfileURL string) error
+	CountApprovedFollowers(ctx context.Context, profileID uint64) (int64, error)
+	CountApprovedFollowing(ctx context.Context, profileID uint64) (int64, error)
+	IsFollowingApproved(ctx context.Context, profileID, followingProfileID uint64) (bool, error)
+	IsFollowingActive(ctx context.Context, profileID, followingProfileID uint64) (bool, error)
+	IsFollowingActiveByURL(ctx context.Context, profileID uint64, followingProfileURL string) (bool, error)
+	MarkFollowingApprovedByURL(ctx context.Context, profileID uint64, followingProfileURL string) (*model.Follower, error)
+	MarkFollowingRejectedByURL(ctx context.Context, profileID uint64, followingProfileURL string) (*model.Follower, error)
 }
 
 type followerRepository struct {
-	db *gorm.DB
+	queries     *sqlc.Queries
+	profileRepo Profile
 }
 
 func NewFollower(injector do.Injector) (Follower, error) {
-	return &followerRepository{db: do.MustInvoke[*gorm.DB](injector)}, nil
+	return &followerRepository{
+		queries:     do.MustInvoke[*sqlc.Queries](injector),
+		profileRepo: do.MustInvoke[Profile](injector),
+	}, nil
 }
 
-func (r *followerRepository) UpsertFollowerRequest(profileID uint64, followerProfile *model.Profile) (*model.Follower, error) {
-	resolvedFollowerProfile, err := r.ensureRelatedProfile(followerProfile)
+func (r *followerRepository) UpsertFollowerRequest(ctx context.Context, profileID uint64, followerProfile *model.Profile) (*model.Follower, error) {
+	resolved, err := r.ensureRelatedProfile(ctx, followerProfile)
 	if err != nil {
 		return nil, err
 	}
-
-	return r.upsertFollowEntry(resolvedFollowerProfile.ID, profileID, resolvedFollowerProfile, nil)
+	return r.upsertFollowEntry(ctx, resolved.ID, profileID, resolved, nil)
 }
 
-func (r *followerRepository) UpsertFollowingRequest(profileID uint64, followingProfile *model.Profile) (*model.Follower, error) {
-	resolvedFollowingProfile, err := r.ensureRelatedProfile(followingProfile)
+func (r *followerRepository) UpsertFollowingRequest(ctx context.Context, profileID uint64, followingProfile *model.Profile) (*model.Follower, error) {
+	resolved, err := r.ensureRelatedProfile(ctx, followingProfile)
 	if err != nil {
 		return nil, err
 	}
-
-	return r.upsertFollowEntry(profileID, resolvedFollowingProfile.ID, nil, resolvedFollowingProfile)
+	return r.upsertFollowEntry(ctx, profileID, resolved.ID, nil, resolved)
 }
 
-func (r *followerRepository) ListFollowerRequests(profileID uint64) ([]model.Follower, error) {
-	followers := make([]model.Follower, 0)
-	if err := r.db.Preload("Profile").Where("following_profile_id = ? AND approved = ?", profileID, false).Order("created_at DESC").Find(&followers).Error; err != nil {
-		return nil, err
-	}
-	return followers, nil
-}
-
-func (r *followerRepository) ListApprovedFollowers(profileID uint64) ([]model.Follower, error) {
-	followers := make([]model.Follower, 0)
-	if err := r.db.Preload("Profile").Where("following_profile_id = ? AND approved = ?", profileID, true).Order("created_at DESC").Find(&followers).Error; err != nil {
-		return nil, err
-	}
-	return followers, nil
-}
-
-func (r *followerRepository) ListApprovedFollowing(profileID uint64) ([]model.Follower, error) {
-	following := make([]model.Follower, 0)
-	if err := r.db.Preload("FollowingProfile").Where("profile_id = ? AND approved = ?", profileID, true).Order("created_at DESC").Find(&following).Error; err != nil {
-		return nil, err
-	}
-	return following, nil
-}
-
-func (r *followerRepository) ApproveFollowerRequest(profileID uint64, requestID uint64) (*model.Follower, error) {
-	f := &model.Follower{}
-	if err := r.db.Preload("Profile").Preload("FollowingProfile").Where("id = ? AND following_profile_id = ?", requestID, profileID).First(f).Error; err != nil {
-		return nil, err
-	}
-
-	n := time.Now().UTC()
-	f.Approved = true
-	f.ApprovedAt = &n
-	f.RejectedAt = nil
-
-	if err := r.db.Save(f).Error; err != nil {
-		return nil, err
-	}
-
-	return f, nil
-}
-
-func (r *followerRepository) DeleteFollower(profileID, followingProfileID uint64) error {
-	return r.db.Where("profile_id = ? AND following_profile_id = ?", followingProfileID, profileID).Delete(&model.Follower{}).Error
-}
-
-func (r *followerRepository) DeleteFollowerByURL(profileID uint64, followingProfileURL string) error {
-	followingProfile, err := r.profileByURL(followingProfileURL)
+func (r *followerRepository) ListFollowerRequests(ctx context.Context, profileID uint64) ([]model.Follower, error) {
+	rows, err := r.queries.ListFollowerRequests(ctx, uint64ToInt64(profileID))
 	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return r.hydrateFollowers(ctx, rows, true, false)
+}
+
+func (r *followerRepository) ListApprovedFollowers(ctx context.Context, profileID uint64) ([]model.Follower, error) {
+	rows, err := r.queries.ListApprovedFollowers(ctx, uint64ToInt64(profileID))
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return r.hydrateFollowers(ctx, rows, true, false)
+}
+
+func (r *followerRepository) ListApprovedFollowing(ctx context.Context, profileID uint64) ([]model.Follower, error) {
+	rows, err := r.queries.ListApprovedFollowing(ctx, uint64ToInt64(profileID))
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return r.hydrateFollowers(ctx, rows, false, true)
+}
+
+func (r *followerRepository) ApproveFollowerRequest(ctx context.Context, profileID uint64, requestID uint64) (*model.Follower, error) {
+	now := time.Now().UTC()
+	row, err := r.queries.ApproveFollowerRequestByID(ctx, sqlc.ApproveFollowerRequestByIDParams{
+		ID:                 uint64ToInt64(requestID),
+		FollowingProfileID: uint64ToInt64(profileID),
+		ApprovedAt:         &now,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	f := mapFollowerFromSQLC(row)
+	if prof, pErr := r.profileRepo.GetByID(ctx, f.ProfileID); pErr == nil {
+		f.Profile = prof
+	}
+	return &f, nil
+}
+
+func (r *followerRepository) DeleteFollower(ctx context.Context, profileID, followingProfileID uint64) error {
+	_, err := r.queries.DeleteFollower(ctx, sqlc.DeleteFollowerParams{
+		ProfileID:          uint64ToInt64(profileID),
+		FollowingProfileID: uint64ToInt64(followingProfileID),
+	})
+	return mapDBError(err)
+}
+
+func (r *followerRepository) DeleteFollowerByURL(ctx context.Context, profileID uint64, followerProfileURL string) error {
+	followerProfile, err := r.profileRepo.GetByURL(ctx, strings.TrimSpace(followerProfileURL))
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
 		return err
 	}
-	return r.DeleteFollower(profileID, followingProfile.ID)
+	return r.DeleteFollower(ctx, followerProfile.ID, profileID)
 }
 
-func (r *followerRepository) DeleteFollowing(profileID, followingProfileID uint64) error {
-	return r.db.Where("profile_id = ? AND following_profile_id = ?", profileID, followingProfileID).Delete(&model.Follower{}).Error
+func (r *followerRepository) DeleteFollowing(ctx context.Context, profileID, followingProfileID uint64) error {
+	return r.DeleteFollower(ctx, profileID, followingProfileID)
 }
 
-func (r *followerRepository) DeleteFollowingByURL(profileID uint64, followingProfileURL string) error {
-	followingProfile, err := r.profileByURL(followingProfileURL)
+func (r *followerRepository) DeleteFollowingByURL(ctx context.Context, profileID uint64, followingProfileURL string) error {
+	targetProfile, err := r.profileRepo.GetByURL(ctx, strings.TrimSpace(followingProfileURL))
 	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
 		return err
 	}
-	return r.DeleteFollowing(profileID, followingProfile.ID)
+	return r.DeleteFollower(ctx, profileID, targetProfile.ID)
 }
 
-func (r *followerRepository) CountApprovedFollowers(profileID uint64) (int64, error) {
-	var count int64
-	if err := r.db.Model(&model.Follower{}).Where("following_profile_id = ? AND approved = ?", profileID, true).Count(&count).Error; err != nil {
-		return 0, err
-	}
-
-	return count, nil
+func (r *followerRepository) CountApprovedFollowers(ctx context.Context, profileID uint64) (int64, error) {
+	count, err := r.queries.CountApprovedFollowers(ctx, uint64ToInt64(profileID))
+	return count, mapDBError(err)
 }
 
-func (r *followerRepository) CountApprovedFollowing(profileID uint64) (int64, error) {
-	var count int64
-	if err := r.db.Model(&model.Follower{}).Where("profile_id = ? AND approved = ?", profileID, true).Count(&count).Error; err != nil {
-		return 0, err
-	}
-
-	return count, nil
+func (r *followerRepository) CountApprovedFollowing(ctx context.Context, profileID uint64) (int64, error) {
+	count, err := r.queries.CountApprovedFollowing(ctx, uint64ToInt64(profileID))
+	return count, mapDBError(err)
 }
 
-func (r *followerRepository) IsFollowingApproved(profileID, followingProfileID uint64) (bool, error) {
-	var count int64
-	if err := r.db.Model(&model.Follower{}).Where("profile_id = ? AND following_profile_id = ? AND approved = ?", profileID, followingProfileID, true).Count(&count).Error; err != nil {
-		return false, err
-	}
-
-	return count > 0, nil
+func (r *followerRepository) IsFollowingApproved(ctx context.Context, profileID, followingProfileID uint64) (bool, error) {
+	ok, err := r.queries.IsFollowingApproved(ctx, sqlc.IsFollowingApprovedParams{
+		ProfileID:          uint64ToInt64(profileID),
+		FollowingProfileID: uint64ToInt64(followingProfileID),
+	})
+	return ok, mapDBError(err)
 }
 
-func (r *followerRepository) IsFollowingActive(profileID, followingProfileID uint64) (bool, error) {
-	var count int64
-	if err := r.db.Model(&model.Follower{}).
-		Where("profile_id = ? AND following_profile_id = ? AND rejected_at IS NULL", profileID, followingProfileID).
-		Count(&count).Error; err != nil {
-		return false, err
-	}
-
-	return count > 0, nil
+func (r *followerRepository) IsFollowingActive(ctx context.Context, profileID, followingProfileID uint64) (bool, error) {
+	ok, err := r.queries.IsFollowingActive(ctx, sqlc.IsFollowingActiveParams{
+		ProfileID:          uint64ToInt64(profileID),
+		FollowingProfileID: uint64ToInt64(followingProfileID),
+	})
+	return ok, mapDBError(err)
 }
 
-func (r *followerRepository) IsFollowingActiveByURL(profileID uint64, followingProfileURL string) (bool, error) {
-	followingProfile, err := r.profileByURL(followingProfileURL)
+func (r *followerRepository) IsFollowingActiveByURL(ctx context.Context, profileID uint64, followingProfileURL string) (bool, error) {
+	targetProfile, err := r.profileRepo.GetByURL(ctx, strings.TrimSpace(followingProfileURL))
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, ErrNotFound) {
 			return false, nil
 		}
 		return false, err
 	}
-
-	return r.IsFollowingActive(profileID, followingProfile.ID)
+	return r.IsFollowingActive(ctx, profileID, targetProfile.ID)
 }
 
-func (r *followerRepository) MarkFollowingApprovedByURL(profileID uint64, followingProfileURL string) (*model.Follower, error) {
-	followingProfile, err := r.profileByURL(followingProfileURL)
+func (r *followerRepository) MarkFollowingApprovedByURL(ctx context.Context, profileID uint64, followingProfileURL string) (*model.Follower, error) {
+	targetProfile, err := r.profileRepo.GetByURL(ctx, strings.TrimSpace(followingProfileURL))
 	if err != nil {
 		return nil, err
 	}
-
-	f := &model.Follower{}
-	if err := r.db.Preload("Profile").Preload("FollowingProfile").Where(&model.Follower{ProfileID: profileID, FollowingProfileID: followingProfile.ID}).First(f).Error; err != nil {
-		return nil, err
-	}
-
 	now := time.Now().UTC()
-	f.Approved = true
-	f.ApprovedAt = &now
-	f.RejectedAt = nil
-
-	if err := r.db.Save(f).Error; err != nil {
-		return nil, err
+	row, err := r.queries.ApproveFollowerRequest(ctx, sqlc.ApproveFollowerRequestParams{
+		ProfileID:          uint64ToInt64(profileID),
+		FollowingProfileID: uint64ToInt64(targetProfile.ID),
+		ApprovedAt:         &now,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
 	}
-
-	return f, nil
+	f := mapFollowerFromSQLC(row)
+	f.FollowingProfile = targetProfile
+	return &f, nil
 }
 
-func (r *followerRepository) MarkFollowingRejectedByURL(profileID uint64, followingProfileURL string) (*model.Follower, error) {
-	followingProfile, err := r.profileByURL(followingProfileURL)
+func (r *followerRepository) MarkFollowingRejectedByURL(ctx context.Context, profileID uint64, followingProfileURL string) (*model.Follower, error) {
+	targetProfile, err := r.profileRepo.GetByURL(ctx, strings.TrimSpace(followingProfileURL))
 	if err != nil {
 		return nil, err
 	}
-
-	f := &model.Follower{}
-	if err := r.db.Preload("Profile").Preload("FollowingProfile").Where(&model.Follower{ProfileID: profileID, FollowingProfileID: followingProfile.ID}).First(f).Error; err != nil {
-		return nil, err
-	}
-
 	now := time.Now().UTC()
-	f.Approved = false
-	f.ApprovedAt = nil
-	f.RejectedAt = &now
-
-	if err := r.db.Save(f).Error; err != nil {
-		return nil, err
+	row, err := r.queries.RejectFollowerRequest(ctx, sqlc.RejectFollowerRequestParams{
+		ProfileID:          uint64ToInt64(profileID),
+		FollowingProfileID: uint64ToInt64(targetProfile.ID),
+		RejectedAt:         &now,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
 	}
-
-	return f, nil
+	f := mapFollowerFromSQLC(row)
+	f.FollowingProfile = targetProfile
+	return &f, nil
 }
 
-func (r *followerRepository) upsertFollowEntry(profileID, followingProfileID uint64, profile, followingProfile *model.Profile) (*model.Follower, error) {
-	if profileID == 0 {
-		return nil, errors.New("profile id is required")
+func (r *followerRepository) upsertFollowEntry(
+	ctx context.Context,
+	profileID, followingProfileID uint64,
+	profile, followingProfile *model.Profile,
+) (*model.Follower, error) {
+	if profileID == 0 || followingProfileID == 0 {
+		return nil, errors.New("profile ids are required")
 	}
-	if followingProfileID == 0 {
-		return nil, errors.New("following profile id is required")
-	}
-
-	f := &model.Follower{}
-	if err := r.db.Preload("Profile").Preload("FollowingProfile").Where(&model.Follower{ProfileID: profileID, FollowingProfileID: followingProfileID}).First(f).Error; err != nil {
-		if err == gorm.ErrRecordNotFound {
-			f.ProfileID = profileID
-			f.FollowingProfileID = followingProfileID
-			f.Profile = profile
-			f.FollowingProfile = followingProfile
-			f.Approved = false
-			f.RejectedAt = nil
-			if err := r.db.Create(f).Error; err != nil {
-				return nil, err
-			}
-			return f, nil
+	now := time.Now().UTC()
+	approved := false
+	existing, err := r.queries.GetFollowerPair(ctx, sqlc.GetFollowerPairParams{
+		ProfileID:          uint64ToInt64(profileID),
+		FollowingProfileID: uint64ToInt64(followingProfileID),
+	})
+	var approvedAt *time.Time
+	if err == nil {
+		if existing.Approved != nil && *existing.Approved {
+			approved = true
+			approvedAt = existing.ApprovedAt
 		}
-
-		return nil, err
+	} else if !errors.Is(mapDBError(err), ErrNotFound) {
+		return nil, mapDBError(err)
 	}
 
-	if profile != nil {
-		f.Profile = profile
+	row, err := r.queries.UpsertFollower(ctx, sqlc.UpsertFollowerParams{
+		CreatedAt:          &now,
+		UpdatedAt:          &now,
+		ProfileID:          uint64ToInt64(profileID),
+		FollowingProfileID: uint64ToInt64(followingProfileID),
+		Approved:           &approved,
+		ApprovedAt:         approvedAt,
+		RejectedAt:         nil,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
 	}
-	if followingProfile != nil {
-		f.FollowingProfile = followingProfile
-	}
-	if !f.Approved {
-		f.ApprovedAt = nil
-	}
-	f.RejectedAt = nil
-	if err := r.db.Save(f).Error; err != nil {
-		return nil, err
-	}
-
-	return f, nil
+	f := mapFollowerFromSQLC(row)
+	f.Profile = profile
+	f.FollowingProfile = followingProfile
+	return &f, nil
 }
 
-func (r *followerRepository) ensureRelatedProfile(profile *model.Profile) (*model.Profile, error) {
+func (r *followerRepository) ensureRelatedProfile(ctx context.Context, profile *model.Profile) (*model.Profile, error) {
 	if profile == nil {
 		return nil, errors.New("profile is nil")
 	}
@@ -269,26 +259,45 @@ func (r *followerRepository) ensureRelatedProfile(profile *model.Profile) (*mode
 		return profile, nil
 	}
 	if profile.UserID != nil {
-		existing := &model.Profile{}
-		if err := r.db.Where("user_id = ?", *profile.UserID).First(existing).Error; err != nil {
-			return nil, err
-		}
-		return existing, nil
+		return r.profileRepo.GetByUserID(ctx, *profile.UserID)
 	}
-
-	return profile.UpsertRemote(r.db)
+	return r.profileRepo.UpsertRemote(ctx, profile)
 }
 
-func (r *followerRepository) profileByURL(profileURL string) (*model.Profile, error) {
-	trimmed := strings.TrimSpace(profileURL)
-	if trimmed == "" {
-		return nil, gorm.ErrRecordNotFound
+func (r *followerRepository) hydrateFollowers(ctx context.Context, rows []sqlc.Follower, loadProfile, loadFollowing bool) ([]model.Follower, error) {
+	out := make([]model.Follower, 0, len(rows))
+	for _, row := range rows {
+		f := mapFollowerFromSQLC(row)
+		if loadProfile {
+			if p, err := r.profileRepo.GetByID(ctx, f.ProfileID); err == nil {
+				f.Profile = p
+			}
+		}
+		if loadFollowing {
+			if p, err := r.profileRepo.GetByID(ctx, f.FollowingProfileID); err == nil {
+				f.FollowingProfile = p
+			}
+		}
+		out = append(out, f)
 	}
+	return out, nil
+}
 
-	p := &model.Profile{}
-	if err := r.db.Where("url = ?", trimmed).First(p).Error; err != nil {
-		return nil, err
+func mapFollowerFromSQLC(row sqlc.Follower) model.Follower {
+	approved := false
+	if row.Approved != nil {
+		approved = *row.Approved
 	}
-
-	return p, nil
+	return model.Follower{
+		Model: model.Model{
+			ID:        int64ToUint64(row.ID),
+			CreatedAt: derefTime(row.CreatedAt),
+			UpdatedAt: derefTime(row.UpdatedAt),
+		},
+		ProfileID:          int64ToUint64(row.ProfileID),
+		FollowingProfileID: int64ToUint64(row.FollowingProfileID),
+		Approved:           approved,
+		ApprovedAt:         row.ApprovedAt,
+		RejectedAt:         row.RejectedAt,
+	}
 }

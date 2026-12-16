@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -60,10 +61,10 @@ type TokenService interface {
 	AccessTokenTTL() time.Duration
 	RefreshTokenTTL() time.Duration
 	Issuer() string
-	CreateSessionAndTokens(user *model.User, opts CreateSessionOptions) (*SessionTokenPair, error)
-	RefreshTokens(rawRefreshToken string) (*SessionTokenPair, *model.AuthSession, error)
-	ValidateAccessToken(rawToken string) (*AccessTokenClaims, *model.AuthSession, error)
-	RevokeByRefreshToken(rawRefreshToken string) error
+	CreateSessionAndTokens(ctx context.Context, user *model.User, opts CreateSessionOptions) (*SessionTokenPair, error)
+	RefreshTokens(ctx context.Context, rawRefreshToken string) (*SessionTokenPair, *model.AuthSession, error)
+	ValidateAccessToken(ctx context.Context, rawToken string) (*AccessTokenClaims, *model.AuthSession, error)
+	RevokeByRefreshToken(ctx context.Context, rawRefreshToken string) error
 	GenerateOpaqueToken(numBytes int) (string, error)
 	HashToken(raw string) string
 	VerifyPKCE(codeVerifier, codeChallenge, method string) bool
@@ -108,7 +109,7 @@ func (s *tokenService) Issuer() string {
 	return "https://" + strings.TrimRight(host, "/")
 }
 
-func (s *tokenService) CreateSessionAndTokens(user *model.User, opts CreateSessionOptions) (*SessionTokenPair, error) {
+func (s *tokenService) CreateSessionAndTokens(ctx context.Context, user *model.User, opts CreateSessionOptions) (*SessionTokenPair, error) {
 	now := time.Now().UTC()
 	sessionID := uuid.NewString()
 	familyID := uuid.NewString()
@@ -143,7 +144,7 @@ func (s *tokenService) CreateSessionAndTokens(user *model.User, opts CreateSessi
 		ExpiresAt:          refreshExp,
 	}
 
-	if err := s.sessionRepo.CreateSession(session); err != nil {
+	if err := s.sessionRepo.CreateSession(ctx, session); err != nil {
 		return nil, err
 	}
 
@@ -163,7 +164,7 @@ func (s *tokenService) CreateSessionAndTokens(user *model.User, opts CreateSessi
 	}, nil
 }
 
-func (s *tokenService) RefreshTokens(rawRefreshToken string) (*SessionTokenPair, *model.AuthSession, error) {
+func (s *tokenService) RefreshTokens(ctx context.Context, rawRefreshToken string) (*SessionTokenPair, *model.AuthSession, error) {
 	rawRefreshToken = strings.TrimSpace(rawRefreshToken)
 	if rawRefreshToken == "" {
 		return nil, nil, repository.ErrSessionNotFound
@@ -177,6 +178,7 @@ func (s *tokenService) RefreshTokens(rawRefreshToken string) (*SessionTokenPair,
 
 	newRefreshExp := now.Add(s.RefreshTokenTTL())
 	session, err := s.sessionRepo.RotateSessionRefreshToken(
+		ctx,
 		s.HashToken(rawRefreshToken),
 		s.HashToken(newRawRefresh),
 		newRefreshExp,
@@ -202,7 +204,7 @@ func (s *tokenService) RefreshTokens(rawRefreshToken string) (*SessionTokenPair,
 	}, session, nil
 }
 
-func (s *tokenService) ValidateAccessToken(rawToken string) (*AccessTokenClaims, *model.AuthSession, error) {
+func (s *tokenService) ValidateAccessToken(ctx context.Context, rawToken string) (*AccessTokenClaims, *model.AuthSession, error) {
 	claims := &AccessTokenClaims{}
 	parsed, err := jwt.ParseWithClaims(rawToken, claims, func(t *jwt.Token) (any, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
@@ -218,7 +220,7 @@ func (s *tokenService) ValidateAccessToken(rawToken string) (*AccessTokenClaims,
 		return nil, nil, ErrInvalidAccessToken
 	}
 
-	session, err := s.sessionRepo.GetSessionByID(claims.SessionID)
+	session, err := s.sessionRepo.GetSessionByID(ctx, claims.SessionID)
 	if err != nil {
 		return nil, nil, ErrSessionInactive
 	}
@@ -230,12 +232,12 @@ func (s *tokenService) ValidateAccessToken(rawToken string) (*AccessTokenClaims,
 	return claims, session, nil
 }
 
-func (s *tokenService) RevokeByRefreshToken(rawRefreshToken string) error {
+func (s *tokenService) RevokeByRefreshToken(ctx context.Context, rawRefreshToken string) error {
 	rawRefreshToken = strings.TrimSpace(rawRefreshToken)
 	if rawRefreshToken == "" {
 		return nil
 	}
-	return s.sessionRepo.RevokeSessionByRefreshHash(s.HashToken(rawRefreshToken), time.Now().UTC())
+	return s.sessionRepo.RevokeSessionByRefreshHash(ctx, s.HashToken(rawRefreshToken), time.Now().UTC())
 }
 
 func (s *tokenService) signAccessToken(userID uint64, sessionID, scope string, now time.Time) (string, time.Time, error) {

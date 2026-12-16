@@ -3,7 +3,9 @@ package controller
 import (
 	"net/http"
 
+	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 )
@@ -12,10 +14,14 @@ type StatisticsController interface {
 	GetStatistics(c *echo.Context) error
 }
 
-type statisticsController struct{}
+type statisticsController struct {
+	statsRepo repository.Statistics
+}
 
-func NewStatisticsController(_ do.Injector) StatisticsController {
-	return &statisticsController{}
+func NewStatisticsController(injector do.Injector) StatisticsController {
+	return &statisticsController{
+		statsRepo: do.MustInvoke[repository.Statistics](injector),
+	}
 }
 
 // GetStatistics returns user's workout statistics
@@ -52,7 +58,10 @@ func (sc *statisticsController) GetStatistics(c *echo.Context) error {
 		per = "month"
 	}
 
-	statistics, err := user.GetStatisticsFor(since, per)
+	statistics, err := sc.statsRepo.GetStatistics(c.Request().Context(), user, model.StatConfig{
+		Since: since,
+		Per:   per,
+	})
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}

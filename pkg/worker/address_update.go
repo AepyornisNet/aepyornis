@@ -6,9 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/vgarvardt/gue/v6"
-	"gorm.io/gorm"
 )
 
 const JobUpdateAddress = "update_address"
@@ -18,14 +17,14 @@ func EnqueueAddressUpdate(ctx context.Context, client *gue.Client, mapDataID uin
 	return enqueueJob(ctx, client, GeoQueue, JobUpdateAddress, idArgs{ID: mapDataID})
 }
 
-func makeUpdateAddressHandler(db *gorm.DB, logger *slog.Logger) gue.WorkFunc {
+func makeUpdateAddressHandler(workoutRepo repository.Workout, logger *slog.Logger) gue.WorkFunc {
 	return func(ctx context.Context, j *gue.Job) error {
 		var args idArgs
 		if err := json.Unmarshal(j.Args, &args); err != nil {
 			return fmt.Errorf("update_address: unmarshal args: %w", err)
 		}
 
-		md, err := model.GetMapData(db, args.ID)
+		md, err := workoutRepo.GetGeoMetaByID(ctx, args.ID)
 		if err != nil {
 			return fmt.Errorf("update_address: get map data %d: %w", args.ID, err)
 		}
@@ -33,6 +32,6 @@ func makeUpdateAddressHandler(db *gorm.DB, logger *slog.Logger) gue.WorkFunc {
 		logger.With("map_data_id", md.ID).With("workout_id", md.WorkoutID).Info("Updating address")
 		md.UpdateAddress()
 
-		return md.Save(db)
+		return workoutRepo.SaveGeoMeta(ctx, md)
 	}
 }

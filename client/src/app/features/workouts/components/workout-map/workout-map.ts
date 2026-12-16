@@ -553,7 +553,7 @@ export class WorkoutMapComponent extends BaseMapComponent implements OnDestroy {
   }
 
   private calculateMinMax(mapData: MapDataDetails): void {
-    const elevations = mapData.elevation.filter(
+    const elevations = (mapData.elevation ?? []).filter(
       (value): value is number => value !== null && value !== undefined,
     );
     this.minElevation = elevations.length ? Math.min(...elevations) : 0;

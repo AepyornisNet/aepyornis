@@ -20,13 +20,13 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
+	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/worker"
 	"github.com/alexedwards/scs/v2"
 	gorand "github.com/cat-dealer/go-rand/v2"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/vgarvardt/gue/v6"
-	"gorm.io/gorm"
 )
 
 const (
@@ -48,12 +48,13 @@ type HammerheadController interface {
 
 type hammerheadController struct {
 	cfg            *config.Config
-	db             *gorm.DB
+	hammerheadRepo repository.Hammerhead
 	httpClient     *http.Client
 	logger         *slog.Logger
 	sessionManager *scs.SessionManager
 	userRepo       repository.User
 	workerClient   *gue.Client
+	workoutSvc     service.WorkoutService
 }
 
 type hammerheadTokenResponse struct {
@@ -84,11 +85,12 @@ type hammerheadOAuthStatePayload struct {
 func NewHammerheadController(injector do.Injector) HammerheadController {
 	return &hammerheadController{
 		cfg:            do.MustInvoke[*config.Config](injector),
-		db:             do.MustInvoke[*gorm.DB](injector),
+		hammerheadRepo: do.MustInvoke[repository.Hammerhead](injector),
 		logger:         do.MustInvoke[*slog.Logger](injector),
 		sessionManager: do.MustInvoke[*scs.SessionManager](injector),
 		userRepo:       do.MustInvoke[repository.User](injector),
 		workerClient:   do.MustInvoke[*gue.Client](injector),
+		workoutSvc:     do.MustInvoke[service.WorkoutService](injector),
 		httpClient: &http.Client{
 			Timeout: 30 * time.Second,
 		},
@@ -99,10 +101,9 @@ func (hc *hammerheadController) GetConnection(c *echo.Context) error {
 	user := currentUser(c)
 	configured := hc.cfg.HammerheadClientID != "" && hc.cfg.HammerheadSecret != ""
 
-	var conn model.HammerheadConnection
-	err := hc.db.Where("user_id = ?", user.ID).First(&conn).Error
+	conn, err := hc.hammerheadRepo.GetByUserID(c.Request().Context(), user.ID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, repository.ErrNotFound) {
 			return c.JSON(http.StatusOK, dto.Response[hammerheadConnectionResponse]{
 				Results: hammerheadConnectionResponse{
 					Configured: configured,
@@ -180,7 +181,7 @@ func (hc *hammerheadController) Callback(c *echo.Context) error {
 		return hc.redirectToAppsPage(c, statePayload.ReturnTo, "invalid_callback")
 	}
 
-	user, err := hc.userRepo.GetByID(statePayload.UserID)
+	user, err := hc.userRepo.GetByID(c.Request().Context(), statePayload.UserID)
 	if err != nil || user == nil || !user.IsActive() {
 		return hc.redirectToAppsPage(c, statePayload.ReturnTo, "invalid_state")
 	}
@@ -195,7 +196,7 @@ func (hc *hammerheadController) Callback(c *echo.Context) error {
 		return hc.redirectToAppsPage(c, statePayload.ReturnTo, "invalid_token_response")
 	}
 
-	status := hc.saveHammerheadConnection(user, tokenResp)
+	status := hc.saveHammerheadConnection(c.Request().Context(), user, tokenResp)
 	return hc.redirectToAppsPage(c, statePayload.ReturnTo, status)
 }
 
@@ -244,14 +245,13 @@ func (hc *hammerheadController) verifyOAuthState(state string) (*hammerheadOAuth
 	return &payload, nil
 }
 
-func (hc *hammerheadController) saveHammerheadConnection(user *model.User, tokenResp *hammerheadTokenResponse) string {
-	var existingByHammerhead model.HammerheadConnection
-	err := hc.db.Where("hammerhead_user_id = ? AND user_id <> ?", tokenResp.UserID, user.ID).First(&existingByHammerhead).Error
-	if err == nil {
-		return "already_connected"
-	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
+func (hc *hammerheadController) saveHammerheadConnection(ctx context.Context, user *model.User, tokenResp *hammerheadTokenResponse) string {
+	exists, err := hc.hammerheadRepo.ExistsOtherUserWithHammerheadID(ctx, tokenResp.UserID, user.ID)
+	if err != nil {
 		return "save_failed"
+	}
+	if exists {
+		return "already_connected"
 	}
 
 	expiresAt := time.Now().Add(time.Duration(tokenResp.ExpiresIn) * time.Second)
@@ -259,20 +259,16 @@ func (hc *hammerheadController) saveHammerheadConnection(user *model.User, token
 		expiresAt = time.Now().Add(6 * time.Hour)
 	}
 
-	var conn model.HammerheadConnection
-	err = hc.db.Where("user_id = ?", user.ID).First(&conn).Error
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return "save_failed"
+	conn := &model.HammerheadConnection{
+		UserID:           user.ID,
+		HammerheadUserID: tokenResp.UserID,
+		AccessToken:      tokenResp.AccessToken,
+		RefreshToken:     tokenResp.RefreshToken,
+		Scope:            hammerheadOAuthScope,
+		ExpiresAt:        expiresAt,
 	}
 
-	conn.UserID = user.ID
-	conn.HammerheadUserID = tokenResp.UserID
-	conn.AccessToken = tokenResp.AccessToken
-	conn.RefreshToken = tokenResp.RefreshToken
-	conn.Scope = hammerheadOAuthScope
-	conn.ExpiresAt = expiresAt
-
-	if err := hc.db.Save(&conn).Error; err != nil {
+	if err := hc.hammerheadRepo.Save(ctx, conn); err != nil {
 		hc.logger.Warn("Failed to save Hammerhead connection", "error", err)
 		return "save_failed"
 	}
@@ -282,11 +278,11 @@ func (hc *hammerheadController) saveHammerheadConnection(user *model.User, token
 
 func (hc *hammerheadController) Disconnect(c *echo.Context) error {
 	user := currentUser(c)
+	ctx := c.Request().Context()
 
-	var conn model.HammerheadConnection
-	err := hc.db.Where("user_id = ?", user.ID).First(&conn).Error
+	conn, err := hc.hammerheadRepo.GetByUserID(ctx, user.ID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, repository.ErrNotFound) {
 			return c.JSON(http.StatusOK, dto.Response[map[string]string]{
 				Results: map[string]string{"message": "Hammerhead was not connected"},
 			})
@@ -296,12 +292,12 @@ func (hc *hammerheadController) Disconnect(c *echo.Context) error {
 	}
 
 	if cfg := hc.cfg; cfg.HammerheadClientID != "" && cfg.HammerheadSecret != "" {
-		if err := hc.deauthorize(c.Request().Context(), conn.AccessToken); err != nil {
+		if err := hc.deauthorize(ctx, conn.AccessToken); err != nil {
 			hc.logger.Warn("Hammerhead deauthorize failed", "error", err)
 		}
 	}
 
-	if err := hc.db.Delete(&conn).Error; err != nil {
+	if err := hc.hammerheadRepo.DeleteByUserID(ctx, user.ID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -329,10 +325,10 @@ func (hc *hammerheadController) Webhook(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	var conn model.HammerheadConnection
-	err = hc.db.Where("hammerhead_user_id = ?", payload.UserID).First(&conn).Error
+	ctx := c.Request().Context()
+	conn, err := hc.hammerheadRepo.GetByHammerheadUserID(ctx, payload.UserID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, repository.ErrNotFound) {
 			return c.JSON(http.StatusOK, dto.Response[map[string]string]{
 				Results: map[string]string{"message": "ignored: no connection"},
 			})
@@ -341,12 +337,12 @@ func (hc *hammerheadController) Webhook(c *echo.Context) error {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	user, err := hc.userRepo.GetByID(conn.UserID)
+	user, err := hc.userRepo.GetByID(ctx, conn.UserID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	fitData, err := hc.getActivityFile(c.Request().Context(), &conn, payload.ActivityID)
+	fitData, err := hc.getActivityFile(ctx, conn, payload.ActivityID)
 	if err != nil {
 		hc.logger.Warn("Hammerhead activity fetch failed", "activity_id", payload.ActivityID, "error", err)
 		return c.JSON(http.StatusOK, dto.Response[map[string]string]{
@@ -355,7 +351,7 @@ func (hc *hammerheadController) Webhook(c *echo.Context) error {
 	}
 
 	user.Profile.User = user
-	workouts, addErr := user.Profile.AddWorkout(hc.db, model.WorkoutTypeAutoDetect, "", payload.ActivityID+".fit", fitData)
+	workouts, addErr := hc.workoutSvc.AddWorkoutsFromFile(ctx, &user.Profile, model.WorkoutTypeAutoDetect, "", payload.ActivityID+".fit", fitData)
 	if len(addErr) > 0 {
 		allDuplicates := true
 		for _, itemErr := range addErr {
@@ -431,7 +427,7 @@ func (hc *hammerheadController) refreshToken(ctx context.Context, conn *model.Ha
 		conn.ExpiresAt = time.Now().Add(6 * time.Hour)
 	}
 
-	return hc.db.Save(conn).Error
+	return hc.hammerheadRepo.Save(ctx, conn)
 }
 
 func (hc *hammerheadController) requestToken(ctx context.Context, values url.Values) (*hammerheadTokenResponse, error) {

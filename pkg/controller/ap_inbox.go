@@ -48,7 +48,7 @@ func (ac *apInboxController) targetActivityPubUser(c *echo.Context) (*model.User
 		return nil, errors.New("username not found")
 	}
 
-	user, err := ac.userRepo.GetByUsername(username)
+	user, err := ac.userRepo.GetByUsername(c.Request().Context(), username)
 	if err != nil || !user.ActivityPubEnabled() {
 		return nil, errors.New("resource not found")
 	}

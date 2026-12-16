@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -26,14 +27,14 @@ func newMemoryAuthSessionRepo() *memoryAuthSessionRepo {
 	}
 }
 
-func (m *memoryAuthSessionRepo) CreateSession(s *model.AuthSession) error {
+func (m *memoryAuthSessionRepo) CreateSession(_ context.Context, s *model.AuthSession) error {
 	cp := *s
 	m.sessions[s.ID] = &cp
 	m.byHash[s.RefreshTokenHash] = s.ID
 	return nil
 }
 
-func (m *memoryAuthSessionRepo) GetSessionByID(id string) (*model.AuthSession, error) {
+func (m *memoryAuthSessionRepo) GetSessionByID(_ context.Context, id string) (*model.AuthSession, error) {
 	s, ok := m.sessions[id]
 	if !ok {
 		return nil, repository.ErrSessionNotFound
@@ -42,15 +43,15 @@ func (m *memoryAuthSessionRepo) GetSessionByID(id string) (*model.AuthSession, e
 	return &cp, nil
 }
 
-func (m *memoryAuthSessionRepo) GetSessionByRefreshHash(hash string) (*model.AuthSession, error) {
+func (m *memoryAuthSessionRepo) GetSessionByRefreshHash(ctx context.Context, hash string) (*model.AuthSession, error) {
 	id, ok := m.byHash[hash]
 	if !ok {
 		return nil, repository.ErrSessionNotFound
 	}
-	return m.GetSessionByID(id)
+	return m.GetSessionByID(ctx, id)
 }
 
-func (m *memoryAuthSessionRepo) RotateSessionRefreshToken(oldHash, newHash string, newExpiresAt, now time.Time) (*model.AuthSession, error) {
+func (m *memoryAuthSessionRepo) RotateSessionRefreshToken(_ context.Context, oldHash, newHash string, newExpiresAt, now time.Time) (*model.AuthSession, error) {
 	id, ok := m.byHash[oldHash]
 	if !ok {
 		return nil, repository.ErrSessionNotFound
@@ -68,7 +69,7 @@ func (m *memoryAuthSessionRepo) RotateSessionRefreshToken(oldHash, newHash strin
 	return &cp, nil
 }
 
-func (m *memoryAuthSessionRepo) RevokeSessionByID(userID uint64, sessionID string, now time.Time) error {
+func (m *memoryAuthSessionRepo) RevokeSessionByID(_ context.Context, userID uint64, sessionID string, now time.Time) error {
 	s, ok := m.sessions[sessionID]
 	if !ok || s.UserID != userID {
 		return repository.ErrSessionNotFound
@@ -77,7 +78,7 @@ func (m *memoryAuthSessionRepo) RevokeSessionByID(userID uint64, sessionID strin
 	return nil
 }
 
-func (m *memoryAuthSessionRepo) RevokeSessionByRefreshHash(hash string, now time.Time) error {
+func (m *memoryAuthSessionRepo) RevokeSessionByRefreshHash(_ context.Context, hash string, now time.Time) error {
 	id, ok := m.byHash[hash]
 	if !ok {
 		return nil
@@ -86,7 +87,7 @@ func (m *memoryAuthSessionRepo) RevokeSessionByRefreshHash(hash string, now time
 	return nil
 }
 
-func (m *memoryAuthSessionRepo) ListActiveSessionsByUser(userID uint64, now time.Time) ([]*model.AuthSession, error) {
+func (m *memoryAuthSessionRepo) ListActiveSessionsByUser(_ context.Context, userID uint64, now time.Time) ([]*model.AuthSession, error) {
 	var out []*model.AuthSession
 	for _, s := range m.sessions {
 		if s.UserID == userID && s.IsActive(now) {
@@ -97,30 +98,67 @@ func (m *memoryAuthSessionRepo) ListActiveSessionsByUser(userID uint64, now time
 	return out, nil
 }
 
-func (m *memoryAuthSessionRepo) CreateOAuthClient(*model.OAuthClient) error { return nil }
+func (m *memoryAuthSessionRepo) CreateOAuthClient(context.Context, *model.OAuthClient) error {
+	return nil
+}
 
-func (m *memoryAuthSessionRepo) GetOAuthClientByID(string) (*model.OAuthClient, error) {
+func (m *memoryAuthSessionRepo) GetOAuthClientByID(context.Context, string) (*model.OAuthClient, error) {
 	return nil, errors.New("not implemented")
 }
 
-func (m *memoryAuthSessionRepo) CreateAuthCode(*model.OAuthAuthorizationCode) error { return nil }
+func (m *memoryAuthSessionRepo) CountOAuthClients(context.Context) (int64, error) {
+	return 0, nil
+}
 
-func (m *memoryAuthSessionRepo) ConsumeAuthCode(string, time.Time) (*model.OAuthAuthorizationCode, error) {
+func (m *memoryAuthSessionRepo) ListOAuthClientsWithSessionCounts(context.Context, time.Time) ([]repository.OAuthClientWithStats, error) {
+	return nil, nil
+}
+
+func (m *memoryAuthSessionRepo) DeleteOAuthClientCascade(context.Context, string, time.Time) error {
+	return nil
+}
+
+func (m *memoryAuthSessionRepo) CreateAuthCode(context.Context, *model.OAuthAuthorizationCode) error {
+	return nil
+}
+
+func (m *memoryAuthSessionRepo) ConsumeAuthCode(context.Context, string, time.Time) (*model.OAuthAuthorizationCode, error) {
 	return nil, errors.New("not implemented")
 }
 
-func (m *memoryAuthSessionRepo) GetUserIdentity(string, string, string) (*model.UserIdentity, error) {
+func (m *memoryAuthSessionRepo) RevokeAllForUser(context.Context, uint64, time.Time) error {
+	return nil
+}
+
+func (m *memoryAuthSessionRepo) RevokeAllAndClearCodes(context.Context, time.Time) error {
+	return nil
+}
+
+func (m *memoryAuthSessionRepo) CountActiveSessions(context.Context, time.Time) (int64, error) {
+	return 0, nil
+}
+
+func (m *memoryAuthSessionRepo) CountActiveSessionsByType(context.Context, time.Time) (int64, int64, error) {
+	return 0, 0, nil
+}
+
+func (m *memoryAuthSessionRepo) GetUserIdentity(context.Context, string, string, string) (*model.UserIdentity, error) {
 	return nil, errors.New("not found")
 }
 
-func (m *memoryAuthSessionRepo) CreateUserIdentity(*model.UserIdentity) error { return nil }
-func (m *memoryAuthSessionRepo) DeleteUserIdentity(uint64, uint64) error      { return nil }
+func (m *memoryAuthSessionRepo) CreateUserIdentity(context.Context, *model.UserIdentity) error {
+	return nil
+}
 
-func (m *memoryAuthSessionRepo) GetFederatedProviderApp(string, string) (*model.FederatedProviderApp, error) {
+func (m *memoryAuthSessionRepo) DeleteUserIdentity(context.Context, uint64, uint64) error {
+	return nil
+}
+
+func (m *memoryAuthSessionRepo) GetFederatedProviderApp(context.Context, string, string) (*model.FederatedProviderApp, error) {
 	return nil, errors.New("not found")
 }
 
-func (m *memoryAuthSessionRepo) CreateFederatedProviderApp(*model.FederatedProviderApp) error {
+func (m *memoryAuthSessionRepo) CreateFederatedProviderApp(context.Context, *model.FederatedProviderApp) error {
 	return nil
 }
 
@@ -143,7 +181,7 @@ func TestTokenService_CreateValidateRotateAndRevoke(t *testing.T) {
 	svc := newTestTokenService(repo)
 
 	u := &model.User{UserData: model.UserData{Model: model.Model{ID: 42}, Active: true}}
-	pair, err := svc.CreateSessionAndTokens(u, CreateSessionOptions{
+	pair, err := svc.CreateSessionAndTokens(context.Background(), u, CreateSessionOptions{
 		ClientName: "Aepyornis Mobile",
 		Scope:      "read write",
 	})
@@ -152,24 +190,24 @@ func TestTokenService_CreateValidateRotateAndRevoke(t *testing.T) {
 	assert.NotEmpty(t, pair.RefreshToken)
 	assert.Equal(t, int64(900), pair.ExpiresIn)
 
-	claims, sess, err := svc.ValidateAccessToken(pair.AccessToken)
+	claims, sess, err := svc.ValidateAccessToken(context.Background(), pair.AccessToken)
 	require.NoError(t, err)
 	assert.Equal(t, "42", claims.Subject)
 	assert.Equal(t, pair.SessionID, sess.ID)
 
 	// Rotate refresh token
-	rotated, sess2, err := svc.RefreshTokens(pair.RefreshToken)
+	rotated, sess2, err := svc.RefreshTokens(context.Background(), pair.RefreshToken)
 	require.NoError(t, err)
 	assert.Equal(t, sess.ID, sess2.ID)
 	assert.NotEqual(t, pair.RefreshToken, rotated.RefreshToken)
 
 	// Old refresh token is no longer valid
-	_, _, err = svc.RefreshTokens(pair.RefreshToken)
+	_, _, err = svc.RefreshTokens(context.Background(), pair.RefreshToken)
 	require.Error(t, err)
 
 	// Revoke via new refresh token -> access token validation fails immediately
-	require.NoError(t, svc.RevokeByRefreshToken(rotated.RefreshToken))
-	_, _, err = svc.ValidateAccessToken(rotated.AccessToken)
+	require.NoError(t, svc.RevokeByRefreshToken(context.Background(), rotated.RefreshToken))
+	_, _, err = svc.ValidateAccessToken(context.Background(), rotated.AccessToken)
 	require.ErrorIs(t, err, ErrSessionInactive)
 }
 

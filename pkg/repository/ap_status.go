@@ -1,202 +1,138 @@
 package repository
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
 	"time"
 
+	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/templatehelpers"
+	"github.com/google/uuid"
 	"github.com/samber/do/v2"
-	"gorm.io/datatypes"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type APStatus interface {
-	ResolveWorkoutIDByObjectOrActivityID(userID uint64, objectOrActivityID string) (uint64, error)
-	ResolveWorkoutIDByObjectIRI(objectIRI string) (uint64, error)
-	ReplyByActorIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error
-	UpdateReplyByObjectIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error
-	DeleteReplyByObjectIRI(workoutID uint64, objectIRI string) error
-	UpsertRemoteWorkoutStatus(actorIRI, actorName, activityID, objectID, content string, activityJSON, payloadJSON []byte) error
+	ResolveWorkoutIDByObjectOrActivityID(ctx context.Context, userID uint64, objectOrActivityID string) (uint64, error)
+	ResolveWorkoutIDByObjectIRI(ctx context.Context, objectIRI string) (uint64, error)
+	ReplyByActorIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
+	UpdateReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
+	DeleteReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI string) error
+	UpsertRemoteWorkoutStatus(ctx context.Context, actorIRI, actorName, activityID, objectID, content string, activityJSON, payloadJSON []byte) error
 }
 
 type apStatusRepository struct {
-	db *gorm.DB
+	queries     *sqlc.Queries
+	profileRepo Profile
 }
 
 func NewAPStatus(injector do.Injector) (APStatus, error) {
-	return &apStatusRepository{db: do.MustInvoke[*gorm.DB](injector)}, nil
+	return &apStatusRepository{
+		queries:     do.MustInvoke[*sqlc.Queries](injector),
+		profileRepo: do.MustInvoke[Profile](injector),
+	}, nil
 }
 
-func (r *apStatusRepository) ResolveWorkoutIDByObjectOrActivityID(userID uint64, objectOrActivityID string) (uint64, error) {
-	type row struct {
-		WorkoutID uint64
-		ParentID  *string
+func (r *apStatusRepository) ResolveWorkoutIDByObjectOrActivityID(ctx context.Context, _ uint64, objectOrActivityID string) (uint64, error) {
+	wid, err := r.queries.ResolveWorkoutIDByObjectOrActivityID(ctx, objectOrActivityID)
+	if err != nil {
+		return 0, mapDBError(err)
 	}
-
-	if objectOrActivityID == "" {
-		return 0, errors.New("object or activity id is required")
-	}
-
-	found := &row{}
-	q := r.db.Table("ap_statuses").
-		Select("ap_outbox_workout.workout_id AS workout_id, ap_statuses.in_reply_to_object_id AS parent_id").
-		Joins("LEFT JOIN ap_outbox_workout ON ap_outbox_workout.id = ap_statuses.ap_status_workout_id").
-		Where("ap_statuses.object_id = ? OR ap_statuses.activity_id = ?", objectOrActivityID, objectOrActivityID)
-
-	if userID != 0 {
-		q = q.Joins("JOIN profiles owner_profiles ON owner_profiles.id = ap_statuses.profile_id").
-			Where("owner_profiles.user_id = ?", userID)
-	}
-
-	if err := q.Take(found).Error; err == nil {
-		if found.WorkoutID != 0 {
-			return found.WorkoutID, nil
-		}
-
-		if found.ParentID != nil && *found.ParentID != "" {
-			return r.ResolveWorkoutIDByObjectOrActivityID(userID, *found.ParentID)
-		}
-	}
-
-	return 0, gorm.ErrRecordNotFound
+	return int64ToUint64(wid), nil
 }
 
-func (r *apStatusRepository) ResolveWorkoutIDByObjectIRI(objectIRI string) (uint64, error) {
-	if objectIRI == "" {
-		return 0, errors.New("object iri is required")
+func (r *apStatusRepository) ResolveWorkoutIDByObjectIRI(ctx context.Context, objectIRI string) (uint64, error) {
+	wid, err := r.queries.ResolveWorkoutIDFromReplyObjectID(ctx, objectIRI)
+	if err != nil {
+		return 0, mapDBError(err)
 	}
-
-	type row struct {
-		WorkoutID uint64
-		ParentID  *string
-	}
-
-	found := &row{}
-	if err := r.db.Model(&model.APStatus{}).
-		Select("in_reply_to_object_id AS parent_id").
-		Where("object_id = ?", objectIRI).
-		Take(found).Error; err == nil {
-		if found.ParentID != nil && *found.ParentID != "" {
-			return r.ResolveWorkoutIDByObjectOrActivityID(0, *found.ParentID)
-		}
-	}
-
-	return 0, gorm.ErrRecordNotFound
+	return int64ToUint64(wid), nil
 }
 
-func (r *apStatusRepository) ReplyByActorIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error {
-	if workoutID == 0 {
-		return errors.New("workout id is required")
-	}
-	if objectIRI == "" {
-		return errors.New("object iri is required")
-	}
-	if actorIRI == "" {
-		return errors.New("actor iri is required")
-	}
-	if content == "" {
-		return errors.New("content is required")
+func (r *apStatusRepository) ReplyByActorIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error {
+	if workoutID == 0 || objectIRI == "" || actorIRI == "" || content == "" {
+		return ErrInvalidInput
 	}
 
 	sanitized := templatehelpers.SanitizeReplyHTML(content)
-	now := time.Now().UTC()
-	parentObjectID, parentErr := r.parentObjectIDForWorkout(workoutID)
-	if parentErr != nil {
-		return parentErr
+	parent, err := r.queries.GetAPStatusByWorkoutID(ctx, uint64ToInt64(workoutID))
+	if err != nil {
+		return mapDBError(err)
 	}
 
 	profileURL := strings.TrimSpace(actorIRI)
-	profile, err := (&model.Profile{
+	profile, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{
 		DisplayName: strings.TrimSpace(actorName),
 		URL:         &profileURL,
-	}).UpsertRemote(r.db)
+	})
 	if err != nil {
 		return err
 	}
 
-	status := &model.APStatus{
-		ProfileID:         &profile.ID,
+	now := time.Now().UTC()
+	profID := uint64ToInt64(profile.ID)
+	_, err = r.queries.CreateAPStatus(ctx, sqlc.CreateAPStatusParams{
+		CreatedAt:         &now,
+		UpdatedAt:         &now,
+		PublicUuid:        uuid.New(),
+		ProfileID:         &profID,
+		ApStatusWorkoutID: parent.ApStatusWorkoutID,
 		StatusType:        model.APStatusTypeReply,
 		Origin:            "remote",
 		ActivityID:        objectIRI,
 		ObjectID:          objectIRI,
-		InReplyToObjectID: &parentObjectID,
-		Activity:          []byte("{}"),
-		Content:           sanitized,
+		InReplyToObjectID: &parent.ObjectID,
+		Activity:          json.RawMessage(`{}`),
+		Content:           &sanitized,
 		PublishedAt:       &now,
+	})
+	if errors.Is(mapDBError(err), ErrConflict) {
+		return nil
 	}
-
-	return r.db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "object_id"}},
-		DoNothing: true,
-	}).Create(status).Error
+	return mapDBError(err)
 }
 
-func (r *apStatusRepository) UpdateReplyByObjectIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error {
-	if workoutID == 0 {
-		return errors.New("workout id is required")
-	}
-	if objectIRI == "" {
-		return errors.New("object iri is required")
-	}
-	if actorIRI == "" {
-		return errors.New("actor iri is required")
-	}
-	if content == "" {
-		return errors.New("content is required")
+func (r *apStatusRepository) UpdateReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error {
+	if workoutID == 0 || objectIRI == "" || actorIRI == "" || content == "" {
+		return ErrInvalidInput
 	}
 
-	updates := map[string]any{
-		"content": templatehelpers.SanitizeReplyHTML(content),
-	}
-
+	sanitized := templatehelpers.SanitizeReplyHTML(content)
 	profileURL := strings.TrimSpace(actorIRI)
-	profile, err := (&model.Profile{
+	if _, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{
 		DisplayName: strings.TrimSpace(actorName),
 		URL:         &profileURL,
-	}).UpsertRemote(r.db)
-	if err != nil {
+	}); err != nil {
 		return err
 	}
 
-	result := r.db.Model(&model.APStatus{}).
-		Where("status_type = ?", model.APStatusTypeReply).
-		Where("object_id = ? AND profile_id = ?", objectIRI, profile.ID).
-		Updates(updates)
-	if result.Error != nil {
-		return result.Error
+	rows, err := r.queries.UpdateReplyContentByObjectID(ctx, sqlc.UpdateReplyContentByObjectIDParams{
+		ObjectID:  objectIRI,
+		Content:   &sanitized,
+		UpdatedAt: ptrTime(time.Now().UTC()),
+	})
+	if err != nil {
+		return mapDBError(err)
 	}
-	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
+	if rows == 0 {
+		return ErrNotFound
 	}
-
 	return nil
 }
 
-func (r *apStatusRepository) DeleteReplyByObjectIRI(workoutID uint64, objectIRI string) error {
-	if workoutID == 0 {
-		return errors.New("workout id is required")
+func (r *apStatusRepository) DeleteReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI string) error {
+	if workoutID == 0 || objectIRI == "" {
+		return ErrInvalidInput
 	}
-	if objectIRI == "" {
-		return errors.New("object iri is required")
-	}
-
-	return r.db.Model(&model.APStatus{}).
-		Where("status_type = ?", model.APStatusTypeReply).
-		Where("object_id = ?", objectIRI).
-		Delete(&model.APStatus{}).Error
+	_, err := r.queries.DeleteAPStatusByObjectID(ctx, objectIRI)
+	return mapDBError(err)
 }
 
-func (r *apStatusRepository) UpsertRemoteWorkoutStatus(actorIRI, actorName, activityID, objectID, content string, activityJSON, payloadJSON []byte) error {
-	if actorIRI == "" {
-		return errors.New("actor iri is required")
-	}
-	if activityID == "" || objectID == "" {
-		return errors.New("activity and object ids are required")
+func (r *apStatusRepository) UpsertRemoteWorkoutStatus(ctx context.Context, actorIRI, actorName, activityID, objectID, content string, activityJSON, payloadJSON []byte) error {
+	if actorIRI == "" || activityID == "" || objectID == "" {
+		return ErrInvalidInput
 	}
 	if len(activityJSON) == 0 || !json.Valid(activityJSON) {
 		return errors.New("activity payload is invalid")
@@ -205,58 +141,61 @@ func (r *apStatusRepository) UpsertRemoteWorkoutStatus(actorIRI, actorName, acti
 		return errors.New("object payload is invalid")
 	}
 
-	now := time.Now().UTC()
 	profileURL := strings.TrimSpace(actorIRI)
-	profile, err := (&model.Profile{
+	profile, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{
 		DisplayName: strings.TrimSpace(actorName),
 		URL:         &profileURL,
-	}).UpsertRemote(r.db)
+	})
 	if err != nil {
 		return err
 	}
 
-	status := &model.APStatus{
-		ProfileID:   &profile.ID,
+	now := time.Now().UTC()
+	profID := uint64ToInt64(profile.ID)
+	sanitized := templatehelpers.SanitizeReplyHTML(content)
+	_, err = r.queries.CreateAPStatus(ctx, sqlc.CreateAPStatusParams{
+		CreatedAt:   &now,
+		UpdatedAt:   &now,
+		PublicUuid:  uuid.New(),
+		ProfileID:   &profID,
 		StatusType:  model.APStatusTypeWorkout,
 		Origin:      "remote",
 		ActivityID:  activityID,
 		ObjectID:    objectID,
-		Activity:    datatypes.JSON(activityJSON),
-		Payload:     datatypes.JSON(payloadJSON),
-		Content:     content,
+		Activity:    json.RawMessage(activityJSON),
+		Payload:     json.RawMessage(payloadJSON),
+		Content:     &sanitized,
 		PublishedAt: &now,
+	})
+	if errors.Is(mapDBError(err), ErrConflict) {
+		return nil
 	}
-
-	return r.db.Clauses(clause.OnConflict{
-		Columns: []clause.Column{{Name: "object_id"}},
-		DoUpdates: clause.Assignments(map[string]any{
-			"activity_id": activityID,
-			"activity":    datatypes.JSON(activityJSON),
-			"payload":     datatypes.JSON(payloadJSON),
-			"content":     content,
-			"updated_at":  time.Now().UTC(),
-		}),
-	}).Create(status).Error
+	return mapDBError(err)
 }
 
-func (r *apStatusRepository) parentObjectIDForWorkout(workoutID uint64) (string, error) {
-	if workoutID == 0 {
-		return "", errors.New("workout id is required")
+func mapAPStatusFromSQLC(row sqlc.ApStatus) model.APStatus {
+	return model.APStatus{
+		Model: model.Model{
+			ID:        int64ToUint64(row.ID),
+			CreatedAt: derefTime(row.CreatedAt),
+			UpdatedAt: derefTime(row.UpdatedAt),
+		},
+		PublicUUID:        row.PublicUuid,
+		ProfileID:         int64PtrToUint64Ptr(row.ProfileID),
+		APStatusWorkoutID: int64PtrToUint64Ptr(row.ApStatusWorkoutID),
+		RouteSegmentID:    int64PtrToUint64Ptr(row.RouteSegmentID),
+		StatusType:        row.StatusType,
+		Origin:            row.Origin,
+		ActivityID:        row.ActivityID,
+		ObjectID:          row.ObjectID,
+		InReplyToObjectID: row.InReplyToObjectID,
+		Activity:          row.Activity,
+		Payload:           row.Payload,
+		Content:           derefString(row.Content),
+		Summary:           row.Summary,
+		To:                row.To,
+		CC:                row.Cc,
+		BCC:               row.Bcc,
+		PublishedAt:       row.PublishedAt,
 	}
-
-	type row struct {
-		ObjectID string
-	}
-
-	found := &row{}
-	if err := r.db.Table("ap_statuses").
-		Select("ap_statuses.object_id").
-		Joins("JOIN ap_outbox_workout ON ap_outbox_workout.id = ap_statuses.ap_status_workout_id").
-		Where("ap_outbox_workout.workout_id = ?", workoutID).
-		Where("ap_statuses.status_type = ?", model.APStatusTypeWorkout).
-		Take(found).Error; err == nil {
-		return found.ObjectID, nil
-	}
-
-	return "", gorm.ErrRecordNotFound
 }

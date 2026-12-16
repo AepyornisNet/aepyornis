@@ -17,7 +17,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
-	"gorm.io/gorm"
 )
 
 type ApOutboxController interface {
@@ -31,7 +30,7 @@ type ApOutboxController interface {
 type apOutboxController struct {
 	apOutboxRepo     repository.APOutbox
 	cfg              *config.Config
-	db               *gorm.DB
+	workoutRepo      repository.Workout
 	userRepo         repository.User
 	workoutReplyRepo repository.WorkoutReply
 }
@@ -42,7 +41,7 @@ func NewApOutboxController(injector do.Injector) ApOutboxController {
 	return &apOutboxController{
 		apOutboxRepo:     do.MustInvoke[repository.APOutbox](injector),
 		cfg:              do.MustInvoke[*config.Config](injector),
-		db:               do.MustInvoke[*gorm.DB](injector),
+		workoutRepo:      do.MustInvoke[repository.Workout](injector),
 		userRepo:         do.MustInvoke[repository.User](injector),
 		workoutReplyRepo: do.MustInvoke[repository.WorkoutReply](injector),
 	}
@@ -54,7 +53,7 @@ func (ac *apOutboxController) targetActivityPubUser(c *echo.Context) (*model.Use
 		return nil, errors.New("username not found")
 	}
 
-	user, err := ac.userRepo.GetByUsername(username)
+	user, err := ac.userRepo.GetByUsername(c.Request().Context(), username)
 	if err != nil || !user.ActivityPubEnabled() {
 		return nil, errors.New("resource not found")
 	}
@@ -97,7 +96,7 @@ func (ac *apOutboxController) Outbox(c *echo.Context) error {
 	}, targetUser.Profile.Username)
 	outboxURL := actorURL + "/outbox"
 
-	total, err := ac.apOutboxRepo.CountEntriesByUser(actor, targetUser.ID)
+	total, err := ac.apOutboxRepo.CountEntriesByUser(c.Request().Context(), actor, targetUser.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -122,7 +121,7 @@ func (ac *apOutboxController) Outbox(c *echo.Context) error {
 	}
 
 	offset := (page - 1) * outboxPageSize
-	entries, err := ac.apOutboxRepo.GetEntriesByUser(actor, targetUser.ID, outboxPageSize, offset)
+	entries, err := ac.apOutboxRepo.GetEntriesByUser(c.Request().Context(), actor, targetUser.ID, outboxPageSize, offset)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -191,9 +190,9 @@ func (ac *apOutboxController) OutboxItem(c *echo.Context) error {
 	}
 
 	actor, _ := c.Get(aputil.RequestingActorContextKey).(*aputil.RequestActor)
-	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(actor, targetUser.ID, outboxID)
+	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(c.Request().Context(), actor, targetUser.ID, outboxID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, repository.ErrNotFound) {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
 
@@ -204,7 +203,7 @@ func (ac *apOutboxController) OutboxItem(c *echo.Context) error {
 
 	// For workout entries, add replies collection info to the note
 	if entry.APStatusWorkout != nil {
-		replyCount, countErr := ac.workoutReplyRepo.CountByWorkoutID(entry.APStatusWorkout.WorkoutID)
+		replyCount, countErr := ac.workoutReplyRepo.CountByWorkoutID(c.Request().Context(), entry.APStatusWorkout.WorkoutID)
 		if countErr == nil && replyCount > 0 {
 			// Deserialize the activity to add replies collection
 			var activity map[string]any
@@ -251,9 +250,9 @@ func (ac *apOutboxController) OutboxFit(c *echo.Context) error {
 	}
 
 	actor, _ := c.Get(aputil.RequestingActorContextKey).(*aputil.RequestActor)
-	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(actor, targetUser.ID, outboxID)
+	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(c.Request().Context(), actor, targetUser.ID, outboxID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, repository.ErrNotFound) {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
 
@@ -290,9 +289,9 @@ func (ac *apOutboxController) OutboxRouteImage(c *echo.Context) error {
 	}
 
 	actor, _ := c.Get(aputil.RequestingActorContextKey).(*aputil.RequestActor)
-	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(actor, targetUser.ID, outboxID)
+	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(c.Request().Context(), actor, targetUser.ID, outboxID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, repository.ErrNotFound) {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
 
@@ -303,9 +302,9 @@ func (ac *apOutboxController) OutboxRouteImage(c *echo.Context) error {
 		return renderApiError(c, http.StatusNotFound, errors.New("route image not found"))
 	}
 
-	attachment, attachmentErr := model.GetRouteImageAttachment(ac.db, entry.APStatusWorkout.WorkoutID)
+	attachment, attachmentErr := ac.workoutRepo.GetRouteImageAttachment(c.Request().Context(), entry.APStatusWorkout.WorkoutID)
 	if attachmentErr != nil {
-		if errors.Is(attachmentErr, gorm.ErrRecordNotFound) {
+		if errors.Is(attachmentErr, repository.ErrNotFound) {
 			return renderApiError(c, http.StatusNotFound, errors.New("route image not found"))
 		}
 
@@ -399,9 +398,9 @@ func (ac *apOutboxController) OutboxReplies(c *echo.Context) error {
 	}
 
 	actor, _ := c.Get(aputil.RequestingActorContextKey).(*aputil.RequestActor)
-	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(actor, targetUser.ID, outboxID)
+	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(c.Request().Context(), actor, targetUser.ID, outboxID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, repository.ErrNotFound) {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
 
@@ -423,7 +422,7 @@ func (ac *apOutboxController) OutboxReplies(c *echo.Context) error {
 	page := query.Page
 
 	// Get replies for this workout
-	replies, err := ac.workoutReplyRepo.ListByWorkoutID(entry.APStatusWorkout.WorkoutID, 10000, 0)
+	replies, err := ac.workoutReplyRepo.ListByWorkoutID(c.Request().Context(), entry.APStatusWorkout.WorkoutID, 10000, 0)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}

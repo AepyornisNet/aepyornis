@@ -10,12 +10,10 @@ import (
 	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/config"
-	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/samber/do/v2"
 	"github.com/vgarvardt/gue/v6"
-	"gorm.io/gorm"
 )
 
 const (
@@ -26,45 +24,28 @@ const (
 
 	mainWorkerCount = 10
 	geoWorkerCount  = 1
-
-	gueJobsSchema = `
-CREATE TABLE IF NOT EXISTS gue_jobs (
-  job_id      TEXT        NOT NULL PRIMARY KEY,
-  priority    SMALLINT    NOT NULL,
-  run_at      TIMESTAMPTZ NOT NULL,
-  job_type    TEXT        NOT NULL,
-  args        BYTEA       NOT NULL,
-  error_count INTEGER     NOT NULL DEFAULT 0,
-  last_error  TEXT,
-  queue       TEXT        NOT NULL,
-  created_at  TIMESTAMPTZ NOT NULL,
-  updated_at  TIMESTAMPTZ NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_gue_jobs_selector ON gue_jobs (queue, run_at, priority);
-`
 )
 
 // Worker wraps gue worker pools and the scheduler that enqueues periodic jobs.
 type Worker struct {
-	client   *gue.Client
-	mainPool *gue.WorkerPool
-	geoPool  *gue.WorkerPool
-	logger   *slog.Logger
-	db       *gorm.DB
-	cfg      *config.Config
-	delay    time.Duration
+	client    *gue.Client
+	mainPool  *gue.WorkerPool
+	geoPool   *gue.WorkerPool
+	logger    *slog.Logger
+	adminRepo repository.Admin
+	userRepo  repository.User
+	cfg       *config.Config
+	delay     time.Duration
 }
 
 // New creates a Worker using dependencies from the provided injector.
-// It migrates the gue_jobs schema and builds the work maps.
 func New(injector do.Injector) (*Worker, error) {
-	db := do.MustInvoke[*gorm.DB](injector)
 	cfg := do.MustInvoke[*config.Config](injector)
+	adminRepo := do.MustInvoke[repository.Admin](injector)
+	userRepo := do.MustInvoke[repository.User](injector)
+	workoutRepo := do.MustInvoke[repository.Workout](injector)
+	workoutSvc := do.MustInvoke[service.WorkoutService](injector)
 	logger := do.MustInvoke[*slog.Logger](injector).With("module", "worker")
-
-	if err := db.Exec(gueJobsSchema).Error; err != nil {
-		return nil, fmt.Errorf("worker: migrating gue_jobs schema: %w", err)
-	}
 
 	gc := do.MustInvoke[*gue.Client](injector)
 	if gc == nil {
@@ -73,22 +54,22 @@ func New(injector do.Injector) (*Worker, error) {
 
 	wm := gue.WorkMap{
 		JobUpdateWorkout: makeUpdateWorkoutHandler(
-			db,
 			cfg,
 			gc,
 			logger,
 			do.MustInvoke[repository.APOutbox](injector),
 			do.MustInvoke[repository.APStatusDelivery](injector),
-			do.MustInvoke[repository.User](injector),
-			do.MustInvoke[repository.Workout](injector),
+			userRepo,
+			workoutRepo,
+			workoutSvc,
 		),
-		JobUpdateRouteSegment: makeUpdateRouteSegmentHandler(db, logger, do.MustInvoke[repository.RouteSegment](injector)),
-		JobAutoImport:         makeAutoImportHandler(cfg, db, gc, logger, do.MustInvoke[repository.User](injector)),
-		JobDeliverActivityPub: makeDeliverActivityPubHandler(cfg, logger, do.MustInvoke[repository.APStatusDelivery](injector), do.MustInvoke[repository.User](injector), do.MustInvoke[service.ActivityPubActorService](injector)),
+		JobUpdateRouteSegment: makeUpdateRouteSegmentHandler(logger, do.MustInvoke[repository.RouteSegment](injector)),
+		JobAutoImport:         makeAutoImportHandler(cfg, gc, logger, userRepo, workoutSvc),
+		JobDeliverActivityPub: makeDeliverActivityPubHandler(cfg, logger, do.MustInvoke[repository.APStatusDelivery](injector), userRepo, do.MustInvoke[service.ActivityPubActorService](injector)),
 	}
 
 	geoWM := gue.WorkMap{
-		JobUpdateAddress: makeUpdateAddressHandler(db, logger),
+		JobUpdateAddress: makeUpdateAddressHandler(workoutRepo, logger),
 	}
 
 	mainPool, err := gue.NewWorkerPool(gc, wm, mainWorkerCount)
@@ -101,17 +82,16 @@ func New(injector do.Injector) (*Worker, error) {
 		return nil, fmt.Errorf("worker: creating geo worker pool: %w", err)
 	}
 
-	w := &Worker{
-		client:   gc,
-		mainPool: mainPool,
-		geoPool:  geoPool,
-		logger:   logger,
-		db:       db,
-		cfg:      cfg,
-		delay:    time.Duration(cfg.WorkerDelaySeconds) * time.Second,
-	}
-
-	return w, nil
+	return &Worker{
+		client:    gc,
+		mainPool:  mainPool,
+		geoPool:   geoPool,
+		logger:    logger,
+		adminRepo: adminRepo,
+		userRepo:  userRepo,
+		cfg:       cfg,
+		delay:     time.Duration(cfg.WorkerDelaySeconds) * time.Second,
+	}, nil
 }
 
 // Client returns the underlying gue.Client so callers can enqueue jobs directly.
@@ -147,27 +127,18 @@ func (w *Worker) Start(ctx context.Context) {
 	w.runScheduler(ctx)
 }
 
-// requeueFailedJobsOnStartup makes previously failed jobs immediately eligible.
-// This ensures jobs are retried after process restarts instead of waiting for long backoff windows.
 func (w *Worker) requeueFailedJobsOnStartup(ctx context.Context) {
-	now := time.Now().UTC()
-	result := w.db.WithContext(ctx).Exec(
-		"UPDATE gue_jobs SET run_at = ?, updated_at = ? WHERE error_count > 0",
-		now,
-		now,
-	)
-	if result.Error != nil {
-		w.logger.Error("Failed to requeue previously failed jobs on startup", "error", result.Error)
+	count, err := w.adminRepo.RequeueFailedJobs(ctx, time.Now().UTC())
+	if err != nil {
+		w.logger.Error("Failed to requeue previously failed jobs on startup", "error", err)
 		return
 	}
 
-	if result.RowsAffected > 0 {
-		w.logger.Info("Requeued failed jobs on startup", "count", result.RowsAffected)
+	if count > 0 {
+		w.logger.Info("Requeued failed jobs on startup", "count", count)
 	}
 }
 
-// runScheduler periodically scans for work that has no direct event source and enqueues gue jobs.
-// Currently only auto-imports require polling (filesystem changes have no push notification).
 func (w *Worker) runScheduler(ctx context.Context) {
 	for {
 		w.scheduleOnce(ctx)
@@ -194,8 +165,8 @@ func (w *Worker) scheduleOnce(ctx context.Context) {
 }
 
 func (w *Worker) enqueueAutoImports(ctx context.Context) {
-	var ids []uint64
-	if err := w.db.Model(&model.User{}).Pluck("id", &ids).Error; err != nil {
+	ids, err := w.userRepo.ListIDs(ctx)
+	if err != nil {
 		w.logger.Error("enqueueAutoImports: query failed", "error", err)
 		return
 	}

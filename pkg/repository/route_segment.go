@@ -1,15 +1,21 @@
 package repository
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
-	"sort"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/AepyornisNet/aepyornis/pkg/db"
+	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/codingsince1985/geo-golang"
+	"github.com/google/uuid"
+	"github.com/restayway/gogis"
 	"github.com/samber/do/v2"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type RouteSegmentStats struct {
@@ -21,20 +27,20 @@ type RouteSegmentStats struct {
 }
 
 type RouteSegmentMapRow struct {
-	ID            uint64                       `gorm:"column:id"`
-	Name          string                       `gorm:"column:name"`
-	Category      string                       `gorm:"column:category"`
-	Difficulty    model.RouteSegmentDifficulty `gorm:"column:difficulty"`
-	AddressString string                       `gorm:"column:address_string"`
-	GeoAddress    *geo.Address                 `gorm:"column:geo_address;serializer:json"`
-	Center        model.MapCenter              `gorm:"column:center;serializer:json"`
-	TotalDistance float64                      `gorm:"column:total_distance"`
-	TotalUp       float64                      `gorm:"column:total_up"`
-	Bidirectional bool                         `gorm:"column:bidirectional"`
-	Circular      bool                         `gorm:"column:circular"`
-	CenterLat     float64                      `gorm:"column:center_lat"`
-	CenterLng     float64                      `gorm:"column:center_lng"`
-	PointsGeoJSON string                       `gorm:"column:points_geojson"`
+	ID            uint64
+	Name          string
+	Category      string
+	Difficulty    model.RouteSegmentDifficulty
+	AddressString string
+	GeoAddress    *geo.Address
+	Center        model.MapCenter
+	TotalDistance float64
+	TotalUp       float64
+	Bidirectional bool
+	Circular      bool
+	CenterLat     float64
+	CenterLng     float64
+	PointsGeoJSON string
 }
 
 func (r RouteSegmentMapRow) Address() string {
@@ -48,253 +54,451 @@ func (r RouteSegmentMapRow) Address() string {
 }
 
 type RouteSegment interface {
-	GetByID(id uint64) (*model.RouteSegment, error)
-	Count(viewer *model.User, filters *model.RouteSegmentFilters) (int64, error)
-	List(viewer *model.User, filters *model.RouteSegmentFilters, limit int, offset int) ([]*model.RouteSegment, error)
-	MatchCounts(segmentIDs []uint64, viewer *model.User) (map[uint64]int, error)
-	ListForMap(viewer *model.User, filters *model.RouteSegmentFilters, includeGeometry bool, simplifyTolerance float64, limit int) ([]RouteSegmentMapRow, error)
-	CreateFromContent(notes string, filename string, content []byte) (*model.RouteSegment, error)
-	Save(routeSegment *model.RouteSegment) error
-	Delete(routeSegment *model.RouteSegment) error
-	Like(routeSegmentID uint64, profileID uint64) error
-	Unlike(routeSegmentID uint64, profileID uint64) error
-	HasLiked(routeSegmentID uint64, profileID uint64) (bool, error)
-	CountLikes(routeSegmentID uint64) (int64, error)
-	GetLikers(routeSegmentID uint64) ([]*model.Profile, error)
-	GetLikes(routeSegmentID uint64) ([]model.APStatusLike, error)
-	GetMatches(routeSegmentID uint64, viewer *model.User, sortBy string, limit int, offset int) ([]*model.RouteSegmentMatch, int64, error)
-	GetStats(routeSegmentID uint64, viewer *model.User) (*RouteSegmentStats, error)
+	GetByID(ctx context.Context, id uint64) (*model.RouteSegment, error)
+	CanRead(ctx context.Context, viewer *model.User, segmentID uint64) (bool, error)
+	Count(ctx context.Context, viewer *model.User, filters *model.RouteSegmentFilters) (int64, error)
+	List(ctx context.Context, viewer *model.User, filters *model.RouteSegmentFilters, limit int, offset int) ([]*model.RouteSegment, error)
+	MatchCounts(ctx context.Context, segmentIDs []uint64, viewer *model.User) (map[uint64]int, error)
+	ListForMap(ctx context.Context, viewer *model.User, filters *model.RouteSegmentFilters, includeGeometry bool, simplifyTolerance float64, limit int) ([]RouteSegmentMapRow, error)
+	CreateFromContent(ctx context.Context, profileID uint64, notes string, filename string, content []byte) (*model.RouteSegment, error)
+	Save(ctx context.Context, routeSegment *model.RouteSegment) error
+	Delete(ctx context.Context, routeSegment *model.RouteSegment) error
+	Like(ctx context.Context, routeSegmentID uint64, profileID uint64) error
+	Unlike(ctx context.Context, routeSegmentID uint64, profileID uint64) error
+	HasLiked(ctx context.Context, routeSegmentID uint64, profileID uint64) (bool, error)
+	CountLikes(ctx context.Context, routeSegmentID uint64) (int64, error)
+	GetLikers(ctx context.Context, routeSegmentID uint64) ([]*model.Profile, error)
+	GetLikes(ctx context.Context, routeSegmentID uint64) ([]model.APStatusLike, error)
+	GetMatches(ctx context.Context, routeSegmentID uint64, viewer *model.User, sortBy string, limit int, offset int) ([]*model.RouteSegmentMatch, int64, error)
+	GetStats(ctx context.Context, routeSegmentID uint64, viewer *model.User) (*RouteSegmentStats, error)
+	RematchRouteSegment(ctx context.Context, segmentID uint64) error
+	RematchWorkout(ctx context.Context, workoutID uint64) error
 }
 
 type routeSegmentRepository struct {
-	db *gorm.DB
+	queries     *sqlc.Queries
+	txm         db.TxManager
+	profileRepo Profile
 }
 
 func NewRouteSegment(injector do.Injector) (RouteSegment, error) {
-	return &routeSegmentRepository{db: do.MustInvoke[*gorm.DB](injector)}, nil
+	return &routeSegmentRepository{
+		queries:     do.MustInvoke[*sqlc.Queries](injector),
+		txm:         do.MustInvoke[db.TxManager](injector),
+		profileRepo: do.MustInvoke[Profile](injector),
+	}, nil
 }
 
-func (r *routeSegmentRepository) GetByID(id uint64) (*model.RouteSegment, error) {
-	var routeSegment model.RouteSegment
-	if err := r.db.Preload("Profile").Preload("RouteSegmentMatches.Workout.Profile").First(&routeSegment, id).Error; err != nil {
-		return nil, err
+func viewerInfo(viewer *model.User) (int64, bool) {
+	if viewer == nil || viewer.IsAnonymous() {
+		return 0, false
 	}
+	return uint64ToInt64(viewer.Profile.ID), viewer.Admin
+}
 
-	sort.Slice(routeSegment.RouteSegmentMatches, func(i, j int) bool {
-		if routeSegment.RouteSegmentMatches[i].Workout == nil || routeSegment.RouteSegmentMatches[j].Workout == nil {
-			return false
+func (r *routeSegmentRepository) GetByID(ctx context.Context, id uint64) (*model.RouteSegment, error) {
+	row, err := r.queries.GetRouteSegmentByID(ctx, uint64ToInt64(id))
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	rs := mapRouteSegmentFromSQLC(
+		row.ID, row.CreatedAt, row.UpdatedAt, row.ProfileID,
+		row.Category, row.Visibility, row.Description, row.Difficulty,
+		row.GeoAddress, row.Name, row.Notes, row.AddressString, row.Filename,
+		row.PointsEwkt, row.Content, row.Checksum, row.Center,
+		row.TotalDistance, row.MinElevation, row.MaxElevation, row.TotalUp, row.TotalDown,
+		row.Bidirectional, row.Circular, row.Dirty,
+	)
+	if rs.ProfileID != 0 {
+		if p, pErr := r.profileRepo.GetByID(ctx, rs.ProfileID); pErr == nil {
+			rs.Profile = p
 		}
-		return routeSegment.RouteSegmentMatches[i].Workout.GetDate().Before(routeSegment.RouteSegmentMatches[j].Workout.GetDate())
+	}
+	matches, _, err := r.GetMatches(ctx, rs.ID, &model.User{UserData: model.UserData{Admin: true}}, "oldest", 10000, 0)
+	if err == nil {
+		rs.RouteSegmentMatches = matches
+	}
+	return rs, nil
+}
+
+func (r *routeSegmentRepository) CanRead(ctx context.Context, viewer *model.User, segmentID uint64) (bool, error) {
+	vid, isAdmin := viewerInfo(viewer)
+	ok, err := r.queries.CanReadRouteSegment(ctx, sqlc.CanReadRouteSegmentParams{
+		SegmentID:       uint64ToInt64(segmentID),
+		ViewerProfileID: vid,
+		ViewerIsAdmin:   isAdmin,
 	})
-
-	return &routeSegment, nil
+	return ok, mapDBError(err)
 }
 
-func (r *routeSegmentRepository) Count(viewer *model.User, filters *model.RouteSegmentFilters) (int64, error) {
-	var total int64
-	q := r.db.Model(&model.RouteSegment{})
-	q = model.ScopeVisibleRouteSegments(q, viewer)
-	q = filters.ToQueryWithoutOrder(q, viewer)
-	if err := q.Count(&total).Error; err != nil {
-		return 0, err
+func (r *routeSegmentRepository) Count(ctx context.Context, viewer *model.User, filters *model.RouteSegmentFilters) (int64, error) {
+	vid, isAdmin := viewerInfo(viewer)
+	var ownerID *int64
+	var cat, diff, search *string
+	if filters != nil {
+		if filters.Owner == "mine" && vid > 0 {
+			ownerID = &vid
+		}
+		if filters.Category != "" {
+			c := filters.Category
+			cat = &c
+		}
+		if filters.Difficulty != "" {
+			d := string(filters.Difficulty)
+			diff = &d
+		}
+		if filters.Query != "" {
+			q := filters.Query
+			search = &q
+		}
 	}
-
-	return total, nil
+	count, err := r.queries.CountRouteSegments(ctx, sqlc.CountRouteSegmentsParams{
+		ViewerProfileID: vid,
+		ViewerIsAdmin:   isAdmin,
+		OwnerProfileID:  ownerID,
+		Category:        cat,
+		Difficulty:      diff,
+		Search:          search,
+	})
+	return count, mapDBError(err)
 }
 
-func (r *routeSegmentRepository) List(viewer *model.User, filters *model.RouteSegmentFilters, limit int, offset int) ([]*model.RouteSegment, error) {
-	var routeSegments []*model.RouteSegment
-	q := r.db.Model(&model.RouteSegment{}).Omit("content", "points")
-	q = model.ScopeVisibleRouteSegments(q, viewer)
-	q = filters.ToQuery(q, viewer).Preload("Profile")
-	if limit > 0 {
-		q = q.Limit(limit)
+func (r *routeSegmentRepository) List(ctx context.Context, viewer *model.User, filters *model.RouteSegmentFilters, limit int, offset int) ([]*model.RouteSegment, error) {
+	vid, isAdmin := viewerInfo(viewer)
+	var ownerID *int64
+	var cat, diff, search *string
+	if filters != nil {
+		if filters.Owner == "mine" && vid > 0 {
+			ownerID = &vid
+		}
+		if filters.Category != "" {
+			c := filters.Category
+			cat = &c
+		}
+		if filters.Difficulty != "" {
+			d := string(filters.Difficulty)
+			diff = &d
+		}
+		if filters.Query != "" {
+			q := filters.Query
+			search = &q
+		}
 	}
-	if offset > 0 {
-		q = q.Offset(offset)
+	if limit <= 0 {
+		limit = 100
 	}
-
-	if err := q.Find(&routeSegments).Error; err != nil {
-		return nil, err
+	rows, err := r.queries.ListRouteSegments(ctx, sqlc.ListRouteSegmentsParams{
+		ViewerProfileID: vid,
+		ViewerIsAdmin:   isAdmin,
+		OwnerProfileID:  ownerID,
+		Category:        cat,
+		Difficulty:      diff,
+		Search:          search,
+		LimitRows:       int32(limit),
+		OffsetRows:      int32(offset),
+	})
+	if err != nil {
+		return nil, mapDBError(err)
 	}
-
-	return routeSegments, nil
-}
-
-func (r *routeSegmentRepository) MatchCounts(segmentIDs []uint64, viewer *model.User) (map[uint64]int, error) {
-	counts := make(map[uint64]int, len(segmentIDs))
-	if len(segmentIDs) == 0 {
-		return counts, nil
-	}
-
-	type countRow struct {
-		RouteSegmentID uint64 `gorm:"column:route_segment_id"`
-		Count          int    `gorm:"column:count"`
-	}
-
-	var rows []countRow
-	q := r.db.Table("route_segment_matches").
-		Select("route_segment_matches.route_segment_id, COUNT(*) AS count").
-		Joins("JOIN workouts ON workouts.id = route_segment_matches.workout_id").
-		Where("route_segment_matches.route_segment_id IN ?", segmentIDs)
-	q = model.ScopeVisibleJoinedWorkouts(q, viewer)
-	if err := q.Group("route_segment_matches.route_segment_id").Scan(&rows).Error; err != nil {
-		return nil, err
-	}
-
+	profileCache := make(map[uint64]*model.Profile)
+	out := make([]*model.RouteSegment, 0, len(rows))
 	for _, row := range rows {
-		counts[row.RouteSegmentID] = row.Count
-	}
-
-	return counts, nil
-}
-
-func (r *routeSegmentRepository) ListForMap(viewer *model.User, filters *model.RouteSegmentFilters, includeGeometry bool, simplifyTolerance float64, limit int) ([]RouteSegmentMapRow, error) {
-	var rows []RouteSegmentMapRow
-
-	q := r.db.Model(&model.RouteSegment{})
-	q = model.ScopeVisibleRouteSegments(q, viewer)
-	q = filters.ToQueryWithoutOrder(q, viewer)
-
-	baseCols := "route_segments.id, route_segments.name, route_segments.category, route_segments.difficulty, " +
-		"route_segments.address_string, route_segments.geo_address, route_segments.center, " +
-		"route_segments.total_distance, route_segments.total_up, route_segments.bidirectional, route_segments.circular"
-	isPostgres := r.db.Name() == "postgres"
-
-	if isPostgres {
-		q = q.Where("route_segments.points IS NOT NULL")
-		if filters.HasBoundingBox() {
-			q = q.Where(
-				"ST_Intersects(route_segments.points, ST_MakeEnvelope(?, ?, ?, ?, 4326))",
-				*filters.MinLng, *filters.MinLat, *filters.MaxLng, *filters.MaxLat,
-			)
-		}
-
-		centerExpr := "ST_Y(ST_Centroid(route_segments.points)) AS center_lat, ST_X(ST_Centroid(route_segments.points)) AS center_lng"
-		if includeGeometry {
-			if simplifyTolerance > 0 {
-				q = q.Select(baseCols+", "+centerExpr+", ST_AsGeoJSON(ST_SimplifyPreserveTopology(route_segments.points, ?)) AS points_geojson", simplifyTolerance)
-			} else {
-				q = q.Select(baseCols + ", " + centerExpr + ", ST_AsGeoJSON(route_segments.points) AS points_geojson")
+		rs := mapRouteSegmentFromSQLC(
+			row.ID, row.CreatedAt, row.UpdatedAt, row.ProfileID,
+			row.Category, row.Visibility, row.Description, row.Difficulty,
+			row.GeoAddress, row.Name, row.Notes, row.AddressString, row.Filename,
+			"", nil, row.Checksum, row.Center,
+			row.TotalDistance, row.MinElevation, row.MaxElevation, row.TotalUp, row.TotalDown,
+			row.Bidirectional, row.Circular, row.Dirty,
+		)
+		if rs.ProfileID != 0 {
+			if cached, ok := profileCache[rs.ProfileID]; ok {
+				rs.Profile = cached
+			} else if p, pErr := r.profileRepo.GetByID(ctx, rs.ProfileID); pErr == nil {
+				profileCache[rs.ProfileID] = p
+				rs.Profile = p
 			}
-		} else {
-			q = q.Select(baseCols + ", " + centerExpr + ", '' AS points_geojson")
 		}
-	} else {
-		q = q.Select(baseCols + ", 0 AS center_lat, 0 AS center_lng, '' AS points_geojson")
+		out = append(out, rs)
 	}
-
-	q = q.Order("route_segments.created_at DESC")
-	if limit > 0 {
-		q = q.Limit(limit)
-	}
-
-	if err := q.Scan(&rows).Error; err != nil {
-		return nil, err
-	}
-
-	return rows, nil
+	return out, nil
 }
 
-func (r *routeSegmentRepository) CreateFromContent(notes string, filename string, content []byte) (*model.RouteSegment, error) {
-	routeSegment, err := model.NewRouteSegment(notes, filename, content)
+func (r *routeSegmentRepository) MatchCounts(ctx context.Context, segmentIDs []uint64, viewer *model.User) (map[uint64]int, error) {
+	out := make(map[uint64]int, len(segmentIDs))
+	if len(segmentIDs) == 0 {
+		return out, nil
+	}
+	vid, isAdmin := viewerInfo(viewer)
+	rows, err := r.queries.CountMatchesBySegmentIDsVisible(ctx, sqlc.CountMatchesBySegmentIDsVisibleParams{
+		SegmentIds:      uint64SliceToInt64(segmentIDs),
+		ViewerProfileID: vid,
+		ViewerIsAdmin:   isAdmin,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	for _, row := range rows {
+		out[int64ToUint64(row.RouteSegmentID)] = int(row.MatchCount)
+	}
+	return out, nil
+}
+
+func (r *routeSegmentRepository) ListForMap(ctx context.Context, viewer *model.User, filters *model.RouteSegmentFilters, includeGeometry bool, simplifyTolerance float64, limit int) ([]RouteSegmentMapRow, error) {
+	vid, isAdmin := viewerInfo(viewer)
+	var cat, diff, search *string
+	var minLon, minLat, maxLon, maxLat *float64
+	if filters != nil {
+		if filters.Category != "" {
+			c := filters.Category
+			cat = &c
+		}
+		if filters.Difficulty != "" {
+			d := string(filters.Difficulty)
+			diff = &d
+		}
+		if filters.Query != "" {
+			q := filters.Query
+			search = &q
+		}
+		if filters.HasBoundingBox() {
+			minLon, minLat, maxLon, maxLat = filters.MinLng, filters.MinLat, filters.MaxLng, filters.MaxLat
+		}
+	}
+	if limit <= 0 {
+		limit = 200
+	}
+	tol := simplifyTolerance
+	if tol <= 0 {
+		tol = 0.0001
+	}
+	rows, err := r.queries.ListRouteSegmentsForMap(ctx, sqlc.ListRouteSegmentsForMapParams{
+		Tolerance:       tol,
+		ViewerProfileID: vid,
+		ViewerIsAdmin:   isAdmin,
+		Category:        cat,
+		Difficulty:      diff,
+		Search:          search,
+		MinLon:          minLon,
+		MinLat:          minLat,
+		MaxLon:          maxLon,
+		MaxLat:          maxLat,
+		LimitRows:       int32(limit),
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	out := make([]RouteSegmentMapRow, 0, len(rows))
+	for _, row := range rows {
+		geom := ""
+		if includeGeometry {
+			geom = row.GeometryJson
+		}
+		out = append(out, RouteSegmentMapRow{
+			ID:            int64ToUint64(row.ID),
+			Name:          row.Name,
+			Category:      row.Category,
+			Difficulty:    model.RouteSegmentDifficulty(row.Difficulty),
+			TotalDistance: row.TotalDistance,
+			TotalUp:       row.TotalUp,
+			AddressString: row.AddressString,
+			Bidirectional: row.Bidirectional,
+			Circular:      row.Circular,
+			CenterLat:     row.CenterLat,
+			CenterLng:     row.CenterLng,
+			PointsGeoJSON: geom,
+		})
+	}
+	return out, nil
+}
+
+func (r *routeSegmentRepository) CreateFromContent(ctx context.Context, profileID uint64, notes string, filename string, content []byte) (*model.RouteSegment, error) {
+	rs, err := model.NewRouteSegment(notes, filename, content)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", model.ErrInvalidData, err)
 	}
-
-	if err := routeSegment.Create(r.db); err != nil {
+	rs.ProfileID = profileID
+	if err := r.Save(ctx, rs); err != nil {
 		return nil, err
 	}
-
-	return routeSegment, nil
+	return rs, nil
 }
 
-func (r *routeSegmentRepository) Save(routeSegment *model.RouteSegment) error {
-	return routeSegment.Save(r.db)
-}
+func (r *routeSegmentRepository) Save(ctx context.Context, rs *model.RouteSegment) error {
+	if rs == nil {
+		return ErrInvalidInput
+	}
+	now := time.Now().UTC()
+	geoAddrJSON := marshalNullableJSON(rs.GeoAddress)
+	centerJSON := marshalNullableJSON(rs.Center)
+	ewkt := formatLineStringEWKT(rs.Points)
+	vis := string(rs.Visibility)
+	diff := string(rs.Difficulty)
 
-func (r *routeSegmentRepository) Delete(routeSegment *model.RouteSegment) error {
-	return routeSegment.Delete(r.db)
-}
-
-func (r *routeSegmentRepository) routeSegmentStatusID(routeSegmentID uint64) (uint64, error) {
-	var rs model.RouteSegment
-	if err := r.db.First(&rs, routeSegmentID).Error; err != nil {
-		return 0, err
+	if rs.ID == 0 {
+		row, err := r.queries.CreateRouteSegment(ctx, sqlc.CreateRouteSegmentParams{
+			CreatedAt:     &now,
+			UpdatedAt:     &now,
+			ProfileID:     uint64ToInt64(rs.ProfileID),
+			Category:      stringPtr(rs.Category),
+			Visibility:    vis,
+			Description:   stringPtr(rs.Description),
+			Difficulty:    stringPtr(diff),
+			GeoAddress:    geoAddrJSON,
+			Name:          rs.Name,
+			Notes:         stringPtr(rs.Notes),
+			AddressString: stringPtr(rs.AddressString),
+			Filename:      stringPtr(rs.Filename),
+			Column13:      ewkt,
+			Content:       rs.Content,
+			Checksum:      rs.Checksum,
+			Center:        centerJSON,
+			TotalDistance: &rs.TotalDistance,
+			MinElevation:  &rs.MinElevation,
+			MaxElevation:  &rs.MaxElevation,
+			TotalUp:       &rs.TotalUp,
+			TotalDown:     &rs.TotalDown,
+			Bidirectional: &rs.Bidirectional,
+			Circular:      &rs.Circular,
+			Dirty:         &rs.Dirty,
+		})
+		if err != nil {
+			return mapDBError(err)
+		}
+		rs.ID = int64ToUint64(row.ID)
+		rs.CreatedAt = derefTime(row.CreatedAt)
+		rs.UpdatedAt = derefTime(row.UpdatedAt)
+		return nil
 	}
 
-	status := &model.APStatus{
-		RouteSegmentID: &routeSegmentID,
+	row, err := r.queries.UpdateRouteSegment(ctx, sqlc.UpdateRouteSegmentParams{
+		ID:            uint64ToInt64(rs.ID),
+		UpdatedAt:     &now,
+		Category:      stringPtr(rs.Category),
+		Visibility:    vis,
+		Description:   stringPtr(rs.Description),
+		Difficulty:    stringPtr(diff),
+		GeoAddress:    geoAddrJSON,
+		Name:          rs.Name,
+		Notes:         stringPtr(rs.Notes),
+		AddressString: stringPtr(rs.AddressString),
+		Filename:      stringPtr(rs.Filename),
+		Column12:      ewkt,
+		Content:       rs.Content,
+		Checksum:      rs.Checksum,
+		Center:        centerJSON,
+		TotalDistance: &rs.TotalDistance,
+		MinElevation:  &rs.MinElevation,
+		MaxElevation:  &rs.MaxElevation,
+		TotalUp:       &rs.TotalUp,
+		TotalDown:     &rs.TotalDown,
+		Bidirectional: &rs.Bidirectional,
+		Circular:      &rs.Circular,
+		Dirty:         &rs.Dirty,
+	})
+	if err != nil {
+		return mapDBError(err)
+	}
+	rs.UpdatedAt = derefTime(row.UpdatedAt)
+	return nil
+}
+
+func (r *routeSegmentRepository) Delete(ctx context.Context, rs *model.RouteSegment) error {
+	if rs == nil || rs.ID == 0 {
+		return ErrInvalidInput
+	}
+	_, err := r.queries.DeleteRouteSegment(ctx, uint64ToInt64(rs.ID))
+	return mapDBError(err)
+}
+
+func (r *routeSegmentRepository) routeSegmentStatusID(ctx context.Context, routeSegmentID uint64) (int64, error) {
+	segID := uint64ToInt64(routeSegmentID)
+	existing, err := r.queries.GetRouteSegmentStatusBySegmentID(ctx, &segID)
+	if err == nil {
+		return existing.ID, nil
+	}
+	if !errors.Is(mapDBError(err), ErrNotFound) {
+		return 0, mapDBError(err)
+	}
+
+	now := time.Now().UTC()
+	created, err := r.queries.CreateAPStatus(ctx, sqlc.CreateAPStatusParams{
+		CreatedAt:      &now,
+		UpdatedAt:      &now,
+		PublicUuid:     uuid.New(),
+		RouteSegmentID: &segID,
 		StatusType:     model.APStatusTypeRouteSegment,
 		Origin:         "local",
 		ActivityID:     fmt.Sprintf("local:route_segment:%d:activity", routeSegmentID),
 		ObjectID:       fmt.Sprintf("local:route_segment:%d:object", routeSegmentID),
-		Activity:       []byte("{}"),
-		Content:        "",
-	}
-
-	if err := r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(status).Error; err != nil {
-		return 0, err
-	}
-
-	if status.ID == 0 {
-		if err := r.db.Where("route_segment_id = ? AND status_type = ?", routeSegmentID, model.APStatusTypeRouteSegment).Take(status).Error; err != nil {
-			return 0, err
+		Activity:       json.RawMessage(`{}`),
+		PublishedAt:    &now,
+	})
+	if err != nil {
+		if errors.Is(mapDBError(err), ErrConflict) {
+			refetched, rErr := r.queries.GetRouteSegmentStatusBySegmentID(ctx, &segID)
+			if rErr != nil {
+				return 0, mapDBError(rErr)
+			}
+			return refetched.ID, nil
 		}
+		return 0, mapDBError(err)
 	}
-
-	return status.ID, nil
+	return created.ID, nil
 }
 
-func (r *routeSegmentRepository) Like(routeSegmentID uint64, profileID uint64) error {
-	statusID, err := r.routeSegmentStatusID(routeSegmentID)
+func (r *routeSegmentRepository) Like(ctx context.Context, routeSegmentID uint64, profileID uint64) error {
+	statusID, err := r.routeSegmentStatusID(ctx, routeSegmentID)
 	if err != nil {
 		return err
 	}
-	like := &model.APStatusLike{StatusID: statusID, ProfileID: &profileID}
-	return r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(like).Error
+	now := time.Now().UTC()
+	profID := uint64ToInt64(profileID)
+	return mapDBError(r.queries.InsertAPStatusLike(ctx, sqlc.InsertAPStatusLikeParams{
+		CreatedAt: &now,
+		UpdatedAt: &now,
+		StatusID:  statusID,
+		ProfileID: &profID,
+	}))
 }
 
-func (r *routeSegmentRepository) Unlike(routeSegmentID uint64, profileID uint64) error {
-	statusID, err := r.routeSegmentStatusID(routeSegmentID)
+func (r *routeSegmentRepository) Unlike(ctx context.Context, routeSegmentID uint64, profileID uint64) error {
+	statusID, err := r.routeSegmentStatusID(ctx, routeSegmentID)
 	if err != nil {
 		return err
 	}
-	return r.db.Where("status_id = ? AND profile_id = ?", statusID, profileID).Delete(&model.APStatusLike{}).Error
+	profID := uint64ToInt64(profileID)
+	_, err = r.queries.DeleteAPStatusLike(ctx, sqlc.DeleteAPStatusLikeParams{
+		StatusID:  statusID,
+		ProfileID: &profID,
+	})
+	return mapDBError(err)
 }
 
-func (r *routeSegmentRepository) HasLiked(routeSegmentID uint64, profileID uint64) (bool, error) {
+func (r *routeSegmentRepository) HasLiked(ctx context.Context, routeSegmentID uint64, profileID uint64) (bool, error) {
 	if profileID == 0 {
 		return false, nil
 	}
-	var count int64
-	err := r.db.Table("ap_status_likes").
-		Joins("JOIN ap_statuses ON ap_statuses.id = ap_status_likes.status_id").
-		Where("ap_statuses.route_segment_id = ? AND ap_status_likes.profile_id = ?", routeSegmentID, profileID).
-		Count(&count).Error
-	return count > 0, err
+	segID := uint64ToInt64(routeSegmentID)
+	profID := uint64ToInt64(profileID)
+	ok, err := r.queries.HasLikedRouteSegment(ctx, sqlc.HasLikedRouteSegmentParams{
+		RouteSegmentID: &segID,
+		ProfileID:      &profID,
+	})
+	return ok, mapDBError(err)
 }
 
-func (r *routeSegmentRepository) CountLikes(routeSegmentID uint64) (int64, error) {
-	var count int64
-	err := r.db.Table("ap_status_likes").
-		Joins("JOIN ap_statuses ON ap_statuses.id = ap_status_likes.status_id").
-		Where("ap_statuses.route_segment_id = ?", routeSegmentID).
-		Count(&count).Error
-	return count, err
+func (r *routeSegmentRepository) CountLikes(ctx context.Context, routeSegmentID uint64) (int64, error) {
+	segID := uint64ToInt64(routeSegmentID)
+	count, err := r.queries.CountRouteSegmentLikes(ctx, &segID)
+	return count, mapDBError(err)
 }
 
-func (r *routeSegmentRepository) GetLikers(routeSegmentID uint64) ([]*model.Profile, error) {
-	var likes []model.APStatusLike
-	err := r.db.Preload("Profile").
-		Joins("JOIN ap_statuses ON ap_statuses.id = ap_status_likes.status_id").
-		Where("ap_statuses.route_segment_id = ?", routeSegmentID).
-		Order("ap_status_likes.created_at DESC").
-		Find(&likes).Error
+func (r *routeSegmentRepository) GetLikers(ctx context.Context, routeSegmentID uint64) ([]*model.Profile, error) {
+	likes, err := r.GetLikes(ctx, routeSegmentID)
 	if err != nil {
 		return nil, err
 	}
-
 	profiles := make([]*model.Profile, 0, len(likes))
 	for _, l := range likes {
 		if l.Profile != nil {
@@ -304,119 +508,330 @@ func (r *routeSegmentRepository) GetLikers(routeSegmentID uint64) ([]*model.Prof
 	return profiles, nil
 }
 
-func (r *routeSegmentRepository) GetLikes(routeSegmentID uint64) ([]model.APStatusLike, error) {
-	var likes []model.APStatusLike
-	err := r.db.Preload("Profile").Preload("Profile.User").
-		Joins("JOIN ap_statuses ON ap_statuses.id = ap_status_likes.status_id").
-		Where("ap_statuses.route_segment_id = ?", routeSegmentID).
-		Order("ap_status_likes.created_at DESC, ap_status_likes.id DESC").
-		Find(&likes).Error
+func (r *routeSegmentRepository) GetLikes(ctx context.Context, routeSegmentID uint64) ([]model.APStatusLike, error) {
+	segID := uint64ToInt64(routeSegmentID)
+	rows, err := r.queries.ListRouteSegmentLikes(ctx, &segID)
 	if err != nil {
-		return nil, err
+		return nil, mapDBError(err)
 	}
-	return likes, nil
-}
-
-func (r *routeSegmentRepository) GetMatches(routeSegmentID uint64, viewer *model.User, sortBy string, limit int, offset int) ([]*model.RouteSegmentMatch, int64, error) {
-	var matches []*model.RouteSegmentMatch
-	var total int64
-
-	base := r.db.Model(&model.RouteSegmentMatch{}).
-		Joins("JOIN workouts ON workouts.id = route_segment_matches.workout_id").
-		Where("route_segment_matches.route_segment_id = ?", routeSegmentID)
-	base = model.ScopeVisibleJoinedWorkouts(base, viewer)
-	if err := base.Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-
-	q := r.db.Preload("Workout.Profile").
-		Joins("JOIN workouts ON workouts.id = route_segment_matches.workout_id").
-		Where("route_segment_matches.route_segment_id = ?", routeSegmentID)
-	q = model.ScopeVisibleJoinedWorkouts(q, viewer)
-
-	switch sortBy {
-	case "newest", "recent":
-		q = q.Order("workouts.date DESC, route_segment_matches.duration ASC")
-	case "oldest":
-		q = q.Order("workouts.date ASC, route_segment_matches.duration ASC")
-	case "best", "fastest":
-		fallthrough
-	default:
-		q = q.Order("route_segment_matches.duration ASC, workouts.date DESC")
-	}
-
-	if limit > 0 {
-		q = q.Limit(limit)
-	}
-	if offset > 0 {
-		q = q.Offset(offset)
-	}
-
-	if err := q.Find(&matches).Error; err != nil {
-		return nil, 0, err
-	}
-
-	return matches, total, nil
-}
-
-func (r *routeSegmentRepository) GetStats(routeSegmentID uint64, viewer *model.User) (*RouteSegmentStats, error) {
-	var totalEfforts int64
-	base := r.db.Model(&model.RouteSegmentMatch{}).
-		Joins("JOIN workouts ON workouts.id = route_segment_matches.workout_id").
-		Where("route_segment_matches.route_segment_id = ?", routeSegmentID)
-	base = model.ScopeVisibleJoinedWorkouts(base, viewer)
-	if err := base.Count(&totalEfforts).Error; err != nil {
-		return nil, err
-	}
-
-	var uniqueAthletes int64
-	qAthletes := r.db.Model(&model.RouteSegmentMatch{}).
-		Joins("JOIN workouts ON workouts.id = route_segment_matches.workout_id").
-		Where("route_segment_matches.route_segment_id = ?", routeSegmentID)
-	qAthletes = model.ScopeVisibleJoinedWorkouts(qAthletes, viewer)
-	if err := qAthletes.Select("COUNT(DISTINCT workouts.profile_id)").Scan(&uniqueAthletes).Error; err != nil {
-		return nil, err
-	}
-
-	var bestMatch model.RouteSegmentMatch
-	qBest := r.db.Preload("Workout.Profile").
-		Joins("JOIN workouts ON workouts.id = route_segment_matches.workout_id").
-		Where("route_segment_matches.route_segment_id = ?", routeSegmentID)
-	qBest = model.ScopeVisibleJoinedWorkouts(qBest, viewer)
-	err := qBest.Order("route_segment_matches.duration ASC").First(&bestMatch).Error
-	var courseRecord *model.RouteSegmentMatch
-	if err == nil {
-		courseRecord = &bestMatch
-	}
-
-	var avgDuration float64
-	var avgSpeed float64
-	if totalEfforts > 0 {
-		var result struct {
-			AvgDuration float64
-			AvgDistance float64
+	out := make([]model.APStatusLike, 0, len(rows))
+	for _, row := range rows {
+		like := model.APStatusLike{
+			Model: model.Model{
+				ID:        int64ToUint64(row.ID),
+				CreatedAt: derefTime(row.CreatedAt),
+				UpdatedAt: derefTime(row.UpdatedAt),
+			},
+			StatusID:  int64ToUint64(row.StatusID),
+			ProfileID: int64PtrToUint64Ptr(row.ProfileID),
 		}
-		qAvg := r.db.Model(&model.RouteSegmentMatch{}).
-			Joins("JOIN workouts ON workouts.id = route_segment_matches.workout_id").
-			Where("route_segment_matches.route_segment_id = ?", routeSegmentID)
-		qAvg = model.ScopeVisibleJoinedWorkouts(qAvg, viewer)
-		_ = qAvg.Select("AVG(route_segment_matches.duration) as avg_duration, AVG(route_segment_matches.distance) as avg_distance").
-			Scan(&result).Error
-
-		if result.AvgDuration > 0 {
-			durationSecs := result.AvgDuration / float64(time.Second)
-			avgDuration = durationSecs
-			if durationSecs > 0 {
-				avgSpeed = result.AvgDistance / durationSecs
+		if like.ProfileID != nil {
+			if p, pErr := r.profileRepo.GetByID(ctx, *like.ProfileID); pErr == nil {
+				like.Profile = p
 			}
 		}
+		out = append(out, like)
 	}
+	return out, nil
+}
 
+func (r *routeSegmentRepository) GetMatches(ctx context.Context, routeSegmentID uint64, viewer *model.User, sortBy string, limit int, offset int) ([]*model.RouteSegmentMatch, int64, error) {
+	vid, isAdmin := viewerInfo(viewer)
+	total, err := r.queries.CountRouteSegmentMatchesVisible(ctx, sqlc.CountRouteSegmentMatchesVisibleParams{
+		SegmentID:       uint64ToInt64(routeSegmentID),
+		ViewerProfileID: vid,
+		ViewerIsAdmin:   isAdmin,
+	})
+	if err != nil {
+		return nil, 0, mapDBError(err)
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	rows, err := r.queries.ListRouteSegmentMatchesVisible(ctx, sqlc.ListRouteSegmentMatchesVisibleParams{
+		SegmentID:       uint64ToInt64(routeSegmentID),
+		ViewerProfileID: vid,
+		ViewerIsAdmin:   isAdmin,
+		SortBy:          sortBy,
+		LimitRows:       int32(limit),
+		OffsetRows:      int32(offset),
+	})
+	if err != nil {
+		return nil, 0, mapDBError(err)
+	}
+	profileCache := make(map[uint64]*model.Profile)
+	out := make([]*model.RouteSegmentMatch, 0, len(rows))
+	for _, row := range rows {
+		pid := int64ToUint64(row.WorkoutProfileID)
+		prof, ok := profileCache[pid]
+		if !ok {
+			if p, pErr := r.profileRepo.GetByID(ctx, pid); pErr == nil {
+				prof = p
+				profileCache[pid] = p
+			}
+		}
+		w := &model.Workout{
+			Model:      model.Model{ID: int64ToUint64(row.WorkoutID)},
+			ProfileID:  pid,
+			Profile:    prof,
+			Date:       row.WorkoutDate,
+			Name:       row.WorkoutName,
+			Type:       model.AsWorkoutType(derefString(row.WorkoutType)),
+			Visibility: model.WorkoutVisibility(derefString(row.WorkoutVisibility)),
+		}
+		out = append(out, &model.RouteSegmentMatch{
+			ID:             int64ToUint64(row.ID),
+			RouteSegmentID: int64ToUint64(row.RouteSegmentID),
+			WorkoutID:      int64ToUint64(row.WorkoutID),
+			Workout:        w,
+			FirstID:        int(derefInt64(row.FirstID)),
+			LastID:         int(derefInt64(row.LastID)),
+			Distance:       derefFloat64(row.Distance),
+			Duration:       time.Duration(derefInt64(row.Duration)),
+		})
+	}
+	return out, total, nil
+}
+
+func (r *routeSegmentRepository) GetStats(ctx context.Context, routeSegmentID uint64, viewer *model.User) (*RouteSegmentStats, error) {
+	vid, isAdmin := viewerInfo(viewer)
+	agg, err := r.queries.GetRouteSegmentStatsVisible(ctx, sqlc.GetRouteSegmentStatsVisibleParams{
+		SegmentID:       uint64ToInt64(routeSegmentID),
+		ViewerProfileID: vid,
+		ViewerIsAdmin:   isAdmin,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	var avgDuration, avgSpeed float64
+	if agg.TotalEfforts > 0 && agg.AvgDuration > 0 {
+		avgDuration = agg.AvgDuration / float64(time.Second)
+		if avgDuration > 0 {
+			avgSpeed = agg.AvgDistance / avgDuration
+		}
+	}
+	var courseRecord *model.RouteSegmentMatch
+	if agg.TotalEfforts > 0 {
+		if matches, _, mErr := r.GetMatches(ctx, routeSegmentID, viewer, "fastest", 1, 0); mErr == nil && len(matches) > 0 {
+			courseRecord = matches[0]
+		}
+	}
 	return &RouteSegmentStats{
-		TotalEfforts:   totalEfforts,
-		UniqueAthletes: uniqueAthletes,
+		TotalEfforts:   agg.TotalEfforts,
+		UniqueAthletes: agg.UniqueAthletes,
 		CourseRecord:   courseRecord,
 		AvgDuration:    avgDuration,
 		AvgSpeed:       avgSpeed,
 	}, nil
+}
+
+func (r *routeSegmentRepository) RematchRouteSegment(ctx context.Context, segmentID uint64) error {
+	segID := uint64ToInt64(segmentID)
+	candidates, err := r.queries.FindCandidateWorkoutsForRouteSegment(ctx, sqlc.FindCandidateWorkoutsForRouteSegmentParams{
+		SegmentID:     segID,
+		BboxExpansion: model.RouteSegmentBoundingBoxExpansionDegrees,
+	})
+	if err != nil {
+		return mapDBError(err)
+	}
+	return r.txm.WithTx(ctx, func(txCtx context.Context, q *sqlc.Queries) error {
+		if err := q.DeleteRouteSegmentMatchesBySegmentID(txCtx, segID); err != nil {
+			return mapDBError(err)
+		}
+		for i := 0; i < len(candidates); i += model.RouteSegmentWorkoutBatchSize {
+			end := min(i+model.RouteSegmentWorkoutBatchSize, len(candidates))
+			matches, mErr := q.MatchRouteSegmentBatched(txCtx, sqlc.MatchRouteSegmentBatchedParams{
+				SegmentID:         segID,
+				WorkoutIds:        candidates[i:end],
+				BboxExpansion:     model.RouteSegmentBoundingBoxExpansionDegrees,
+				ZoneBufferM:       model.RouteSegmentZoneBufferMeters,
+				MinPointInterval:  model.RouteSegmentMinPointInterval,
+				MinLengthFraction: model.RouteSegmentMinLengthFraction,
+				MaxHausdorffM:     model.RouteSegmentMaxHausdorffDistance,
+			})
+			if mErr != nil {
+				return mapDBError(mErr)
+			}
+			for _, m := range matches {
+				first := m.StartSort
+				last := m.EndSort
+				dist := m.TrackLength
+				dur := matchDurationNanos(m.StartTime, m.EndTime)
+				if _, iErr := q.InsertRouteSegmentMatch(txCtx, sqlc.InsertRouteSegmentMatchParams{
+					RouteSegmentID: segID,
+					WorkoutID:      m.WorkoutID,
+					FirstID:        &first,
+					LastID:         &last,
+					Distance:       &dist,
+					Duration:       &dur,
+				}); iErr != nil {
+					return mapDBError(iErr)
+				}
+			}
+		}
+		now := time.Now().UTC()
+		dirty := false
+		return mapDBError(q.SetRouteSegmentDirty(txCtx, sqlc.SetRouteSegmentDirtyParams{
+			ID:        segID,
+			Dirty:     &dirty,
+			UpdatedAt: &now,
+		}))
+	})
+}
+
+func (r *routeSegmentRepository) RematchWorkout(ctx context.Context, workoutID uint64) error {
+	wid := uint64ToInt64(workoutID)
+	segIDs, err := r.queries.FindCandidateSegmentsForWorkout(ctx, sqlc.FindCandidateSegmentsForWorkoutParams{
+		WorkoutID:     wid,
+		BboxExpansion: model.RouteSegmentBoundingBoxExpansionDegrees,
+	})
+	if err != nil {
+		return mapDBError(err)
+	}
+	return r.txm.WithTx(ctx, func(txCtx context.Context, q *sqlc.Queries) error {
+		if err := q.DeleteRouteSegmentMatchesByWorkoutID(txCtx, wid); err != nil {
+			return mapDBError(err)
+		}
+		for _, segID := range segIDs {
+			matches, mErr := q.MatchRouteSegmentBatched(txCtx, sqlc.MatchRouteSegmentBatchedParams{
+				SegmentID:         segID,
+				WorkoutIds:        []int64{wid},
+				BboxExpansion:     model.RouteSegmentBoundingBoxExpansionDegrees,
+				ZoneBufferM:       model.RouteSegmentZoneBufferMeters,
+				MinPointInterval:  model.RouteSegmentMinPointInterval,
+				MinLengthFraction: model.RouteSegmentMinLengthFraction,
+				MaxHausdorffM:     model.RouteSegmentMaxHausdorffDistance,
+			})
+			if mErr != nil {
+				return mapDBError(mErr)
+			}
+			for _, m := range matches {
+				first := m.StartSort
+				last := m.EndSort
+				dist := m.TrackLength
+				dur := matchDurationNanos(m.StartTime, m.EndTime)
+				if _, iErr := q.InsertRouteSegmentMatch(txCtx, sqlc.InsertRouteSegmentMatchParams{
+					RouteSegmentID: segID,
+					WorkoutID:      m.WorkoutID,
+					FirstID:        &first,
+					LastID:         &last,
+					Distance:       &dist,
+					Duration:       &dur,
+				}); iErr != nil {
+					return mapDBError(iErr)
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func matchDurationNanos(start, end any) int64 {
+	st, ok1 := start.(time.Time)
+	et, ok2 := end.(time.Time)
+	if !ok1 || !ok2 {
+		return 0
+	}
+	return int64(et.Sub(st))
+}
+
+func marshalNullableJSON(v any) json.RawMessage {
+	if v == nil {
+		return nil
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil
+	}
+	return raw
+}
+
+func formatLineStringEWKT(ls gogis.LineString) string {
+	if len(ls.Points) < 2 {
+		return "SRID=4326;LINESTRING EMPTY"
+	}
+	var b strings.Builder
+	b.WriteString("SRID=4326;LINESTRING(")
+	for i, pt := range ls.Points {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(strconv.FormatFloat(pt.Lng, 'f', -1, 64))
+		b.WriteByte(' ')
+		b.WriteString(strconv.FormatFloat(pt.Lat, 'f', -1, 64))
+	}
+	b.WriteByte(')')
+	return b.String()
+}
+
+func parseLineStringEWKT(ewkt string) gogis.LineString {
+	idx := strings.Index(ewkt, "(")
+	end := strings.LastIndex(ewkt, ")")
+	if idx < 0 || end <= idx+1 {
+		return gogis.LineString{}
+	}
+	parts := strings.Split(ewkt[idx+1:end], ",")
+	pts := make([]gogis.Point, 0, len(parts))
+	for _, part := range parts {
+		fields := strings.Fields(strings.TrimSpace(part))
+		if len(fields) < 2 {
+			continue
+		}
+		lng, err1 := strconv.ParseFloat(fields[0], 64)
+		lat, err2 := strconv.ParseFloat(fields[1], 64)
+		if err1 == nil && err2 == nil {
+			pts = append(pts, gogis.Point{Lat: lat, Lng: lng})
+		}
+	}
+	return gogis.LineString{Points: pts}
+}
+
+func mapRouteSegmentFromSQLC(
+	id int64, createdAt, updatedAt *time.Time, profileID int64,
+	category *string, visibility string, description, difficulty *string,
+	geoAddress json.RawMessage, name string, notes, addressString, filename *string,
+	pointsEWKT string, content, checksum []byte, center json.RawMessage,
+	totalDist, minEle, maxEle, totalUp, totalDown *float64,
+	bidirectional, circular, dirty *bool,
+) *model.RouteSegment {
+	var geoAddr *geo.Address
+	if len(geoAddress) > 0 && string(geoAddress) != "null" {
+		var a geo.Address
+		if err := json.Unmarshal(geoAddress, &a); err == nil {
+			geoAddr = &a
+		}
+	}
+	var ctr model.MapCenter
+	if len(center) > 0 && string(center) != "null" {
+		_ = json.Unmarshal(center, &ctr)
+	}
+	return &model.RouteSegment{
+		Model: model.Model{
+			ID:        int64ToUint64(id),
+			CreatedAt: derefTime(createdAt),
+			UpdatedAt: derefTime(updatedAt),
+		},
+		ProfileID:     int64ToUint64(profileID),
+		Category:      derefString(category),
+		Visibility:    model.WorkoutVisibility(visibility),
+		Description:   derefString(description),
+		Difficulty:    model.RouteSegmentDifficulty(derefString(difficulty)),
+		GeoAddress:    geoAddr,
+		Name:          name,
+		Notes:         derefString(notes),
+		AddressString: derefString(addressString),
+		Filename:      derefString(filename),
+		Points:        parseLineStringEWKT(pointsEWKT),
+		Content:       content,
+		Checksum:      checksum,
+		Center:        ctr,
+		TotalDistance: derefFloat64(totalDist),
+		MinElevation:  derefFloat64(minEle),
+		MaxElevation:  derefFloat64(maxEle),
+		TotalUp:       derefFloat64(totalUp),
+		TotalDown:     derefFloat64(totalDown),
+		Bidirectional: derefBool(bidirectional),
+		Circular:      derefBool(circular),
+		Dirty:         derefBool(dirty),
+	}
 }

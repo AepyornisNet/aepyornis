@@ -100,7 +100,7 @@ by default. An admin user can activate (or edit, delete) accounts.
 - Go, with some notable libraries
   - [gpxgo](github.com/tkrajina/gpxgo)
   - [Echo](https://echo.labstack.com/)
-  - [Gorm](https://gorm.io)
+  - [sqlc](https://sqlc.dev/) & [goose](https://github.com/pressly/goose)
   - [Spreak](https://github.com/vorlif/spreak)
   - [templ](https://templ.guide/)
   - [HTMX](https://htmx.org/)

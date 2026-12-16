@@ -2,11 +2,9 @@ package model
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/AepyornisNet/aepyornis/pkg/templatehelpers"
 	"github.com/codingsince1985/geo-golang"
-	"gorm.io/gorm"
 )
 
 type WorkoutGeoMeta struct {
@@ -115,39 +113,6 @@ func (m *WorkoutGeoMeta) HasAddress() bool {
 	return !addressIsUnset(m.Address)
 }
 
-func (m *WorkoutGeoMeta) shouldPersist() bool {
-	if m == nil {
-		return false
-	}
-
-	return !m.Center.IsZero() || !addressIsUnset(m.Address) || (m.AddressString != "" && m.AddressString != UnknownLocation)
-}
-
 func shouldAddState(address *geo.Address) bool {
 	return address.CountryCode == "US"
-}
-
-func (m *WorkoutGeoMeta) Save(db *gorm.DB) error {
-	return db.Transaction(func(tx *gorm.DB) error {
-		if strings.TrimSpace(m.AddressString) == UnknownLocation {
-			m.AddressString = ""
-		}
-
-		if !m.shouldPersist() {
-			if m.WorkoutID != 0 {
-				if err := tx.Where("workout_id = ?", m.WorkoutID).Delete(&WorkoutGeoMeta{}).Error; err != nil {
-					return err
-				}
-			}
-
-			m.ID = 0
-			return nil
-		}
-
-		if err := tx.Save(m).Error; err != nil {
-			return err
-		}
-
-		return nil
-	})
 }
