@@ -11,10 +11,18 @@ import (
 	"github.com/restayway/gogis"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func testAnonymousProfile() *model.Profile {
 	return &model.Profile{Username: "anonymous", DisplayName: "Anonymous"}
+}
+
+func testPersistedProfile(t *testing.T, db *gorm.DB) *model.Profile {
+	t.Helper()
+	p := &model.Profile{Username: "anonymous", DisplayName: "Anonymous"}
+	require.NoError(t, db.Where("username = ? AND domain IS NULL", p.Username).FirstOrCreate(p).Error)
+	return p
 }
 
 func TestRouteSegment_Parse(t *testing.T) {
@@ -53,12 +61,13 @@ func TestRouteSegment_FindMatches_PostGIS(t *testing.T) {
 	}, 1, len(rs.Points.Points))
 	require.NoError(t, err)
 
-	w1, err := model.NewWorkout(testAnonymousProfile(), model.WorkoutTypeAutoDetect, "", "match.gpx", matchGPX)
+	prof := testPersistedProfile(t, db)
+	w1, err := model.NewWorkout(prof, model.WorkoutTypeAutoDetect, "", "match.gpx", matchGPX)
 	require.NoError(t, err)
 	require.Len(t, w1, 1)
 	require.NoError(t, w1[0].Save(db))
 
-	w2, err := model.NewWorkout(testAnonymousProfile(), model.WorkoutTypeAutoDetect, "", "nomatch.gpx", []byte(model.GpxSample1))
+	w2, err := model.NewWorkout(prof, model.WorkoutTypeAutoDetect, "", "nomatch.gpx", []byte(model.GpxSample1))
 	require.NoError(t, err)
 	require.Len(t, w2, 1)
 	require.NoError(t, w2[0].Save(db))
@@ -97,7 +106,8 @@ func TestRouteSegment_BidirectionalMatching(t *testing.T) {
 	}, 1, len(rsLinear.Points.Points))
 	require.NoError(t, err)
 
-	wFwd, err := model.NewWorkout(testAnonymousProfile(), model.WorkoutTypeAutoDetect, "", "fwd.gpx", forwardGPX)
+	prof := testPersistedProfile(t, db)
+	wFwd, err := model.NewWorkout(prof, model.WorkoutTypeAutoDetect, "", "fwd.gpx", forwardGPX)
 	require.NoError(t, err)
 	require.Len(t, wFwd, 1)
 	require.NoError(t, wFwd[0].Save(db))
@@ -115,9 +125,10 @@ func TestRouteSegment_BidirectionalMatching(t *testing.T) {
 	}, 1, len(rsLinear.Points.Points))
 	require.NoError(t, err)
 
-	wRev, err := model.NewWorkout(testAnonymousProfile(), model.WorkoutTypeAutoDetect, "", "rev.gpx", reverseGPX)
+	wRev, err := model.NewWorkout(prof, model.WorkoutTypeAutoDetect, "", "rev.gpx", reverseGPX)
 	require.NoError(t, err)
 	require.Len(t, wRev, 1)
+	wRev[0].Date = wRev[0].Date.Add(time.Hour)
 	require.NoError(t, wRev[0].Save(db))
 
 	// When Bidirectional is false: only forward matches
@@ -191,7 +202,8 @@ func TestRouteSegment_FindWorkoutRouteSegmentMatches(t *testing.T) {
 	}, 1, len(rs.Points.Points))
 	require.NoError(t, err)
 
-	w1, err := model.NewWorkout(testAnonymousProfile(), model.WorkoutTypeAutoDetect, "", "match.gpx", matchGPX)
+	prof := testPersistedProfile(t, db)
+	w1, err := model.NewWorkout(prof, model.WorkoutTypeAutoDetect, "", "match.gpx", matchGPX)
 	require.NoError(t, err)
 	require.Len(t, w1, 1)
 	require.NoError(t, w1[0].Save(db))
@@ -201,7 +213,7 @@ func TestRouteSegment_FindWorkoutRouteSegmentMatches(t *testing.T) {
 	require.Len(t, matches, 1)
 	assert.Equal(t, rs.ID, matches[0].RouteSegmentID)
 
-	w2, err := model.NewWorkout(testAnonymousProfile(), model.WorkoutTypeAutoDetect, "", "nomatch.gpx", []byte(model.GpxSample1))
+	w2, err := model.NewWorkout(prof, model.WorkoutTypeAutoDetect, "", "nomatch.gpx", []byte(model.GpxSample1))
 	require.NoError(t, err)
 	require.Len(t, w2, 1)
 	require.NoError(t, w2[0].Save(db))
@@ -362,18 +374,20 @@ func TestRouteSegment_TrackMatchingMultiLapBenchmark(t *testing.T) {
 	// Create 2 workouts:
 	// Workout 1: 25 laps (10,000m) = 2,000 points
 	// Workout 2: 10 laps (4,000m) = 800 points
+	prof := testPersistedProfile(t, db)
 	w1Records := generateTrackPoints(25, 80)
 	w1GPX, err := model.RouteSegmentFromPoints(&model.Workout{Records: w1Records}, 1, len(w1Records))
 	require.NoError(t, err)
-	w1, err := model.NewWorkout(testAnonymousProfile(), model.WorkoutTypeAutoDetect, "", "w1.gpx", w1GPX)
+	w1, err := model.NewWorkout(prof, model.WorkoutTypeAutoDetect, "", "w1.gpx", w1GPX)
 	require.NoError(t, err)
 	require.NoError(t, w1[0].Save(db))
 
 	w2Records := generateTrackPoints(10, 80)
 	w2GPX, err := model.RouteSegmentFromPoints(&model.Workout{Records: w2Records}, 1, len(w2Records))
 	require.NoError(t, err)
-	w2, err := model.NewWorkout(testAnonymousProfile(), model.WorkoutTypeAutoDetect, "", "w2.gpx", w2GPX)
+	w2, err := model.NewWorkout(prof, model.WorkoutTypeAutoDetect, "", "w2.gpx", w2GPX)
 	require.NoError(t, err)
+	w2[0].Date = w2[0].Date.Add(time.Hour)
 	require.NoError(t, w2[0].Save(db))
 
 	// FindRouteSegmentMatches should find all 35 laps across both workouts in < 500ms
@@ -431,8 +445,9 @@ func TestRouteSegment_CategoryMatching(t *testing.T) {
 	}, 1, len(rsCycling.Points.Points))
 	require.NoError(t, err)
 
+	prof := testPersistedProfile(t, db)
 	// Create a cycling workout on this route
-	wCycling, err := model.NewWorkout(testAnonymousProfile(), model.WorkoutTypeCycling, "", "cycling_workout.gpx", matchGPX)
+	wCycling, err := model.NewWorkout(prof, model.WorkoutTypeCycling, "", "cycling_workout.gpx", matchGPX)
 	require.NoError(t, err)
 	require.Len(t, wCycling, 1)
 	wCycling[0].Type = model.WorkoutTypeCycling
@@ -440,7 +455,7 @@ func TestRouteSegment_CategoryMatching(t *testing.T) {
 
 	// Create a running workout on the same route at a different time and with unique content checksum
 	matchGPXRunning := []byte(strings.Replace(string(matchGPX), "<trk>", "<trk><!-- running -->", 1))
-	wRunning, err := model.NewWorkout(testAnonymousProfile(), model.WorkoutTypeRunning, "", "running_workout.gpx", matchGPXRunning)
+	wRunning, err := model.NewWorkout(prof, model.WorkoutTypeRunning, "", "running_workout.gpx", matchGPXRunning)
 	require.NoError(t, err)
 	require.Len(t, wRunning, 1)
 	wRunning[0].Type = model.WorkoutTypeRunning

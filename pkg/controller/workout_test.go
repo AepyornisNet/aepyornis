@@ -28,7 +28,7 @@ import (
 
 func setupWorkoutTestController(t *testing.T) (*workoutController, *model.User) {
 	t.Helper()
-	db := createTestDB(t)
+	db, pool := createTestDBAndPool(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	gc, err := gue.NewClient(sqlDB)
@@ -37,7 +37,7 @@ func setupWorkoutTestController(t *testing.T) (*workoutController, *model.User) 
 	cfg := &config.Config{}
 
 	injector := do.New(repository.Package, service.Package)
-	do.ProvideValue(injector, db)
+	provideTestDB(injector, db, pool)
 	do.ProvideValue(injector, slognil.NewLogger())
 	do.ProvideValue(injector, gc)
 	do.ProvideValue(injector, cfg)
@@ -57,8 +57,7 @@ func setupWorkoutTestController(t *testing.T) (*workoutController, *model.User) 
 			DisplayName: "Test User",
 		},
 	}
-	user.SetDB(db)
-	require.NoError(t, user.Create(db))
+	createTestUser(t, db, user)
 
 	return ctrl, user
 }

@@ -30,7 +30,7 @@ func TestUserController_VisibleRecordsExclusion(t *testing.T) {
 		},
 	}
 	user.SetDB(db)
-	require.NoError(t, user.Create(db))
+	createTestUser(t, db, user)
 
 	now := time.Now()
 	makeRecords := func(distPerSec, powerVal float64, count int) []model.WorkoutRecord {

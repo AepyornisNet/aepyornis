@@ -40,14 +40,14 @@ const sampleRouteSegmentGPX = `<?xml version="1.0" encoding="UTF-8"?>
 
 func setupRouteSegmentTestController(t *testing.T) (*routeSegmentController, *model.User) {
 	t.Helper()
-	db := createTestDB(t)
+	db, pool := createTestDBAndPool(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	gc, err := gue.NewClient(sqlDB)
 	require.NoError(t, err)
 
 	injector := do.New(repository.Package, service.Package)
-	do.ProvideValue(injector, db)
+	provideTestDB(injector, db, pool)
 	do.ProvideValue(injector, slognil.NewLogger())
 	do.ProvideValue(injector, gc)
 	ctrl := NewRouteSegmentController(injector).(*routeSegmentController)
@@ -60,8 +60,7 @@ func setupRouteSegmentTestController(t *testing.T) (*routeSegmentController, *mo
 		},
 		Profile: model.Profile{Username: fmt.Sprintf("user_%d", time.Now().UnixNano()), DisplayName: "Test User"},
 	}
-	user.SetDB(db)
-	require.NoError(t, user.Create(db))
+	createTestUser(t, db, user)
 
 	return ctrl, user
 }
@@ -174,7 +173,7 @@ func TestRouteSegmentController_Visibility_GetRouteSegment(t *testing.T) {
 		Profile: model.Profile{Username: "viewer", DisplayName: "Viewer User"},
 	}
 	userViewer.SetDB(ctrl.db)
-	require.NoError(t, userViewer.Create(ctrl.db))
+	createTestUser(t, ctrl.db, userViewer)
 
 	// Create userFollower
 	userFollower := &model.User{
@@ -186,7 +185,7 @@ func TestRouteSegmentController_Visibility_GetRouteSegment(t *testing.T) {
 		Profile: model.Profile{Username: "follower", DisplayName: "Follower User"},
 	}
 	userFollower.SetDB(ctrl.db)
-	require.NoError(t, userFollower.Create(ctrl.db))
+	createTestUser(t, ctrl.db, userFollower)
 
 	// follower follows userOwner
 	followerRecord := &model.Follower{
@@ -274,7 +273,7 @@ func TestRouteSegmentController_Visibility_ListRouteSegments(t *testing.T) {
 		Profile: model.Profile{Username: "viewer_list", DisplayName: "Viewer List User"},
 	}
 	userViewer.SetDB(ctrl.db)
-	require.NoError(t, userViewer.Create(ctrl.db))
+	createTestUser(t, ctrl.db, userViewer)
 
 	// 1. Private route segment
 	rsPrivate, err := ctrl.routeSegmentRepo.CreateFromContent("Private note", "private_list.gpx", []byte(sampleRouteSegmentGPX))
@@ -347,7 +346,7 @@ func TestRouteSegmentController_Visibility_MatchesAndStatsDoNotLeakPrivateWorkou
 		Profile: model.Profile{Username: "athlete", DisplayName: "Athlete Private User"},
 	}
 	userAthlete.SetDB(ctrl.db)
-	require.NoError(t, userAthlete.Create(ctrl.db))
+	createTestUser(t, ctrl.db, userAthlete)
 
 	userViewer := &model.User{
 		UserData: model.UserData{Active: true},
@@ -358,7 +357,7 @@ func TestRouteSegmentController_Visibility_MatchesAndStatsDoNotLeakPrivateWorkou
 		Profile: model.Profile{Username: "viewer_stats", DisplayName: "Viewer Stats User"},
 	}
 	userViewer.SetDB(ctrl.db)
-	require.NoError(t, userViewer.Create(ctrl.db))
+	createTestUser(t, ctrl.db, userViewer)
 
 	// Public route segment
 	rsPublic, err := ctrl.routeSegmentRepo.CreateFromContent("Public note", "public_segment.gpx", []byte(sampleRouteSegmentGPX))
@@ -495,7 +494,7 @@ func TestRouteSegmentController_GetRouteSegmentsWithFiltersAndMap(t *testing.T) 
 		Profile: model.Profile{Username: fmt.Sprintf("other_%d", time.Now().UnixNano()), DisplayName: "Other"},
 	}
 	otherUser.SetDB(ctrl.db)
-	require.NoError(t, otherUser.Create(ctrl.db))
+	createTestUser(t, ctrl.db, otherUser)
 
 	seg1 := &model.RouteSegment{
 		ProfileID:     user.Profile.ID,

@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -11,19 +12,23 @@ import (
 )
 
 type APStatusDelivery interface {
-	RecordDelivery(outboxEntryID uint64, actorIRI string) error
+	RecordDelivery(ctx context.Context, outboxEntryID uint64, actorIRI string) error
 	ListPendingDeliveriesForEntry(entryID uint64) ([]model.APPendingStatusDelivery, error)
 }
 
 type apOutboxDeliveryRepository struct {
-	db *gorm.DB
+	db          *gorm.DB
+	profileRepo Profile
 }
 
 func NewAPStatusDelivery(injector do.Injector) (APStatusDelivery, error) {
-	return &apOutboxDeliveryRepository{db: do.MustInvoke[*gorm.DB](injector)}, nil
+	return &apOutboxDeliveryRepository{
+		db:          do.MustInvoke[*gorm.DB](injector),
+		profileRepo: do.MustInvoke[Profile](injector),
+	}, nil
 }
 
-func (r *apOutboxDeliveryRepository) RecordDelivery(outboxEntryID uint64, actorIRI string) error {
+func (r *apOutboxDeliveryRepository) RecordDelivery(ctx context.Context, outboxEntryID uint64, actorIRI string) error {
 	if outboxEntryID == 0 {
 		return errors.New("outbox entry id is required")
 	}
@@ -32,7 +37,7 @@ func (r *apOutboxDeliveryRepository) RecordDelivery(outboxEntryID uint64, actorI
 	}
 
 	profileURL := strings.TrimSpace(actorIRI)
-	profile, err := (&model.Profile{URL: &profileURL}).UpsertRemote(r.db)
+	profile, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{URL: &profileURL})
 	if err != nil {
 		return err
 	}

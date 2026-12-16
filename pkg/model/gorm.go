@@ -96,7 +96,8 @@ func setUserAPIKeys(db *gorm.DB) error {
 			continue
 		}
 
-		if err := u.Save(db); err != nil {
+		u.GenerateAPIKey(false)
+		if err := db.Model(u).Update("api_key", u.APIKey).Error; err != nil {
 			return err
 		}
 	}

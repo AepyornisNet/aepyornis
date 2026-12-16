@@ -5,12 +5,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/codingsince1985/geo-golang"
-	"github.com/glebarez/sqlite"
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 func TestGetRouteSegmentFilters_BindAndNormalize(t *testing.T) {
@@ -44,94 +41,26 @@ func TestGetRouteSegmentFilters_BindAndNormalize(t *testing.T) {
 	assert.Equal(t, "asc", filters.OrderDir)
 }
 
-func TestRouteSegmentFilters_QueryFiltering(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
-	require.NoError(t, db.Exec(`CREATE TABLE route_segments (
-		id integer PRIMARY KEY AUTOINCREMENT,
-		created_at datetime,
-		updated_at datetime,
-		profile_id integer NOT NULL,
-		category text,
-		visibility text NOT NULL DEFAULT 'public',
-		description text,
-		difficulty text,
-		geo_address text,
-		name text NOT NULL,
-		notes text,
-		address_string text,
-		filename text,
-		content blob,
-		checksum blob NOT NULL,
-		center text,
-		total_distance real,
-		min_elevation real,
-		max_elevation real,
-		total_up real,
-		total_down real,
-		bidirectional numeric,
-		circular numeric,
-		dirty numeric
-	)`).Error)
+func TestRouteSegmentFilters_BoundingBoxAndZoom(t *testing.T) {
+	f := &RouteSegmentFilters{}
+	assert.False(t, f.HasBoundingBox())
+	assert.Equal(t, 10.0, f.ZoomLevel())
 
-	seg1 := &RouteSegment{
-		ProfileID:     1,
-		Name:          "Mont Ventoux Climb",
-		Category:      "cycling",
-		Visibility:    WorkoutVisibilityPublic,
-		Difficulty:    RouteSegmentDifficultyDifficult,
-		AddressString: "Bedoin, Provence, France",
-		GeoAddress:    &geo.Address{City: "Bedoin", Country: "France", FormattedAddress: "Bedoin, Provence, France"},
-		TotalDistance: 21500,
-		TotalUp:       1610,
-		Bidirectional: false,
-		Circular:      false,
+	minLat, maxLat := 48.0, 49.0
+	minLng, maxLng := 2.0, 3.0
+	zoom := 12.5
+	f = &RouteSegmentFilters{
+		MinLat: &minLat,
+		MaxLat: &maxLat,
+		MinLng: &minLng,
+		MaxLng: &maxLng,
+		Zoom:   &zoom,
 	}
-	seg2 := &RouteSegment{
-		ProfileID:     2,
-		Name:          "Lake Loop",
-		Category:      "running",
-		Visibility:    WorkoutVisibilityPublic,
-		Difficulty:    RouteSegmentDifficultyEasy,
-		AddressString: "Zurich, Switzerland",
-		GeoAddress:    &geo.Address{City: "Zurich", Country: "Switzerland", FormattedAddress: "Zurich, Switzerland"},
-		TotalDistance: 5000,
-		TotalUp:       45,
-		Bidirectional: true,
-		Circular:      true,
-	}
-	require.NoError(t, db.Omit("Points").Create(seg1).Error)
-	require.NoError(t, db.Omit("Points").Create(seg2).Error)
+	assert.True(t, f.HasBoundingBox())
+	assert.Equal(t, 12.5, f.ZoomLevel())
 
-	viewer := &User{Profile: Profile{Model: Model{ID: 1}}}
-
-	// Search by address city
-	f := &RouteSegmentFilters{Query: "zurich"}
-	f.Normalize()
-	var res []RouteSegment
-	require.NoError(t, f.ToQuery(db.Model(&RouteSegment{}).Omit("Points"), viewer).Find(&res).Error)
-	require.Len(t, res, 1)
-	assert.Equal(t, "Lake Loop", res[0].Name)
-
-	// Filter by difficulty + min distance + owner
-	minDist := 15000.0
-	f2 := &RouteSegmentFilters{
-		Difficulty:  RouteSegmentDifficultyDifficult,
-		MinDistance: &minDist,
-		Owner:       "mine",
-	}
-	f2.Normalize()
-	var res2 []RouteSegment
-	require.NoError(t, f2.ToQuery(db.Model(&RouteSegment{}).Omit("Points"), viewer).Find(&res2).Error)
-	require.Len(t, res2, 1)
-	assert.Equal(t, "Mont Ventoux Climb", res2[0].Name)
-
-	// Filter by circular=true
-	circularTrue := true
-	f3 := &RouteSegmentFilters{Circular: &circularTrue}
-	f3.Normalize()
-	var res3 []RouteSegment
-	require.NoError(t, f3.ToQuery(db.Model(&RouteSegment{}).Omit("Points"), viewer).Find(&res3).Error)
-	require.Len(t, res3, 1)
-	assert.Equal(t, "Lake Loop", res3[0].Name)
+	// Inverted bounding box is invalid
+	badMinLat := 50.0
+	f.MinLat = &badMinLat
+	assert.False(t, f.HasBoundingBox())
 }

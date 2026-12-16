@@ -8,7 +8,6 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/cat-dealer/go-rand/v2"
 	"github.com/spf13/viper"
-	"gorm.io/gorm"
 )
 
 type Config struct {
@@ -126,12 +125,17 @@ func (c *Config) Load() error {
 	return nil
 }
 
-func (c *Config) Reset(db *gorm.DB) error {
-	if err := c.Load(); err != nil {
-		return err
+// ApplyUserConfig merges database-stored UserConfig values onto zero-valued fields.
+func (c *Config) ApplyUserConfig(dbCfg *model.Config) {
+	if dbCfg == nil {
+		return
 	}
+	c.CopyFrom(dbCfg)
+}
 
-	return c.UpdateFromDatabase(db)
+// Reset reloads environment and file configuration.
+func (c *Config) Reset() error {
+	return c.Load()
 }
 
 func (c *Config) SetDSN(logger *slog.Logger) {

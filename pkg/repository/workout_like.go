@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -13,7 +14,7 @@ import (
 
 type WorkoutLike interface {
 	LikeByProfile(workoutID uint64, profileID uint64) error
-	LikeByActorIRI(workoutID uint64, actorIRI string) error
+	LikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error
 	UnlikeByActorIRI(workoutID uint64, actorIRI string) error
 	ListByWorkoutID(workoutID uint64) ([]model.APStatusLike, error)
 	CountMapByWorkoutIDs(workoutIDs []uint64) (map[uint64]int64, error)
@@ -22,11 +23,15 @@ type WorkoutLike interface {
 }
 
 type workoutLikeRepository struct {
-	db *gorm.DB
+	db          *gorm.DB
+	profileRepo Profile
 }
 
 func NewWorkoutLike(injector do.Injector) (WorkoutLike, error) {
-	return &workoutLikeRepository{db: do.MustInvoke[*gorm.DB](injector)}, nil
+	return &workoutLikeRepository{
+		db:          do.MustInvoke[*gorm.DB](injector),
+		profileRepo: do.MustInvoke[Profile](injector),
+	}, nil
 }
 
 func (r *workoutLikeRepository) LikeByProfile(workoutID uint64, profileID uint64) error {
@@ -43,13 +48,13 @@ func (r *workoutLikeRepository) LikeByProfile(workoutID uint64, profileID uint64
 	return r.db.Clauses(clause.OnConflict{DoNothing: true}).Create(like).Error
 }
 
-func (r *workoutLikeRepository) LikeByActorIRI(workoutID uint64, actorIRI string) error {
+func (r *workoutLikeRepository) LikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error {
 	if workoutID == 0 || actorIRI == "" {
 		return errors.New("workout id and actor IRI are required")
 	}
 
 	profileURL := strings.TrimSpace(actorIRI)
-	profile, err := (&model.Profile{URL: &profileURL}).UpsertRemote(r.db)
+	profile, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{URL: &profileURL})
 	if err != nil {
 		return err
 	}

@@ -36,10 +36,22 @@ func createMemoryDB(t *testing.T) *gorm.DB {
 	return TestDB(t)
 }
 
+func createUserForTest(db *gorm.DB, u *User) error {
+	if err := u.PrepareForSave(); err != nil {
+		return err
+	}
+	u.Profile.Normalize()
+	if err := db.Create(u).Error; err != nil {
+		return err
+	}
+	u.db = db
+	return nil
+}
+
 func createDefaultUser(t *testing.T, db *gorm.DB) {
 	t.Helper()
 
-	require.NoError(t, defaultUser().Create(db))
+	require.NoError(t, createUserForTest(db, defaultUser()))
 }
 
 func getUserByUsernameForTest(db *gorm.DB, username string) (*User, error) {
@@ -215,7 +227,7 @@ func TestUser_BeforeCreateNoPassword(t *testing.T) {
 		Profile: Profile{Username: "username", DisplayName: "my-name"},
 	}
 
-	require.NoError(t, u.Create(db))
+	require.NoError(t, createUserForTest(db, u))
 	assert.NotEmpty(t, u.Salt)
 
 	loaded, err := getUserByUsernameForTest(db, "username")
@@ -234,7 +246,7 @@ func TestDatabaseUserCreate(t *testing.T) {
 		Profile: Profile{Username: "username", DisplayName: "my-name"},
 	}
 
-	require.NoError(t, u.Create(db))
+	require.NoError(t, createUserForTest(db, u))
 	require.NoError(t, u.IsValid())
 	assert.False(t, u.IsActive())
 	assert.NotEmpty(t, u.Salt)
@@ -259,7 +271,7 @@ func TestDatabaseUsers(t *testing.T) {
 		},
 		Profile: Profile{Username: "username1", DisplayName: "username1"},
 	}
-	require.NoError(t, u1.Create(db))
+	require.NoError(t, createUserForTest(db, &u1))
 
 	users, err := countUsersForTest(db)
 	require.NoError(t, err)
@@ -272,7 +284,7 @@ func TestDatabaseUsers(t *testing.T) {
 		},
 		Profile: Profile{Username: "username2", DisplayName: "username2"},
 	}
-	require.NoError(t, u2.Create(db))
+	require.NoError(t, createUserForTest(db, &u2))
 
 	users, err = countUsersForTest(db)
 	require.NoError(t, err)
@@ -283,14 +295,14 @@ func TestDatabaseUserSave(t *testing.T) {
 	db := createMemoryDB(t)
 	u := defaultUser()
 
-	require.NoError(t, u.Create(db))
+	require.NoError(t, createUserForTest(db, u))
 
 	u, err := getUserByUsernameForTest(db, "my-username")
 	require.NoError(t, err)
 	assert.Equal(t, "my-name", u.Profile.DisplayName)
 
 	u.Profile.DisplayName = "other-name"
-	require.NoError(t, u.Profile.Save(db))
+	require.NoError(t, db.Save(&u.Profile).Error)
 
 	u, err = getUserByUsernameForTest(db, "my-username")
 	require.NoError(t, err)
@@ -301,7 +313,7 @@ func TestDatabaseUserCreateDoubleUsername(t *testing.T) {
 	db := createMemoryDB(t)
 	createDefaultUser(t, db)
 
-	err := defaultUser().Create(db)
+	err := createUserForTest(db, defaultUser())
 	require.Error(t, err)
 	assert.ErrorIs(t, err, gorm.ErrDuplicatedKey)
 
@@ -314,13 +326,13 @@ func TestDatabaseUserDeleteUser(t *testing.T) {
 	db := createMemoryDB(t)
 
 	u := defaultUser()
-	require.NoError(t, u.Create(db))
+	require.NoError(t, createUserForTest(db, u))
 
 	users, err := countUsersForTest(db)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, users)
 
-	require.NoError(t, u.Delete(db))
+	require.NoError(t, db.Delete(u).Error)
 
 	users, err = countUsersForTest(db)
 	require.NoError(t, err)
@@ -338,7 +350,7 @@ func TestDatabaseProfileSave(t *testing.T) {
 	}
 	u.Profile.DisplayName = "en"
 
-	require.NoError(t, u.Create(db))
+	require.NoError(t, createUserForTest(db, u))
 	assert.NotEmpty(t, u.Profile.ID)
 
 	u, err := getUserByUsernameForTest(db, "username")
@@ -346,7 +358,7 @@ func TestDatabaseProfileSave(t *testing.T) {
 	assert.Equal(t, "en", u.Profile.DisplayName)
 
 	u.Profile.DisplayName = "de"
-	require.NoError(t, u.Profile.Save(db))
+	require.NoError(t, db.Save(&u.Profile).Error)
 	u, err = getUserByUsernameForTest(db, "username")
 	require.NoError(t, err)
 	assert.Equal(t, "de", u.Profile.DisplayName)
@@ -358,7 +370,7 @@ func TestDatabaseUserWorkouts(t *testing.T) {
 	db := createMemoryDB(t)
 
 	u := defaultUser()
-	require.NoError(t, u.Create(db))
+	require.NoError(t, createUserForTest(db, u))
 
 	workouts, err := listUserWorkoutsForTest(db, u)
 	require.NoError(t, err)

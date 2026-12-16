@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"time"
@@ -11,8 +12,8 @@ import (
 )
 
 type Follower interface {
-	UpsertFollowerRequest(profileID uint64, followerProfile *model.Profile) (*model.Follower, error)
-	UpsertFollowingRequest(profileID uint64, followingProfile *model.Profile) (*model.Follower, error)
+	UpsertFollowerRequest(ctx context.Context, profileID uint64, followerProfile *model.Profile) (*model.Follower, error)
+	UpsertFollowingRequest(ctx context.Context, profileID uint64, followingProfile *model.Profile) (*model.Follower, error)
 	ListFollowerRequests(profileID uint64) ([]model.Follower, error)
 	ListApprovedFollowers(profileID uint64) ([]model.Follower, error)
 	ListApprovedFollowing(profileID uint64) ([]model.Follower, error)
@@ -31,15 +32,19 @@ type Follower interface {
 }
 
 type followerRepository struct {
-	db *gorm.DB
+	db          *gorm.DB
+	profileRepo Profile
 }
 
 func NewFollower(injector do.Injector) (Follower, error) {
-	return &followerRepository{db: do.MustInvoke[*gorm.DB](injector)}, nil
+	return &followerRepository{
+		db:          do.MustInvoke[*gorm.DB](injector),
+		profileRepo: do.MustInvoke[Profile](injector),
+	}, nil
 }
 
-func (r *followerRepository) UpsertFollowerRequest(profileID uint64, followerProfile *model.Profile) (*model.Follower, error) {
-	resolvedFollowerProfile, err := r.ensureRelatedProfile(followerProfile)
+func (r *followerRepository) UpsertFollowerRequest(ctx context.Context, profileID uint64, followerProfile *model.Profile) (*model.Follower, error) {
+	resolvedFollowerProfile, err := r.ensureRelatedProfile(ctx, followerProfile)
 	if err != nil {
 		return nil, err
 	}
@@ -47,8 +52,8 @@ func (r *followerRepository) UpsertFollowerRequest(profileID uint64, followerPro
 	return r.upsertFollowEntry(resolvedFollowerProfile.ID, profileID, resolvedFollowerProfile, nil)
 }
 
-func (r *followerRepository) UpsertFollowingRequest(profileID uint64, followingProfile *model.Profile) (*model.Follower, error) {
-	resolvedFollowingProfile, err := r.ensureRelatedProfile(followingProfile)
+func (r *followerRepository) UpsertFollowingRequest(ctx context.Context, profileID uint64, followingProfile *model.Profile) (*model.Follower, error) {
+	resolvedFollowingProfile, err := r.ensureRelatedProfile(ctx, followingProfile)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +266,7 @@ func (r *followerRepository) upsertFollowEntry(profileID, followingProfileID uin
 	return f, nil
 }
 
-func (r *followerRepository) ensureRelatedProfile(profile *model.Profile) (*model.Profile, error) {
+func (r *followerRepository) ensureRelatedProfile(ctx context.Context, profile *model.Profile) (*model.Profile, error) {
 	if profile == nil {
 		return nil, errors.New("profile is nil")
 	}
@@ -276,7 +281,7 @@ func (r *followerRepository) ensureRelatedProfile(profile *model.Profile) (*mode
 		return existing, nil
 	}
 
-	return profile.UpsertRemote(r.db)
+	return r.profileRepo.UpsertRemote(ctx, profile)
 }
 
 func (r *followerRepository) profileByURL(profileURL string) (*model.Profile, error) {

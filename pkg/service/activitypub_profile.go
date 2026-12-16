@@ -7,8 +7,8 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/aputil"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/samber/do/v2"
-	"gorm.io/gorm"
 )
 
 type ActivityPubProfileService interface {
@@ -16,12 +16,12 @@ type ActivityPubProfileService interface {
 }
 
 type activityPubProfileService struct {
-	db *gorm.DB
+	profileRepo repository.Profile
 }
 
 func NewActivityPubProfileService(injector do.Injector) (ActivityPubProfileService, error) {
 	return &activityPubProfileService{
-		db: do.MustInvoke[*gorm.DB](injector),
+		profileRepo: do.MustInvoke[repository.Profile](injector),
 	}, nil
 }
 
@@ -31,12 +31,12 @@ func (s *activityPubProfileService) GetByActorIRI(ctx context.Context, actorIRI 
 		return nil, errors.New("actor iri is empty")
 	}
 
-	existing, err := s.findByActorIRI(actorIRI)
-	if err != nil {
-		return nil, err
-	}
-	if existing != nil {
+	existing, err := s.profileRepo.GetByURL(ctx, actorIRI)
+	if err == nil && existing != nil {
 		return existing, nil
+	}
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		return nil, err
 	}
 
 	actor, err := aputil.LoadRemoteActor(ctx, actorIRI)
@@ -49,22 +49,10 @@ func (s *activityPubProfileService) GetByActorIRI(ctx context.Context, actorIRI 
 		return nil, err
 	}
 
-	saved, err := profile.UpsertRemote(s.db)
+	saved, err := s.profileRepo.UpsertRemote(ctx, profile)
 	if err != nil {
 		return nil, err
 	}
 
 	return saved, nil
-}
-
-func (s *activityPubProfileService) findByActorIRI(actorIRI string) (*model.Profile, error) {
-	profile := &model.Profile{}
-	if err := s.db.Where("url = ?", actorIRI).First(profile).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	return profile, nil
 }

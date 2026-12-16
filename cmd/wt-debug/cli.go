@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+
 	appassets "github.com/AepyornisNet/aepyornis/assets"
 	"github.com/AepyornisNet/aepyornis/pkg/app"
 	"github.com/AepyornisNet/aepyornis/pkg/version"
@@ -23,7 +25,7 @@ func newCLI() (*cli, error) {
 	a.Assets = appassets.FS()
 	a.Translations = apptranslations.FS()
 
-	if err := a.ResetConfiguration(); err != nil {
+	if err := a.ResetConfiguration(context.Background()); err != nil {
 		return nil, err
 	}
 

@@ -15,14 +15,14 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/aputil"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/dadrus/httpsig"
 	vocab "github.com/go-ap/activitypub"
-	"gorm.io/gorm"
 )
 
 type activityPubRequestKeyResolver struct {
-	db    *gorm.DB
-	actor *vocab.Actor
+	profileRepo repository.Profile
+	actor       *vocab.Actor
 }
 
 func (r *activityPubRequestKeyResolver) ResolveKey(ctx context.Context, info httpsig.SignatureInfo) (httpsig.KeyInfo, error) {
@@ -32,7 +32,7 @@ func (r *activityPubRequestKeyResolver) ResolveKey(ctx context.Context, info htt
 		return httpsig.KeyInfo{}, err
 	}
 
-	profile, err := r.findRemoteProfile(actorIRI)
+	profile, err := r.findRemoteProfile(ctx, actorIRI)
 	if err != nil {
 		return httpsig.KeyInfo{}, err
 	}
@@ -62,8 +62,8 @@ func (r *activityPubRequestKeyResolver) ResolveKey(ctx context.Context, info htt
 	}
 	remoteProfile.PublicKey = publicKeyPEM
 
-	if r.db != nil {
-		if _, err := remoteProfile.UpsertRemote(r.db); err != nil {
+	if r.profileRepo != nil {
+		if _, err := r.profileRepo.UpsertRemote(ctx, remoteProfile); err != nil {
 			return httpsig.KeyInfo{}, err
 		}
 	}
@@ -81,14 +81,13 @@ func (r *activityPubRequestKeyResolver) Actor() *vocab.Actor {
 	return r.actor
 }
 
-func (r *activityPubRequestKeyResolver) findRemoteProfile(actorIRI string) (*model.Profile, error) {
-	if r.db == nil {
+func (r *activityPubRequestKeyResolver) findRemoteProfile(ctx context.Context, actorIRI string) (*model.Profile, error) {
+	if r.profileRepo == nil {
 		return nil, nil
 	}
 
-	profile := &model.Profile{}
-	err := r.db.Where("url = ?", actorIRI).First(profile).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	profile, err := r.profileRepo.GetByURL(ctx, actorIRI)
+	if errors.Is(err, repository.ErrNotFound) {
 		return nil, nil
 	}
 	if err != nil {

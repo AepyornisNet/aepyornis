@@ -42,7 +42,7 @@ func makeDeliverActivityPubHandler(cfg *config.Config, logger *slog.Logger, deli
 
 		l := logger.With("entry_id", item.EntryID, "actor", item.ActorIRI)
 
-		u, err := userRepo.GetByID(item.UserID)
+		u, err := userRepo.GetByID(ctx, item.UserID)
 		if err != nil {
 			return fmt.Errorf("deliver_activitypub: get user %d: %w", item.UserID, err)
 		}
@@ -64,7 +64,7 @@ func makeDeliverActivityPubHandler(cfg *config.Config, logger *slog.Logger, deli
 			return fmt.Errorf("deliver_activitypub: send to %s: %w", item.ActorIRI, err)
 		}
 
-		if err := deliveryRepo.RecordDelivery(item.EntryID, item.ActorIRI); err != nil {
+		if err := deliveryRepo.RecordDelivery(deliverCtx, item.EntryID, item.ActorIRI); err != nil {
 			return fmt.Errorf("deliver_activitypub: record delivery: %w", err)
 		}
 

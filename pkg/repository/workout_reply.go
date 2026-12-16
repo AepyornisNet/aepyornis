@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"strings"
@@ -14,8 +15,8 @@ import (
 )
 
 type WorkoutReply interface {
-	ReplyByActorIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error
-	UpdateReplyByObjectIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error
+	ReplyByActorIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
+	UpdateReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
 	CreateLocalReply(workoutID, profileID uint64, content string) (*model.APStatus, error)
 	DeleteReplyByObjectIRI(workoutID uint64, objectIRI string) error
 	ResolveWorkoutIDByObjectIRI(objectIRI string) (uint64, error)
@@ -25,14 +26,18 @@ type WorkoutReply interface {
 }
 
 type workoutReplyRepository struct {
-	db *gorm.DB
+	db          *gorm.DB
+	profileRepo Profile
 }
 
 func NewWorkoutReply(injector do.Injector) (WorkoutReply, error) {
-	return &workoutReplyRepository{db: do.MustInvoke[*gorm.DB](injector)}, nil
+	return &workoutReplyRepository{
+		db:          do.MustInvoke[*gorm.DB](injector),
+		profileRepo: do.MustInvoke[Profile](injector),
+	}, nil
 }
 
-func (r *workoutReplyRepository) ReplyByActorIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error {
+func (r *workoutReplyRepository) ReplyByActorIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error {
 	if workoutID == 0 {
 		return errors.New("workout id is required")
 	}
@@ -53,10 +58,10 @@ func (r *workoutReplyRepository) ReplyByActorIRI(workoutID uint64, objectIRI, ac
 	}
 
 	profileURL := strings.TrimSpace(actorIRI)
-	profile, err := (&model.Profile{
+	profile, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{
 		DisplayName: strings.TrimSpace(actorName),
 		URL:         &profileURL,
-	}).UpsertRemote(r.db)
+	})
 	if err != nil {
 		return err
 	}
@@ -78,7 +83,7 @@ func (r *workoutReplyRepository) ReplyByActorIRI(workoutID uint64, objectIRI, ac
 	}).Create(reply).Error
 }
 
-func (r *workoutReplyRepository) UpdateReplyByObjectIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error {
+func (r *workoutReplyRepository) UpdateReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error {
 	if workoutID == 0 {
 		return errors.New("workout id is required")
 	}
@@ -99,10 +104,10 @@ func (r *workoutReplyRepository) UpdateReplyByObjectIRI(workoutID uint64, object
 	}
 
 	profileURL := strings.TrimSpace(actorIRI)
-	profile, err := (&model.Profile{
+	profile, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{
 		DisplayName: strings.TrimSpace(actorName),
 		URL:         &profileURL,
-	}).UpsertRemote(r.db)
+	})
 	if err != nil {
 		return err
 	}

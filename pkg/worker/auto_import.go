@@ -43,7 +43,7 @@ func makeAutoImportHandler(cfg *config.Config, db *gorm.DB, client *gue.Client, 
 }
 
 func autoImportForUser(ctx context.Context, db *gorm.DB, client *gue.Client, userRepo repository.User, l *slog.Logger, userID uint64) error {
-	u, err := userRepo.GetByID(userID)
+	u, err := userRepo.GetByID(ctx, userID)
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,17 +11,19 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/samber/do/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
-func defaultAPIUser(db *gorm.DB) *model.User {
-	u := defaultUser(db)
+func defaultAPIUser(t *testing.T, a *App) *model.User {
+	t.Helper()
+	u := defaultUser(t, a)
 	u.APIKey = "my-api-key"
 	u.APIActive = true
-	u.Save(db)
+	require.NoError(t, do.MustInvoke[repository.User](a.injector).Save(context.Background(), u))
 
 	return u
 }
@@ -47,7 +50,7 @@ func TestAPI_WhoAmI_V2(t *testing.T) { //nolint:funlen
 	e := a.echo
 	ts := httptest.NewServer(e)
 	url := ts.URL + "/api/v2/whoami"
-	u := defaultAPIUser(a.db)
+	u := defaultAPIUser(t, a)
 
 	t.Run("with valid authorization header", func(t *testing.T) {
 		client := &http.Client{}

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +11,8 @@ import (
 	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/config"
+	"github.com/AepyornisNet/aepyornis/pkg/db"
+	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
@@ -19,7 +22,6 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"golang.org/x/oauth2"
-	"gorm.io/gorm"
 )
 
 const (
@@ -53,7 +55,7 @@ type AuthController interface {
 
 type authController struct {
 	cfg                  *config.Config
-	db                   *gorm.DB
+	txm                  db.TxManager
 	sessionManager       *scs.SessionManager
 	userRepo             repository.User
 	sessionRepo          repository.AuthSession
@@ -65,7 +67,7 @@ type authController struct {
 func NewAuthController(injector do.Injector) AuthController {
 	return &authController{
 		cfg:                  do.MustInvoke[*config.Config](injector),
-		db:                   do.MustInvoke[*gorm.DB](injector),
+		txm:                  do.MustInvoke[db.TxManager](injector),
 		sessionManager:       do.MustInvoke[*scs.SessionManager](injector),
 		userRepo:             do.MustInvoke[repository.User](injector),
 		sessionRepo:          do.MustInvoke[repository.AuthSession](injector),
@@ -94,7 +96,7 @@ func (ac *authController) SignIn(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	storedUser, err := ac.userRepo.GetByEmail(req.Email)
+	storedUser, err := ac.userRepo.GetByEmail(c.Request().Context(), req.Email)
 	if err != nil || !storedUser.ValidLogin(req.Password) {
 		return renderApiError(c, http.StatusUnauthorized, ErrLoginFailed)
 	}
@@ -125,15 +127,15 @@ func (ac *authController) Refresh(c *echo.Context) error {
 		return renderApiError(c, http.StatusUnauthorized, dto.ErrNotAuthorized)
 	}
 
-	pair, session, err := ac.tokenService.RefreshTokens(refreshCookie.Value)
+	pair, session, err := ac.tokenService.RefreshTokens(c.Request().Context(), refreshCookie.Value)
 	if err != nil {
 		ac.clearAuthCookies(c)
 		return renderApiError(c, http.StatusUnauthorized, dto.ErrNotAuthorized)
 	}
 
-	user, err := ac.userRepo.GetByID(session.UserID)
+	user, err := ac.userRepo.GetByID(c.Request().Context(), session.UserID)
 	if err != nil || !user.IsActive() {
-		_ = ac.sessionRepo.RevokeSessionByID(session.UserID, session.ID, time.Now().UTC())
+		_ = ac.sessionRepo.RevokeSessionByID(c.Request().Context(), session.UserID, session.ID, time.Now().UTC())
 		ac.clearAuthCookies(c)
 		return renderApiError(c, http.StatusUnauthorized, dto.ErrNotAuthorized)
 	}
@@ -154,13 +156,13 @@ func (ac *authController) Refresh(c *echo.Context) error {
 // @Router       /auth/signout [post]
 func (ac *authController) SignOut(c *echo.Context) error {
 	if refreshCookie, err := c.Cookie(RefreshTokenCookieName); err == nil && strings.TrimSpace(refreshCookie.Value) != "" {
-		_ = ac.tokenService.RevokeByRefreshToken(refreshCookie.Value)
+		_ = ac.tokenService.RevokeByRefreshToken(c.Request().Context(), refreshCookie.Value)
 	}
 
 	if sid, ok := c.Get("auth_session_id").(string); ok && sid != "" {
 		u := currentUser(c)
 		if !u.IsAnonymous() {
-			_ = ac.sessionRepo.RevokeSessionByID(u.ID, sid, time.Now().UTC())
+			_ = ac.sessionRepo.RevokeSessionByID(c.Request().Context(), u.ID, sid, time.Now().UTC())
 		}
 	}
 
@@ -239,7 +241,7 @@ func (ac *authController) Register(c *echo.Context) error {
 		}
 	}
 
-	if err := u.Create(ac.db); err != nil {
+	if err := ac.userRepo.Create(c.Request().Context(), u); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -271,7 +273,7 @@ func (ac *authController) ListSessions(c *echo.Context) error {
 		return renderApiError(c, http.StatusUnauthorized, dto.ErrNotAuthorized)
 	}
 
-	sessions, err := ac.sessionRepo.ListActiveSessionsByUser(u.ID, time.Now().UTC())
+	sessions, err := ac.sessionRepo.ListActiveSessionsByUser(c.Request().Context(), u.ID, time.Now().UTC())
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -309,7 +311,7 @@ func (ac *authController) RevokeSession(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, errors.New("session id is required"))
 	}
 
-	if err := ac.sessionRepo.RevokeSessionByID(u.ID, sessionID, time.Now().UTC()); err != nil {
+	if err := ac.sessionRepo.RevokeSessionByID(c.Request().Context(), u.ID, sessionID, time.Now().UTC()); err != nil {
 		if errors.Is(err, repository.ErrSessionNotFound) {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -421,7 +423,7 @@ func (ac *authController) FediverseCallback(c *echo.Context) error {
 		return ac.handleFediverseLink(c, linkUserID, instanceHost, acct)
 	}
 
-	existingUser, err := ac.userRepo.GetByIdentity("fediverse", instanceHost, acct.ID)
+	existingUser, err := ac.userRepo.GetByIdentity(ctx, "fediverse", instanceHost, acct.ID)
 	if err == nil && existingUser != nil {
 		if !existingUser.IsActive() {
 			return c.Redirect(http.StatusFound, ac.loginErrorRedirect("Your account is not active yet"))
@@ -436,7 +438,7 @@ func (ac *authController) FediverseCallback(c *echo.Context) error {
 		return c.Redirect(http.StatusFound, ac.loginErrorRedirect("Registration is disabled"))
 	}
 
-	newUser, err := ac.registerFediverseUser(instanceHost, acct)
+	newUser, err := ac.registerFediverseUser(ctx, instanceHost, acct)
 	if err != nil {
 		return c.Redirect(http.StatusFound, ac.loginErrorRedirect("Failed to create account from Fediverse"))
 	}
@@ -473,7 +475,7 @@ func (ac *authController) UnlinkIdentity(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, errors.New("cannot unlink last authentication method without setting a password"))
 	}
 
-	if err := ac.sessionRepo.DeleteUserIdentity(u.ID, id); err != nil {
+	if err := ac.sessionRepo.DeleteUserIdentity(c.Request().Context(), u.ID, id); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -483,12 +485,13 @@ func (ac *authController) UnlinkIdentity(c *echo.Context) error {
 }
 
 func (ac *authController) handleFediverseLink(c *echo.Context, userID uint64, instanceHost string, acct *service.FediverseAccount) error {
-	user, err := ac.userRepo.GetByID(userID)
+	ctx := c.Request().Context()
+	user, err := ac.userRepo.GetByID(ctx, userID)
 	if err != nil || !user.IsActive() {
 		return c.Redirect(http.StatusFound, ac.loginErrorRedirect("User account not found or inactive"))
 	}
 
-	if existing, err := ac.sessionRepo.GetUserIdentity("fediverse", instanceHost, acct.ID); err == nil && existing != nil {
+	if existing, err := ac.sessionRepo.GetUserIdentity(ctx, "fediverse", instanceHost, acct.ID); err == nil && existing != nil {
 		if existing.UserID != user.ID {
 			return c.Redirect(http.StatusFound, ac.webPath("/profile?error="+url.QueryEscape("Fediverse account is already linked to another user")))
 		}
@@ -505,15 +508,15 @@ func (ac *authController) handleFediverseLink(c *echo.Context, userID uint64, in
 		AvatarURL:       acct.Avatar,
 		ProfileURL:      acct.URL,
 	}
-	if err := ac.sessionRepo.CreateUserIdentity(identity); err != nil {
+	if err := ac.sessionRepo.CreateUserIdentity(ctx, identity); err != nil {
 		return c.Redirect(http.StatusFound, ac.webPath("/profile?error="+url.QueryEscape("Failed to link Fediverse account")))
 	}
 
 	return c.Redirect(http.StatusFound, ac.webPath("/profile?fediverse_linked=1"))
 }
 
-func (ac *authController) registerFediverseUser(instanceHost string, acct *service.FediverseAccount) (*model.User, error) {
-	username := ac.uniqueUsername(acct.Username)
+func (ac *authController) registerFediverseUser(ctx context.Context, instanceHost string, acct *service.FediverseAccount) (*model.User, error) {
+	username := ac.uniqueUsername(ctx, acct.Username)
 	displayName := strings.TrimSpace(acct.DisplayName)
 	if displayName == "" {
 		displayName = username
@@ -538,8 +541,8 @@ func (ac *authController) registerFediverseUser(instanceHost string, acct *servi
 		}
 	}
 
-	err := ac.db.Transaction(func(tx *gorm.DB) error {
-		if err := u.Create(tx); err != nil {
+	err := ac.txm.WithTx(ctx, func(txCtx context.Context, _ *sqlc.Queries) error {
+		if err := ac.userRepo.Create(txCtx, u); err != nil {
 			return err
 		}
 		identity := &model.UserIdentity{
@@ -552,7 +555,7 @@ func (ac *authController) registerFediverseUser(instanceHost string, acct *servi
 			AvatarURL:       acct.Avatar,
 			ProfileURL:      acct.URL,
 		}
-		return tx.Create(identity).Error
+		return ac.sessionRepo.CreateUserIdentity(txCtx, identity)
 	})
 	if err != nil {
 		return nil, err
@@ -561,17 +564,17 @@ func (ac *authController) registerFediverseUser(instanceHost string, acct *servi
 	return u, nil
 }
 
-func (ac *authController) uniqueUsername(base string) string {
+func (ac *authController) uniqueUsername(ctx context.Context, base string) string {
 	clean := strings.TrimSpace(base)
 	if clean == "" {
 		clean = "user"
 	}
-	if _, err := ac.userRepo.GetByUsername(clean); err != nil {
+	if _, err := ac.userRepo.GetByUsername(ctx, clean); err != nil {
 		return clean
 	}
 	for range 5 {
 		candidate := clean + "_" + strings.ToLower(gorand.String(4, gorand.GetAlphaNumericPool()))
-		if _, err := ac.userRepo.GetByUsername(candidate); err != nil {
+		if _, err := ac.userRepo.GetByUsername(ctx, candidate); err != nil {
 			return candidate
 		}
 	}
@@ -579,7 +582,7 @@ func (ac *authController) uniqueUsername(base string) string {
 }
 
 func (ac *authController) issueWebSession(c *echo.Context, user *model.User) (*service.SessionTokenPair, error) {
-	pair, err := ac.tokenService.CreateSessionAndTokens(user, service.CreateSessionOptions{
+	pair, err := ac.tokenService.CreateSessionAndTokens(c.Request().Context(), user, service.CreateSessionOptions{
 		ClientName: "Web Browser",
 		UserAgent:  c.Request().UserAgent(),
 		IPAddress:  c.RealIP(),

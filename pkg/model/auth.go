@@ -2,8 +2,6 @@ package model
 
 import (
 	"time"
-
-	"gorm.io/datatypes"
 )
 
 // UserIdentity links an external Fediverse / OAuth provider account to a local User.
@@ -24,17 +22,13 @@ type UserIdentity struct {
 // OAuthClient represents a dynamically registered or configured OAuth 2.0 client.
 type OAuthClient struct {
 	Model
-	ClientID         string                      `gorm:"type:varchar(128);uniqueIndex;not null" json:"client_id"`
-	ClientName       string                      `gorm:"type:varchar(255);not null" json:"client_name"`
-	ClientURI        string                      `gorm:"type:text" json:"client_uri"`
-	RedirectURIs     datatypes.JSONSlice[string] `gorm:"not null" json:"redirect_uris"`
-	Scopes           string                      `gorm:"type:text;not null" json:"scopes"`
-	IsPublic         bool                        `gorm:"not null;default:true" json:"is_public"`
-	ClientSecretHash string                      `gorm:"type:varchar(128)" json:"-"`
-}
-
-func (OAuthClient) TableName() string {
-	return "oauth_clients"
+	ClientID         string   `gorm:"type:varchar(128);uniqueIndex;not null" json:"client_id"`
+	ClientName       string   `gorm:"type:varchar(255);not null" json:"client_name"`
+	ClientURI        string   `gorm:"type:text" json:"client_uri"`
+	RedirectURIs     []string `gorm:"not null" json:"redirect_uris"`
+	Scopes           string   `gorm:"type:text;not null" json:"scopes"`
+	IsPublic         bool     `gorm:"not null;default:true" json:"is_public"`
+	ClientSecretHash string   `gorm:"type:varchar(128)" json:"-"`
 }
 
 // OAuthAuthorizationCode represents a short-lived single-use OAuth 2.0 authorization code with PKCE.
@@ -51,10 +45,6 @@ type OAuthAuthorizationCode struct {
 	UsedAt              *time.Time `gorm:""`
 
 	User *User `gorm:"foreignKey:UserID;constraint:OnDelete:CASCADE"`
-}
-
-func (OAuthAuthorizationCode) TableName() string {
-	return "oauth_authorization_codes"
 }
 
 // AuthSession represents a revocable login session and rotating refresh token family

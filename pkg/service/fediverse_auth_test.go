@@ -27,7 +27,7 @@ func newMemoryFederatedRepo() *memoryFederatedRepo {
 	}
 }
 
-func (m *memoryFederatedRepo) GetFederatedProviderApp(provider, instance string) (*model.FederatedProviderApp, error) {
+func (m *memoryFederatedRepo) GetFederatedProviderApp(_ context.Context, provider, instance string) (*model.FederatedProviderApp, error) {
 	app, ok := m.apps[provider+":"+instance]
 	if !ok {
 		return nil, assert.AnError
@@ -35,7 +35,7 @@ func (m *memoryFederatedRepo) GetFederatedProviderApp(provider, instance string)
 	return app, nil
 }
 
-func (m *memoryFederatedRepo) CreateFederatedProviderApp(app *model.FederatedProviderApp) error {
+func (m *memoryFederatedRepo) CreateFederatedProviderApp(_ context.Context, app *model.FederatedProviderApp) error {
 	m.apps[app.Provider+":"+app.Instance] = app
 	return nil
 }

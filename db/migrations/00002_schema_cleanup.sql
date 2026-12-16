@@ -215,3 +215,8 @@ ALTER TABLE route_segment_matches DROP CONSTRAINT IF EXISTS fk_route_segments_ro
 ALTER TABLE route_segment_matches
     ADD CONSTRAINT fk_route_segments_route_segment_matches
     FOREIGN KEY (route_segment_id) REFERENCES route_segments(id) ON DELETE CASCADE;
+
+-- Enforce unique local profile usernames when domain is NULL.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_local_username
+    ON profiles (username)
+    WHERE domain IS NULL;

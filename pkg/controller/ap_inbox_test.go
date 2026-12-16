@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -25,10 +26,10 @@ func createTestDB(t *testing.T) *gorm.DB {
 }
 
 func TestApInbox_AcceptFollowActivity(t *testing.T) {
-	db := createTestDB(t)
+	db, pool := createTestDBAndPool(t)
 
 	injector := do.New(repository.Package, service.Package)
-	do.ProvideValue(injector, db)
+	provideTestDB(injector, db, pool)
 	do.ProvideValue(injector, slognil.NewLogger())
 	ctrl := NewApInboxController(injector)
 
@@ -43,8 +44,7 @@ func TestApInbox_AcceptFollowActivity(t *testing.T) {
 		},
 		Profile: model.Profile{Username: "admin", DisplayName: "Admin"},
 	}
-	localUser.SetDB(db)
-	require.NoError(t, localUser.Create(db))
+	createTestUser(t, db, localUser)
 
 	remoteActorIRI := "https://wt-ap2.test/ap/users/admin"
 	remoteProfile := &model.Profile{
@@ -54,7 +54,7 @@ func TestApInbox_AcceptFollowActivity(t *testing.T) {
 		URL:         func() *string { u := remoteActorIRI; return &u }(),
 		InboxURL:    func() *string { u := remoteActorIRI + "/inbox"; return &u }(),
 	}
-	_, err := do.MustInvoke[repository.Follower](injector).UpsertFollowingRequest(localUser.Profile.ID, remoteProfile)
+	_, err := do.MustInvoke[repository.Follower](injector).UpsertFollowingRequest(context.Background(), localUser.Profile.ID, remoteProfile)
 	require.NoError(t, err)
 
 	payload := []byte(`{
@@ -83,7 +83,7 @@ func TestApInbox_AcceptFollowActivity(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusAccepted, rec.Code)
 
-	savedRemoteProfile, err := remoteProfile.UpsertRemote(db)
+	savedRemoteProfile, err := do.MustInvoke[repository.Profile](injector).UpsertRemote(context.Background(), remoteProfile)
 	require.NoError(t, err)
 	approved, err := do.MustInvoke[repository.Follower](injector).IsFollowingApproved(localUser.Profile.ID, savedRemoteProfile.ID)
 	require.NoError(t, err)
@@ -91,10 +91,10 @@ func TestApInbox_AcceptFollowActivity(t *testing.T) {
 }
 
 func TestApInbox_CreateRemoteWorkoutActivity(t *testing.T) {
-	db := createTestDB(t)
+	db, pool := createTestDBAndPool(t)
 
 	injector := do.New(repository.Package, service.Package)
-	do.ProvideValue(injector, db)
+	provideTestDB(injector, db, pool)
 	do.ProvideValue(injector, slognil.NewLogger())
 	ctrl := NewApInboxController(injector)
 
@@ -109,8 +109,7 @@ func TestApInbox_CreateRemoteWorkoutActivity(t *testing.T) {
 		},
 		Profile: model.Profile{Username: "admin", DisplayName: "Admin"},
 	}
-	localUser.SetDB(db)
-	require.NoError(t, localUser.Create(db))
+	createTestUser(t, db, localUser)
 
 	remoteActorIRI := "https://wt-ap2.test/ap/users/admin"
 	payload := []byte(`{

@@ -52,7 +52,7 @@ func (a *App) ValidateAPIKeyMiddleware(c *echo.Context, key string, source middl
 	}
 
 	// 2. Fallback: validate as static per-user API key
-	u, err := do.MustInvoke[repository.User](a.injector).GetByAPIKey(token)
+	u, err := do.MustInvoke[repository.User](a.injector).GetByAPIKey(c.Request().Context(), token)
 	if err != nil {
 		return false, dto.ErrInvalidAPIKey
 	}
@@ -68,7 +68,7 @@ func (a *App) ValidateAPIKeyMiddleware(c *echo.Context, key string, source middl
 
 func (a *App) authenticateAccessToken(c *echo.Context, rawToken string) bool {
 	tokenSvc := do.MustInvoke[service.TokenService](a.injector)
-	claims, session, err := tokenSvc.ValidateAccessToken(rawToken)
+	claims, session, err := tokenSvc.ValidateAccessToken(c.Request().Context(), rawToken)
 	if err != nil {
 		return false
 	}
@@ -78,7 +78,7 @@ func (a *App) authenticateAccessToken(c *echo.Context, rawToken string) bool {
 		return false
 	}
 
-	u, err := do.MustInvoke[repository.User](a.injector).GetByID(userID)
+	u, err := do.MustInvoke[repository.User](a.injector).GetByID(c.Request().Context(), userID)
 	if err != nil || !u.IsActive() {
 		return false
 	}

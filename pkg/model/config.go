@@ -1,10 +1,7 @@
 package model
 
 import (
-	"errors"
 	"reflect"
-
-	"gorm.io/gorm"
 )
 
 type Config struct {
@@ -59,34 +56,13 @@ type EnvConfig struct {
 	PrivacyPath          string `mapstructure:"privacy_path" gorm:"-"`            // Path to folder containing Privacy Policy HTML files
 }
 
-func getConfig(db *gorm.DB) (*Config, error) {
-	var c Config
-
-	if err := db.Model(&Config{}).First(&c).Error; err != nil {
-		return nil, err
+// CopyFrom copies all fields from one Config to another where the destination field
+// is the zero value (false, 0, "").
+func (c *Config) CopyFrom(from *Config) {
+	if from == nil {
+		return
 	}
 
-	return &c, nil
-}
-
-func (c *Config) UpdateFromDatabase(db *gorm.DB) error {
-	dbConfig, err := getConfig(db)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil
-		}
-
-		return err
-	}
-
-	c.copy(dbConfig)
-
-	return nil
-}
-
-// copy copies all fields from one Config to another, if the destination field
-// is the zero value (false, 0, "")
-func (c *Config) copy(from *Config) {
 	v := reflect.ValueOf(c).Elem()
 	vFrom := reflect.ValueOf(from).Elem()
 	n := v.Type().NumField()
@@ -96,18 +72,4 @@ func (c *Config) copy(from *Config) {
 			v.Field(i).Set(vFrom.Field(i))
 		}
 	}
-}
-
-func (c *Config) Save(db *gorm.DB) error {
-	realCnf, err := getConfig(db)
-	if err != nil {
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-	} else {
-		c.ID = realCnf.ID
-		c.CreatedAt = realCnf.CreatedAt
-	}
-
-	return db.Save(c).Error
 }

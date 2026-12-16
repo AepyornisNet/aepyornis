@@ -105,7 +105,7 @@ func TestGetWorkoutPowerIntervalRecordsWithRank(t *testing.T) {
 	db := createMemoryDB(t)
 
 	u := defaultUser()
-	require.NoError(t, u.Save(db))
+	require.NoError(t, createUserForTest(db, u))
 
 	w1 := &Workout{
 		ProfileID: u.Profile.ID,
@@ -204,7 +204,7 @@ func TestWorkout_UpdateRecords_Power(t *testing.T) {
 	db := createMemoryDB(t)
 
 	u := defaultUser()
-	require.NoError(t, u.Save(db))
+	require.NoError(t, createUserForTest(db, u))
 
 	now := time.Now()
 	records := make([]WorkoutRecord, 30)
@@ -251,7 +251,7 @@ func TestUser_GetRecords_Power(t *testing.T) {
 
 	u := defaultUser()
 	u.db = db
-	require.NoError(t, u.Save(db))
+	require.NoError(t, createUserForTest(db, u))
 
 	w := &Workout{
 		ProfileID: u.Profile.ID,

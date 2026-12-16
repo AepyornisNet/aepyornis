@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -16,7 +17,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
-	"gorm.io/datatypes"
 )
 
 const oauthCodeTTL = 5 * time.Minute
@@ -93,11 +93,11 @@ func (oc *oauthController) RegisterClient(c *echo.Context) error {
 		ClientID:     clientID,
 		ClientName:   strings.TrimSpace(req.ClientName),
 		ClientURI:    strings.TrimSpace(req.ClientURI),
-		RedirectURIs: datatypes.NewJSONSlice(cleanURIs),
+		RedirectURIs: cleanURIs,
 		Scopes:       scopes,
 		IsPublic:     true,
 	}
-	if err := oc.sessionRepo.CreateOAuthClient(client); err != nil {
+	if err := oc.sessionRepo.CreateOAuthClient(c.Request().Context(), client); err != nil {
 		return oc.oauthError(c, http.StatusInternalServerError, "server_error", "failed to register client")
 	}
 
@@ -121,7 +121,7 @@ func (oc *oauthController) GetClientInfo(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, errors.New("client_id is required"))
 	}
 
-	client, err := oc.sessionRepo.GetOAuthClientByID(clientID)
+	client, err := oc.sessionRepo.GetOAuthClientByID(c.Request().Context(), clientID)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, errors.New("oauth client not found"))
 	}
@@ -148,7 +148,7 @@ func (oc *oauthController) AuthorizeGet(c *echo.Context) error {
 	scope := strings.TrimSpace(c.QueryParam("scope"))
 	state := strings.TrimSpace(c.QueryParam("state"))
 
-	client, err := oc.validateAuthorizeParams(clientID, redirectURI, responseType, codeChallenge, codeChallengeMethod)
+	client, err := oc.validateAuthorizeParams(c.Request().Context(), clientID, redirectURI, responseType, codeChallenge, codeChallengeMethod)
 	if err != nil {
 		return c.String(http.StatusBadRequest, err.Error())
 	}
@@ -192,7 +192,7 @@ func (oc *oauthController) AuthorizeApprove(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	client, err := oc.validateAuthorizeParams(req.ClientID, req.RedirectURI, "code", req.CodeChallenge, req.CodeChallengeMethod)
+	client, err := oc.validateAuthorizeParams(c.Request().Context(), req.ClientID, req.RedirectURI, "code", req.CodeChallenge, req.CodeChallengeMethod)
 	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
@@ -217,7 +217,7 @@ func (oc *oauthController) AuthorizeApprove(c *echo.Context) error {
 		CodeChallengeMethod: req.CodeChallengeMethod,
 		ExpiresAt:           time.Now().UTC().Add(oauthCodeTTL),
 	}
-	if err := oc.sessionRepo.CreateAuthCode(authCode); err != nil {
+	if err := oc.sessionRepo.CreateAuthCode(c.Request().Context(), authCode); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -266,7 +266,7 @@ func (oc *oauthController) Revoke(c *echo.Context) error {
 		return oc.oauthError(c, http.StatusBadRequest, "invalid_request", "token is required")
 	}
 
-	_ = oc.tokenService.RevokeByRefreshToken(req.Token)
+	_ = oc.tokenService.RevokeByRefreshToken(c.Request().Context(), req.Token)
 	return c.NoContent(http.StatusOK)
 }
 
@@ -275,12 +275,12 @@ func (oc *oauthController) handleAuthorizationCodeGrant(c *echo.Context, req *dt
 		return oc.oauthError(c, http.StatusBadRequest, "invalid_request", "missing required authorization_code parameters")
 	}
 
-	client, err := oc.sessionRepo.GetOAuthClientByID(req.ClientID)
+	client, err := oc.sessionRepo.GetOAuthClientByID(c.Request().Context(), req.ClientID)
 	if err != nil {
 		return oc.oauthError(c, http.StatusUnauthorized, "invalid_client", "unknown client_id")
 	}
 
-	authCode, err := oc.sessionRepo.ConsumeAuthCode(oc.tokenService.HashToken(req.Code), time.Now().UTC())
+	authCode, err := oc.sessionRepo.ConsumeAuthCode(c.Request().Context(), oc.tokenService.HashToken(req.Code), time.Now().UTC())
 	if err != nil {
 		return oc.oauthError(c, http.StatusBadRequest, "invalid_grant", "authorization code is invalid or expired")
 	}
@@ -293,13 +293,13 @@ func (oc *oauthController) handleAuthorizationCodeGrant(c *echo.Context, req *dt
 		return oc.oauthError(c, http.StatusBadRequest, "invalid_grant", "PKCE verification failed")
 	}
 
-	user, err := oc.userRepo.GetByID(authCode.UserID)
+	user, err := oc.userRepo.GetByID(c.Request().Context(), authCode.UserID)
 	if err != nil || !user.IsActive() {
 		return oc.oauthError(c, http.StatusBadRequest, "invalid_grant", "user account is inactive")
 	}
 
 	clientID := client.ClientID
-	pair, err := oc.tokenService.CreateSessionAndTokens(user, service.CreateSessionOptions{
+	pair, err := oc.tokenService.CreateSessionAndTokens(c.Request().Context(), user, service.CreateSessionOptions{
 		ClientID:   &clientID,
 		ClientName: client.ClientName,
 		UserAgent:  c.Request().UserAgent(),
@@ -324,19 +324,19 @@ func (oc *oauthController) handleRefreshTokenGrant(c *echo.Context, req *dto.OAu
 		return oc.oauthError(c, http.StatusBadRequest, "invalid_request", "refresh_token is required")
 	}
 
-	pair, session, err := oc.tokenService.RefreshTokens(req.RefreshToken)
+	pair, session, err := oc.tokenService.RefreshTokens(c.Request().Context(), req.RefreshToken)
 	if err != nil {
 		return oc.oauthError(c, http.StatusBadRequest, "invalid_grant", "refresh_token is invalid or revoked")
 	}
 
 	if req.ClientID != "" && session.ClientID != nil && *session.ClientID != req.ClientID {
-		_ = oc.sessionRepo.RevokeSessionByID(session.UserID, session.ID, time.Now().UTC())
+		_ = oc.sessionRepo.RevokeSessionByID(c.Request().Context(), session.UserID, session.ID, time.Now().UTC())
 		return oc.oauthError(c, http.StatusBadRequest, "invalid_grant", "client_id mismatch")
 	}
 
-	user, err := oc.userRepo.GetByID(session.UserID)
+	user, err := oc.userRepo.GetByID(c.Request().Context(), session.UserID)
 	if err != nil || !user.IsActive() {
-		_ = oc.sessionRepo.RevokeSessionByID(session.UserID, session.ID, time.Now().UTC())
+		_ = oc.sessionRepo.RevokeSessionByID(c.Request().Context(), session.UserID, session.ID, time.Now().UTC())
 		return oc.oauthError(c, http.StatusBadRequest, "invalid_grant", "user account is inactive")
 	}
 
@@ -349,7 +349,7 @@ func (oc *oauthController) handleRefreshTokenGrant(c *echo.Context, req *dto.OAu
 	})
 }
 
-func (oc *oauthController) validateAuthorizeParams(clientID, redirectURI, responseType, codeChallenge, method string) (*model.OAuthClient, error) {
+func (oc *oauthController) validateAuthorizeParams(ctx context.Context, clientID, redirectURI, responseType, codeChallenge, method string) (*model.OAuthClient, error) {
 	if clientID == "" {
 		return nil, errors.New("client_id is required")
 	}
@@ -360,7 +360,7 @@ func (oc *oauthController) validateAuthorizeParams(clientID, redirectURI, respon
 		return nil, errors.New("PKCE code_challenge with S256 method is required")
 	}
 
-	client, err := oc.sessionRepo.GetOAuthClientByID(clientID)
+	client, err := oc.sessionRepo.GetOAuthClientByID(ctx, clientID)
 	if err != nil {
 		return nil, errors.New("unknown client_id")
 	}
@@ -374,12 +374,12 @@ func (oc *oauthController) validateAuthorizeParams(clientID, redirectURI, respon
 
 func (oc *oauthController) hasAuthenticatedCookie(c *echo.Context) bool {
 	if accessCookie, err := c.Cookie(AccessTokenCookieName); err == nil && strings.TrimSpace(accessCookie.Value) != "" {
-		if _, _, err := oc.tokenService.ValidateAccessToken(accessCookie.Value); err == nil {
+		if _, _, err := oc.tokenService.ValidateAccessToken(c.Request().Context(), accessCookie.Value); err == nil {
 			return true
 		}
 	}
 	if refreshCookie, err := c.Cookie(RefreshTokenCookieName); err == nil && strings.TrimSpace(refreshCookie.Value) != "" {
-		if sess, err := oc.sessionRepo.GetSessionByRefreshHash(oc.tokenService.HashToken(refreshCookie.Value)); err == nil && sess.IsActive(time.Now().UTC()) {
+		if sess, err := oc.sessionRepo.GetSessionByRefreshHash(c.Request().Context(), oc.tokenService.HashToken(refreshCookie.Value)); err == nil && sess.IsActive(time.Now().UTC()) {
 			return true
 		}
 	}

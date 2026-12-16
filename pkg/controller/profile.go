@@ -18,7 +18,6 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/vgarvardt/gue/v6"
-	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
 
@@ -40,6 +39,8 @@ var ErrCurrentPasswordIncorrect = errors.New("current password is incorrect")
 type profileController struct {
 	cfg          *config.Config
 	db           *gorm.DB
+	userRepo     repository.User
+	profileRepo  repository.Profile
 	followerRepo repository.Follower
 	logger       *slog.Logger
 	client       *gue.Client
@@ -51,6 +52,8 @@ func NewProfileController(injector do.Injector) ProfileController {
 	return &profileController{
 		cfg:          do.MustInvoke[*config.Config](injector),
 		db:           do.MustInvoke[*gorm.DB](injector),
+		userRepo:     do.MustInvoke[repository.User](injector),
+		profileRepo:  do.MustInvoke[repository.Profile](injector),
 		followerRepo: do.MustInvoke[repository.Follower](injector),
 		logger:       do.MustInvoke[*slog.Logger](injector),
 		client:       do.MustInvoke[*gue.Client](injector),
@@ -114,7 +117,7 @@ func (pc *profileController) UpdateProfile(c *echo.Context) error {
 		if err != nil {
 			return renderApiError(c, http.StatusBadRequest, err)
 		}
-		bd := datatypes.Date(t)
+		bd := model.DateFromTime(t)
 		user.Profile.Birthdate = &bd
 	} else {
 		user.Profile.Birthdate = nil
@@ -156,11 +159,7 @@ func (pc *profileController) UpdateProfile(c *echo.Context) error {
 	userID := user.ID
 	user.Profile.UserID = &userID
 
-	if err := user.Profile.Save(pc.db); err != nil {
-		return renderApiError(c, http.StatusInternalServerError, err)
-	}
-
-	if err := user.Save(pc.db); err != nil {
+	if err := pc.userRepo.Save(c.Request().Context(), user); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -211,7 +210,7 @@ func (pc *profileController) ChangePassword(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	if err := user.Save(pc.db); err != nil {
+	if err := pc.userRepo.Save(c.Request().Context(), user); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -237,7 +236,7 @@ func (pc *profileController) ResetAPIKey(c *echo.Context) error {
 
 	user.GenerateAPIKey(true)
 
-	if err := user.Save(pc.db); err != nil {
+	if err := pc.userRepo.Save(c.Request().Context(), user); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -273,7 +272,7 @@ func (pc *profileController) EnableActivityPub(c *echo.Context) error {
 		}
 	}
 
-	if err := user.Save(pc.db); err != nil {
+	if err := pc.userRepo.Save(c.Request().Context(), user); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -373,7 +372,7 @@ func (pc *profileController) RefreshWorkouts(c *echo.Context) error {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	if err := user.Profile.MarkWorkoutsDirty(db); err != nil {
+	if err := pc.profileRepo.MarkWorkoutsDirty(c.Request().Context(), user.Profile.ID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -432,7 +431,7 @@ func (pc *profileController) UpdateVersion(c *echo.Context) error {
 	}
 
 	u.LastVersion = v.Sha
-	if err := u.Save(pc.db); err != nil {
+	if err := pc.userRepo.Save(c.Request().Context(), u); err != nil {
 		return c.String(http.StatusInternalServerError, err.Error())
 	}
 

@@ -831,7 +831,7 @@ func (wc *workoutController) GetWorkoutCalendar(c *echo.Context) error {
 		if host == "" {
 			host = c.Request().Host
 		}
-		targetUser, err = wc.userRepo.GetByHandle(handle, host)
+		targetUser, err = wc.userRepo.GetByHandle(c.Request().Context(), handle, host)
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -1079,7 +1079,7 @@ func (wc *workoutController) createWorkoutManual(c *echo.Context, user *model.Us
 	workout.ProfileID = user.Profile.ID
 	workout.Creator = "web-interface"
 
-	equipment, err := wc.equipmentRepo.GetByUserIDs(user.Profile.ID, d.EquipmentIDs)
+	equipment, err := wc.equipmentRepo.GetByProfileIDs(c.Request().Context(), user.Profile.ID, d.EquipmentIDs)
 	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
@@ -1156,7 +1156,7 @@ func (wc *workoutController) GetRecentWorkouts(c *echo.Context) error {
 		if host == "" {
 			host = c.Request().Host
 		}
-		targetUser, err := wc.userRepo.GetByHandle(handle, host)
+		targetUser, err := wc.userRepo.GetByHandle(c.Request().Context(), handle, host)
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -1307,7 +1307,7 @@ func (wc *workoutController) UpdateWorkout(c *echo.Context) error {
 	}
 
 	if d.EquipmentIDs != nil {
-		equipment, err := wc.equipmentRepo.GetByUserIDs(user.ID, d.EquipmentIDs)
+		equipment, err := wc.equipmentRepo.GetByProfileIDs(c.Request().Context(), user.Profile.ID, d.EquipmentIDs)
 		if err != nil {
 			return renderApiError(c, http.StatusBadRequest, err)
 		}
@@ -1694,7 +1694,7 @@ func (wc *workoutController) AddEquipmentToWorkouts(c *echo.Context) error {
 	}
 
 	// Fetch equipment
-	equipment, err := wc.equipmentRepo.GetByUserIDs(user.Profile.ID, req.EquipmentIDs)
+	equipment, err := wc.equipmentRepo.GetByProfileIDs(c.Request().Context(), user.Profile.ID, req.EquipmentIDs)
 	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}

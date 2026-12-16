@@ -7,28 +7,30 @@ import (
 	"testing"
 
 	"github.com/AepyornisNet/aepyornis/pkg/config"
+	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 func TestActivityPubProfileService_GetByActorIRIReturnsExistingProfile(t *testing.T) {
-	db := createActivityPubProfileTestDB(t)
+	injector, profileRepo := createActivityPubProfileTestInjector(t)
 
 	actorURL := "https://remote.example/ap/users/alice"
 	avatarURL := actorURL + "/avatar.png"
-	profile, err := (&model.Profile{
+	profile, err := profileRepo.UpsertRemote(context.Background(), &model.Profile{
 		Username:        "alice",
 		DisplayName:     "Alice",
 		URL:             &actorURL,
 		AvatarRemoteURL: &avatarURL,
-	}).UpsertRemote(db)
+	})
 	require.NoError(t, err)
 
-	svc := createActivityPubProfileService(t, db)
+	svc, err := NewActivityPubProfileService(injector)
+	require.NoError(t, err)
 	resolved, err := svc.GetByActorIRI(context.Background(), actorURL)
 
 	require.NoError(t, err)
@@ -40,7 +42,7 @@ func TestActivityPubProfileService_GetByActorIRIReturnsExistingProfile(t *testin
 }
 
 func TestActivityPubProfileService_GetByActorIRIFetchesAndPersistsProfile(t *testing.T) {
-	db := createActivityPubProfileTestDB(t)
+	injector, profileRepo := createActivityPubProfileTestInjector(t)
 
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +69,8 @@ func TestActivityPubProfileService_GetByActorIRIFetchesAndPersistsProfile(t *tes
 	}))
 	defer server.Close()
 
-	svc := createActivityPubProfileService(t, db)
+	svc, err := NewActivityPubProfileService(injector)
+	require.NoError(t, err)
 	actorURL := server.URL + "/ap/users/alice"
 	resolved, err := svc.GetByActorIRI(context.Background(), actorURL)
 
@@ -78,27 +81,19 @@ func TestActivityPubProfileService_GetByActorIRIFetchesAndPersistsProfile(t *tes
 	require.NotNil(t, resolved.AvatarRemoteURL)
 	assert.Equal(t, server.URL+"/media/alice.png", *resolved.AvatarRemoteURL)
 
-	stored := &model.Profile{}
-	require.NoError(t, db.Where("url = ?", actorURL).First(stored).Error)
+	stored, err := profileRepo.GetByURL(context.Background(), actorURL)
+	require.NoError(t, err)
 	assert.Equal(t, resolved.ID, stored.ID)
 }
 
-func createActivityPubProfileService(t *testing.T, db *gorm.DB) ActivityPubProfileService {
+func createActivityPubProfileTestInjector(t *testing.T) (do.Injector, repository.Profile) {
 	t.Helper()
 
-	injector := do.New(Package)
-	do.ProvideValue(injector, db)
+	pool := dbpkg.TestPool(t)
+	injector := do.New(Package, repository.Package)
+	dbpkg.Provide(injector, pool)
 	do.ProvideValue(injector, &config.Config{})
 	do.ProvideValue(injector, echo.New())
 
-	svc, err := NewActivityPubProfileService(injector)
-	require.NoError(t, err)
-
-	return svc
-}
-
-func createActivityPubProfileTestDB(t *testing.T) *gorm.DB {
-	t.Helper()
-
-	return model.TestDB(t)
+	return injector, do.MustInvoke[repository.Profile](injector)
 }

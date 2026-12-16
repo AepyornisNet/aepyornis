@@ -1,15 +1,33 @@
 package repository
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/fsouza/slognil"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/samber/do/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
+
+func createRepositoryDBAndPool(t *testing.T) (*gorm.DB, *pgxpool.Pool) {
+	t.Helper()
+
+	dsn := model.TestDBURL(t)
+	pool, err := pgxpool.New(context.Background(), dsn)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+
+	db, err := model.ConnectExisting("postgres", dsn, true, slognil.NewLogger())
+	require.NoError(t, err)
+
+	return db, pool
+}
 
 func createRepositoryWorkout(t *testing.T, db *gorm.DB, dbUser *model.User) *model.Workout {
 	t.Helper()
@@ -30,15 +48,16 @@ func createRepositoryWorkout(t *testing.T, db *gorm.DB, dbUser *model.User) *mod
 }
 
 func TestWorkoutLikeRepository_LikeByUserAndMaps(t *testing.T) {
-	db := createRepositoryMemoryDB(t)
-	owner := createRepositoryUser(t, db, "likes-owner", "Likes Owner", "likes-owner-key")
-	liker := createRepositoryUser(t, db, "likes-liker", "Likes Liker", "likes-liker-key")
+	db, pool := createRepositoryDBAndPool(t)
+	injector := do.New(Package)
+	dbpkg.Provide(injector, pool)
+	do.ProvideValue(injector, db)
+	userRepo := do.MustInvoke[User](injector)
+	owner := createRepositoryUser(t, userRepo, "likes-owner", "Likes Owner", "likes-owner-key")
+	liker := createRepositoryUser(t, userRepo, "likes-liker", "Likes Liker", "likes-liker-key")
 	workout := createRepositoryWorkout(t, db, owner)
 
-	injector := do.New()
-	do.ProvideValue(injector, db)
-	repo, err := NewWorkoutLike(injector)
-	require.NoError(t, err)
+	repo := do.MustInvoke[WorkoutLike](injector)
 
 	require.NoError(t, repo.LikeByProfile(workout.ID, liker.Profile.ID))
 	require.NoError(t, repo.LikeByProfile(workout.ID, liker.Profile.ID))
@@ -63,18 +82,19 @@ func TestWorkoutLikeRepository_LikeByUserAndMaps(t *testing.T) {
 }
 
 func TestWorkoutLikeRepository_LikeByActorAndUndo(t *testing.T) {
-	db := createRepositoryMemoryDB(t)
-	owner := createRepositoryUser(t, db, "likes-owner-actor", "Likes Owner Actor", "likes-owner-actor-key")
+	db, pool := createRepositoryDBAndPool(t)
+	injector := do.New(Package)
+	dbpkg.Provide(injector, pool)
+	do.ProvideValue(injector, db)
+	userRepo := do.MustInvoke[User](injector)
+	owner := createRepositoryUser(t, userRepo, "likes-owner-actor", "Likes Owner Actor", "likes-owner-actor-key")
 	workout := createRepositoryWorkout(t, db, owner)
 
-	injector := do.New()
-	do.ProvideValue(injector, db)
-	repo, err := NewWorkoutLike(injector)
-	require.NoError(t, err)
+	repo := do.MustInvoke[WorkoutLike](injector)
 	actorIRI := "https://remote.example/users/runner"
 
-	require.NoError(t, repo.LikeByActorIRI(workout.ID, actorIRI))
-	require.NoError(t, repo.LikeByActorIRI(workout.ID, actorIRI))
+	require.NoError(t, repo.LikeByActorIRI(context.Background(), workout.ID, actorIRI))
+	require.NoError(t, repo.LikeByActorIRI(context.Background(), workout.ID, actorIRI))
 
 	likes, err := repo.ListByWorkoutID(workout.ID)
 	require.NoError(t, err)

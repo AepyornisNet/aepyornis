@@ -59,7 +59,7 @@ func (a *App) setUser(c *echo.Context) error {
 		return ErrInvalidJWTToken
 	}
 
-	dbUser, err := do.MustInvoke[repository.User](a.injector).GetByEmail(email)
+	dbUser, err := do.MustInvoke[repository.User](a.injector).GetByEmail(c.Request().Context(), email)
 	if err != nil {
 		return ErrInvalidJWTToken
 	}

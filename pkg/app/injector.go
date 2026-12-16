@@ -5,7 +5,6 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
-	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/version"
@@ -26,9 +25,7 @@ func newInjector(
 	gueClient *gue.Client,
 ) do.Injector {
 	injector := do.New(repository.Package, service.Package)
-	do.ProvideValue(injector, pool)
-	do.ProvideValue(injector, sqlc.New(pool))
-	do.ProvideValue(injector, dbpkg.NewTxManager(pool))
+	dbpkg.Provide(injector, pool)
 	do.ProvideValue(injector, db)
 	do.ProvideValue(injector, cfg)
 	do.ProvideValue(injector, v)

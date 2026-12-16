@@ -3,46 +3,26 @@ package model
 import (
 	"slices"
 	"time"
-
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type Equipment struct {
-	db *gorm.DB
 	Model
 
-	Name        string        `gorm:"not null;uniqueIndex" json:"name" form:"name"`                             // The name of the gear
-	Description string        `gorm:"" json:"description" form:"description"`                                   // More information about the equipment
+	Name        string        `json:"name" form:"name"`                                                         // The name of the gear
+	Description string        `json:"description" form:"description"`                                           // More information about the equipment
 	DefaultFor  []WorkoutType `gorm:"serializer:json;column:default_for" form:"default_for" json:"default_for"` // Which workout types to add this equipment by default
 
 	Workouts []Workout `gorm:"many2many:workout_equipment" json:"workouts"`
 
 	Profile   Profile `json:"profile"`
-	ProfileID uint64  `gorm:"not null;index" json:"profileID"` // The ID of the profile who owns the workout
+	ProfileID uint64  `json:"profileID"` // The ID of the profile who owns the equipment
 
-	Active bool   `gorm:"default:true" json:"active" form:"active"` // Whether this equipment is active
-	Notes  string `json:"notes" form:"notes"`                       // The notes associated with the equipment, in markdown
+	Active bool   `json:"active" form:"active"` // Whether this equipment is active
+	Notes  string `json:"notes" form:"notes"`   // The notes associated with the equipment, in markdown
 }
 
 func (e *Equipment) ValidFor(wt *WorkoutType) bool {
 	return slices.Contains(e.DefaultFor, *wt)
-}
-
-func (e *Equipment) Delete(db *gorm.DB) error {
-	if err := db.Model(e).Association("Workouts").Clear(); err != nil {
-		return err
-	}
-
-	return db.Select("workout_equipment").Delete(e).Error
-}
-
-func (e *Equipment) Save(db *gorm.DB) error {
-	return db.Omit(clause.Associations).Save(e).Error
-}
-
-func (e *Equipment) SetDB(db *gorm.DB) {
-	e.db = db
 }
 
 func (e *Equipment) GetTotals() (WorkoutTotals, error) {

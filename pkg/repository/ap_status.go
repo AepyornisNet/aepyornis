@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -17,18 +18,22 @@ import (
 type APStatus interface {
 	ResolveWorkoutIDByObjectOrActivityID(userID uint64, objectOrActivityID string) (uint64, error)
 	ResolveWorkoutIDByObjectIRI(objectIRI string) (uint64, error)
-	ReplyByActorIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error
-	UpdateReplyByObjectIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error
+	ReplyByActorIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
+	UpdateReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
 	DeleteReplyByObjectIRI(workoutID uint64, objectIRI string) error
-	UpsertRemoteWorkoutStatus(actorIRI, actorName, activityID, objectID, content string, activityJSON, payloadJSON []byte) error
+	UpsertRemoteWorkoutStatus(ctx context.Context, actorIRI, actorName, activityID, objectID, content string, activityJSON, payloadJSON []byte) error
 }
 
 type apStatusRepository struct {
-	db *gorm.DB
+	db          *gorm.DB
+	profileRepo Profile
 }
 
 func NewAPStatus(injector do.Injector) (APStatus, error) {
-	return &apStatusRepository{db: do.MustInvoke[*gorm.DB](injector)}, nil
+	return &apStatusRepository{
+		db:          do.MustInvoke[*gorm.DB](injector),
+		profileRepo: do.MustInvoke[Profile](injector),
+	}, nil
 }
 
 func (r *apStatusRepository) ResolveWorkoutIDByObjectOrActivityID(userID uint64, objectOrActivityID string) (uint64, error) {
@@ -88,7 +93,7 @@ func (r *apStatusRepository) ResolveWorkoutIDByObjectIRI(objectIRI string) (uint
 	return 0, gorm.ErrRecordNotFound
 }
 
-func (r *apStatusRepository) ReplyByActorIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error {
+func (r *apStatusRepository) ReplyByActorIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error {
 	if workoutID == 0 {
 		return errors.New("workout id is required")
 	}
@@ -110,10 +115,10 @@ func (r *apStatusRepository) ReplyByActorIRI(workoutID uint64, objectIRI, actorI
 	}
 
 	profileURL := strings.TrimSpace(actorIRI)
-	profile, err := (&model.Profile{
+	profile, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{
 		DisplayName: strings.TrimSpace(actorName),
 		URL:         &profileURL,
-	}).UpsertRemote(r.db)
+	})
 	if err != nil {
 		return err
 	}
@@ -136,7 +141,7 @@ func (r *apStatusRepository) ReplyByActorIRI(workoutID uint64, objectIRI, actorI
 	}).Create(status).Error
 }
 
-func (r *apStatusRepository) UpdateReplyByObjectIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error {
+func (r *apStatusRepository) UpdateReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error {
 	if workoutID == 0 {
 		return errors.New("workout id is required")
 	}
@@ -155,10 +160,10 @@ func (r *apStatusRepository) UpdateReplyByObjectIRI(workoutID uint64, objectIRI,
 	}
 
 	profileURL := strings.TrimSpace(actorIRI)
-	profile, err := (&model.Profile{
+	profile, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{
 		DisplayName: strings.TrimSpace(actorName),
 		URL:         &profileURL,
-	}).UpsertRemote(r.db)
+	})
 	if err != nil {
 		return err
 	}
@@ -191,7 +196,7 @@ func (r *apStatusRepository) DeleteReplyByObjectIRI(workoutID uint64, objectIRI 
 		Delete(&model.APStatus{}).Error
 }
 
-func (r *apStatusRepository) UpsertRemoteWorkoutStatus(actorIRI, actorName, activityID, objectID, content string, activityJSON, payloadJSON []byte) error {
+func (r *apStatusRepository) UpsertRemoteWorkoutStatus(ctx context.Context, actorIRI, actorName, activityID, objectID, content string, activityJSON, payloadJSON []byte) error {
 	if actorIRI == "" {
 		return errors.New("actor iri is required")
 	}
@@ -207,10 +212,10 @@ func (r *apStatusRepository) UpsertRemoteWorkoutStatus(actorIRI, actorName, acti
 
 	now := time.Now().UTC()
 	profileURL := strings.TrimSpace(actorIRI)
-	profile, err := (&model.Profile{
+	profile, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{
 		DisplayName: strings.TrimSpace(actorName),
 		URL:         &profileURL,
-	}).UpsertRemote(r.db)
+	})
 	if err != nil {
 		return err
 	}

@@ -254,7 +254,7 @@ func (s *fediverseAuthService) getOrRegisterApp(ctx context.Context, instanceBas
 	}
 	instanceKey := strings.ToLower(u.Host)
 
-	existing, err := s.sessionRepo.GetFederatedProviderApp(fediverseProviderName, instanceKey)
+	existing, err := s.sessionRepo.GetFederatedProviderApp(ctx, fediverseProviderName, instanceKey)
 	if err == nil && existing != nil && existing.RedirectURI == redirectURI {
 		return existing, nil
 	}
@@ -276,8 +276,8 @@ func (s *fediverseAuthService) getOrRegisterApp(ctx context.Context, instanceBas
 		ClientSecret: clientSecret,
 		RedirectURI:  redirectURI,
 	}
-	if err := s.sessionRepo.CreateFederatedProviderApp(app); err != nil {
-		if loaded, loadErr := s.sessionRepo.GetFederatedProviderApp(fediverseProviderName, instanceKey); loadErr == nil {
+	if err := s.sessionRepo.CreateFederatedProviderApp(ctx, app); err != nil {
+		if loaded, loadErr := s.sessionRepo.GetFederatedProviderApp(ctx, fediverseProviderName, instanceKey); loadErr == nil {
 			return loaded, nil
 		}
 		return nil, err
@@ -408,7 +408,7 @@ func (s *fediverseAuthService) ExchangeAndVerify(ctx context.Context, instanceBa
 	}
 	instanceKey := strings.ToLower(u.Host)
 
-	app, err := s.sessionRepo.GetFederatedProviderApp(fediverseProviderName, instanceKey)
+	app, err := s.sessionRepo.GetFederatedProviderApp(ctx, fediverseProviderName, instanceKey)
 	if err != nil {
 		return nil, fmt.Errorf("load fediverse app: %w", err)
 	}

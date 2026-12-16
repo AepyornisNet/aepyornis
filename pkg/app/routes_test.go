@@ -1,11 +1,13 @@
 package app
 
 import (
+	"context"
 	"testing"
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
+	"github.com/samber/do/v2"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 func configuredApp(t *testing.T) *App {
@@ -24,7 +26,9 @@ func configuredApp(t *testing.T) *App {
 	return a
 }
 
-func defaultUser(db *gorm.DB) *model.User {
+func defaultUser(t *testing.T, a *App) *model.User {
+	t.Helper()
+
 	u := &model.User{
 		UserData: model.UserData{
 			Active: true,
@@ -36,7 +40,7 @@ func defaultUser(db *gorm.DB) *model.User {
 		Profile: model.Profile{Username: "my-username", DisplayName: "my-name"},
 	}
 
-	u.SetDB(db)
+	require.NoError(t, do.MustInvoke[repository.User](a.injector).Create(context.Background(), u))
 
 	return u
 }

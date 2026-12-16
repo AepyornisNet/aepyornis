@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type ApOutboxDelivery struct {
@@ -155,7 +154,7 @@ type Measurement struct {
 	ID               int64
 	CreatedAt        *time.Time
 	UpdatedAt        *time.Time
-	Date             pgtype.Date
+	Date             time.Time
 	Weight           *float64
 	Height           *float64
 	Steps            *float64
@@ -214,7 +213,7 @@ type Profile struct {
 	Username        string
 	Domain          *string
 	DisplayName     string
-	Birthdate       pgtype.Date
+	Birthdate       *time.Time
 	Url             *string
 	InboxUrl        *string
 	OutboxUrl       *string

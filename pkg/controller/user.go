@@ -105,7 +105,7 @@ func (uc *userController) GetTotals(c *echo.Context) error {
 	targetUser := viewer
 	if handle := strings.TrimSpace(req.Handle); handle != "" {
 		var err error
-		targetUser, err = uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -201,7 +201,7 @@ func (uc *userController) GetRecords(c *echo.Context) error {
 	targetUser := viewer
 	if handle := strings.TrimSpace(req.Handle); handle != "" {
 		var err error
-		targetUser, err = uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -257,7 +257,7 @@ func (uc *userController) GetRecordsRanking(c *echo.Context) error {
 	targetUser := viewer
 	if handle := strings.TrimSpace(req.Handle); handle != "" {
 		var err error
-		targetUser, err = uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -340,7 +340,7 @@ func (uc *userController) GetClimbRecordsRanking(c *echo.Context) error {
 	targetUser := viewer
 	if handle := strings.TrimSpace(req.Handle); handle != "" {
 		var err error
-		targetUser, err = uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -400,7 +400,7 @@ func (uc *userController) GetUserByID(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	u, err := uc.userRepo.GetByID(id)
+	u, err := uc.userRepo.GetByID(c.Request().Context(), id)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -471,7 +471,7 @@ func (uc *userController) SearchProfiles(c *echo.Context) error {
 			if summary, _, err := uc.buildRemoteProfileSummary(c, viewer, username, host); err == nil {
 				results, seenHandles = appendUniqueProfileSummary(results, seenHandles, summary)
 			}
-		} else if targetUser, err := uc.userRepo.GetByHandle(query, uc.localHost(c)); err == nil {
+		} else if targetUser, err := uc.userRepo.GetByHandle(c.Request().Context(), query, uc.localHost(c)); err == nil {
 			if viewer.ID != targetUser.ID && targetUser.ActivityPubEnabled() {
 				summary, err := uc.buildLocalProfileSummary(c, viewer, targetUser)
 				if err != nil {
@@ -483,7 +483,7 @@ func (uc *userController) SearchProfiles(c *echo.Context) error {
 		}
 	}
 
-	localUsers, err := uc.userRepo.SearchProfiles(localQuery)
+	localUsers, err := uc.userRepo.SearchProfiles(c.Request().Context(), localQuery)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -542,7 +542,7 @@ func (uc *userController) GetUserProfileByHandle(c *echo.Context) error {
 	targetUser := viewer
 	if handle != "" {
 		var err error
-		targetUser, err = uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -589,7 +589,7 @@ func validateFollowEligibility(viewer, targetUser *model.User) error {
 
 func (uc *userController) resolveTargetUserForFollow(c *echo.Context, handle string, viewer *model.User) (*model.User, error) {
 	if handle != "" {
-		return uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		return uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 	}
 	if viewer.IsAnonymous() {
 		return nil, dto.ErrNotAuthorized
@@ -664,7 +664,7 @@ func (uc *userController) FollowUserByHandle(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	following, err := uc.followerRepo.UpsertFollowingRequest(viewer.Profile.ID, &targetUser.Profile)
+	following, err := uc.followerRepo.UpsertFollowingRequest(c.Request().Context(), viewer.Profile.ID, &targetUser.Profile)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -712,7 +712,7 @@ func (uc *userController) UnfollowUserByHandle(c *echo.Context) error {
 	targetUser := viewer
 	if handle != "" {
 		var err error
-		targetUser, err = uc.userRepo.GetByHandle(handle, uc.localHost(c))
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
@@ -889,7 +889,7 @@ func (uc *userController) followRemoteUserByHandle(c *echo.Context, handle strin
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
-	if _, err := uc.followerRepo.UpsertFollowingRequest(viewer.Profile.ID, remoteProfile); err != nil {
+	if _, err := uc.followerRepo.UpsertFollowingRequest(c.Request().Context(), viewer.Profile.ID, remoteProfile); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 

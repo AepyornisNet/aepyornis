@@ -21,10 +21,10 @@ import (
 )
 
 func TestHeatmapController_GetWorkoutCoordinates(t *testing.T) {
-	db := createTestDB(t)
+	db, pool := createTestDBAndPool(t)
 
 	injector := do.New(repository.Package, service.Package)
-	do.ProvideValue(injector, db)
+	provideTestDB(injector, db, pool)
 	do.ProvideValue(injector, slognil.NewLogger())
 	ctrl := NewHeatmapController(injector)
 
@@ -38,8 +38,7 @@ func TestHeatmapController_GetWorkoutCoordinates(t *testing.T) {
 		},
 		Profile: model.Profile{Username: "heatmapuser", DisplayName: "Heatmap User"},
 	}
-	user.SetDB(db)
-	require.NoError(t, user.Create(db))
+	createTestUser(t, db, user)
 
 	workout := &model.Workout{
 		ProfileID: user.Profile.ID,

@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/AepyornisNet/aepyornis/pkg/aputil"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/samber/do/v2"
-	"gorm.io/gorm"
 )
 
 type ActivityPubRequestService interface {
@@ -20,16 +20,16 @@ type ActivityPubRequestService interface {
 }
 
 type activityPubRequestService struct {
-	client *http.Client
-	db     *gorm.DB
+	client      *http.Client
+	profileRepo repository.Profile
 }
 
 func NewActivityPubRequestService(injector do.Injector) (ActivityPubRequestService, error) {
-	db, _ := do.Invoke[*gorm.DB](injector)
+	profileRepo, _ := do.Invoke[repository.Profile](injector)
 
 	return &activityPubRequestService{
-		client: &http.Client{Transport: http.DefaultTransport},
-		db:     db,
+		client:      &http.Client{Transport: http.DefaultTransport},
+		profileRepo: profileRepo,
 	}, nil
 }
 
@@ -68,5 +68,5 @@ func (s *activityPubRequestService) SendSignedActivity(ctx context.Context, keyI
 }
 
 func (s *activityPubRequestService) VerifyRequest(req *http.Request) (*aputil.RequestActor, error) {
-	return aputil.VerifyRequest(req, &activityPubRequestKeyResolver{db: s.db})
+	return aputil.VerifyRequest(req, &activityPubRequestKeyResolver{profileRepo: s.profileRepo})
 }

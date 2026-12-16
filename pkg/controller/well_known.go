@@ -76,7 +76,7 @@ func (wc *wellKnownController) WebFinger(c *echo.Context) error {
 		return renderApiError(c, http.StatusNotFound, fmt.Errorf("resource not found %s", res))
 	}
 
-	user, err := wc.userRepo.GetByUsername(handle)
+	user, err := wc.userRepo.GetByUsername(c.Request().Context(), handle)
 	if err != nil || !user.ActivityPubEnabled() {
 		return renderApiError(c, http.StatusNotFound, fmt.Errorf("resource not found %s", res))
 	}

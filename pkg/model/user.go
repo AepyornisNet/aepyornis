@@ -14,7 +14,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const (
@@ -135,11 +134,70 @@ func (u *User) Timezone() *time.Location {
 	return loc
 }
 
-func (u *User) BeforeSave(_ *gorm.DB) error {
+// MeasurementSnapshot holds the latest known biometric values for a user at a given date.
+type MeasurementSnapshot struct {
+	Weight           float64
+	Height           float64
+	FTP              float64
+	RestingHeartRate float64
+	MaxHeartRate     float64
+}
+
+func (s MeasurementSnapshot) WeightOrDefault() float64 {
+	if s.Weight <= 0 {
+		return 70
+	}
+	return s.Weight
+}
+
+func (s MeasurementSnapshot) HeightOrDefault() float64 {
+	if s.Height <= 0 {
+		return 165
+	}
+	return s.Height
+}
+
+func (s MeasurementSnapshot) FTPOrDefault() float64 {
+	if s.FTP <= 0 {
+		return 200
+	}
+	return s.FTP
+}
+
+func (s MeasurementSnapshot) RestingHeartRateOrDefault() float64 {
+	if s.RestingHeartRate <= 0 {
+		return 60
+	}
+	return s.RestingHeartRate
+}
+
+func (s MeasurementSnapshot) MaxHeartRateOrDefault(birthdate *Date, at time.Time) float64 {
+	if s.MaxHeartRate > 0 {
+		return s.MaxHeartRate
+	}
+	if birthdate == nil || birthdate.IsZero() {
+		return 200
+	}
+	return calculateMaxHeartRate(birthdate.Time(), at)
+}
+
+// PrepareForSave ensures generated fields (API key, salt) are populated and validates the user.
+func (u *User) PrepareForSave() error {
 	u.GenerateAPIKey(false)
 	u.GenerateSalt()
 
 	return u.IsValid()
+}
+
+// DefaultNotificationSettings returns the default notification settings for a newly created user.
+func (u *User) DefaultNotificationSettings() *UserNotificationSettings {
+	return &UserNotificationSettings{
+		UserID:        u.ID,
+		Method:        "database",
+		FollowRequest: true,
+		WorkoutLike:   true,
+		WorkoutReply:  true,
+	}
 }
 
 func (u *User) SetDB(db *gorm.DB) {
@@ -191,21 +249,6 @@ func (u *User) SetPassword(password string) error {
 	u.Password = string(cryptedPassword)
 
 	return nil
-}
-
-func (u *User) Create(db *gorm.DB) error {
-	return db.Create(u).Error
-}
-
-func (u *User) AfterCreate(tx *gorm.DB) error {
-	defaultSettings := UserNotificationSettings{
-		UserID:        u.ID,
-		Method:        "database",
-		FollowRequest: true,
-		WorkoutLike:   true,
-		WorkoutReply:  true,
-	}
-	return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&defaultSettings).Error
 }
 
 func (u *User) GenerateAPIKey(force bool) {
@@ -273,37 +316,6 @@ func (u *User) CanImportFromDirectory() (bool, error) {
 	}
 
 	return true, nil
-}
-
-func (u *User) Save(db *gorm.DB) error {
-	return db.Save(u).Error
-}
-
-func (u *User) Delete(db *gorm.DB) error {
-	return db.Transaction(func(tx *gorm.DB) error {
-		if u.ID != 0 {
-			if err := tx.Where("user_id = ?", u.ID).Delete(&UserNotificationSettings{}).Error; err != nil {
-				return err
-			}
-			if err := tx.Where("user_id = ?", u.ID).Delete(&Notification{}).Error; err != nil {
-				return err
-			}
-			if err := tx.Where("user_id = ?", u.ID).Delete(&HammerheadConnection{}).Error; err != nil {
-				return err
-			}
-			if err := tx.Where("user_id = ?", u.ID).Delete(&UserIdentity{}).Error; err != nil {
-				return err
-			}
-			if err := tx.Where("user_id = ?", u.ID).Delete(&OAuthAuthorizationCode{}).Error; err != nil {
-				return err
-			}
-			if err := tx.Where("user_id = ?", u.ID).Delete(&AuthSession{}).Error; err != nil {
-				return err
-			}
-		}
-
-		return tx.Select(clause.Associations).Delete(u).Error
-	})
 }
 
 func (u *User) HeightAt(d time.Time) float64 {

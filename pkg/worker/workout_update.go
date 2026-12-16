@@ -64,7 +64,7 @@ func makeUpdateWorkoutHandler(
 			return nil
 		}
 
-		user, err := userRepo.GetByID(*w.Profile.UserID)
+		user, err := userRepo.GetByID(ctx, *w.Profile.UserID)
 		if err != nil {
 			return fmt.Errorf("update_workout: get user %d: %w", *w.Profile.UserID, err)
 		}

@@ -12,7 +12,7 @@ import (
 	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/geocoder"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
-	_ "github.com/AepyornisNet/aepyornis/pkg/model/migrations"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/version"
 	"github.com/AepyornisNet/aepyornis/pkg/worker"
 	"github.com/alexedwards/scs/v2"
@@ -90,7 +90,7 @@ func (a *App) Configure() error {
 		return err
 	}
 
-	if err := a.Config.UpdateFromDatabase(a.db); err != nil {
+	if err := a.loadDatabaseConfig(context.Background()); err != nil {
 		return err
 	}
 
@@ -133,16 +133,42 @@ func (a *App) ConfigureDatabase() error {
 	a.pool = pool
 	a.db = db
 
-	err = db.First(&model.User{}).Error
-	if err == nil {
-		return nil
-	}
+	bootstrapInjector := do.New(repository.Package)
+	dbpkg.Provide(bootstrapInjector, a.pool)
+	do.ProvideValue(bootstrapInjector, a.db)
 
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
+	userRepo := do.MustInvoke[repository.User](bootstrapInjector)
+	ctx := context.Background()
+
+	if err := userRepo.EnsureAPIKeys(ctx); err != nil {
 		return err
 	}
 
-	return a.createAdminUser()
+	exists, err := userRepo.ExistsAny(ctx)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+
+	return a.createAdminUser(ctx, userRepo)
+}
+
+func (a *App) loadDatabaseConfig(ctx context.Context) error {
+	bootstrapInjector := do.New(repository.Package)
+	dbpkg.Provide(bootstrapInjector, a.pool)
+
+	dbCfg, err := do.MustInvoke[repository.Config](bootstrapInjector).Get(ctx)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+
+	a.Config.ApplyUserConfig(dbCfg)
+	return nil
 }
 
 func newLogger(enabled bool) *slog.Logger {
@@ -184,7 +210,7 @@ func NewApp(v version.Version) *App {
 	}
 }
 
-func (a *App) createAdminUser() error {
+func (a *App) createAdminUser(ctx context.Context, userRepo repository.User) error {
 	u := &model.User{
 		UserData: model.UserData{
 			Active: true,
@@ -214,7 +240,7 @@ func (a *App) createAdminUser() error {
 	}
 	u.Profile.User = u
 
-	return u.Create(a.db)
+	return userRepo.Create(ctx, u)
 }
 
 func (a *App) DB() *gorm.DB {

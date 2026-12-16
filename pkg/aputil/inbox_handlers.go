@@ -13,7 +13,7 @@ import (
 )
 
 type InboxFollowerRepository interface {
-	UpsertFollowerRequest(profileID uint64, followingProfile *model.Profile) (*model.Follower, error)
+	UpsertFollowerRequest(ctx context.Context, profileID uint64, followingProfile *model.Profile) (*model.Follower, error)
 	MarkFollowingApprovedByURL(profileID uint64, followingProfileURL string) (*model.Follower, error)
 	MarkFollowingRejectedByURL(profileID uint64, followingProfileURL string) (*model.Follower, error)
 	DeleteFollowerByURL(profileID uint64, followingProfileURL string) error
@@ -24,13 +24,13 @@ type InboxOutboxRepository interface {
 }
 
 type InboxWorkoutLikeRepository interface {
-	LikeByActorIRI(workoutID uint64, actorIRI string) error
+	LikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error
 	UnlikeByActorIRI(workoutID uint64, actorIRI string) error
 }
 
 type InboxWorkoutReplyRepository interface {
-	ReplyByActorIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error
-	UpdateReplyByObjectIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error
+	ReplyByActorIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
+	UpdateReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
 	DeleteReplyByObjectIRI(workoutID uint64, objectIRI string) error
 	ResolveWorkoutIDByObjectIRI(objectIRI string) (uint64, error)
 }
@@ -38,10 +38,10 @@ type InboxWorkoutReplyRepository interface {
 type InboxStatusRepository interface {
 	ResolveWorkoutIDByObjectOrActivityID(userID uint64, objectOrActivityID string) (uint64, error)
 	ResolveWorkoutIDByObjectIRI(objectIRI string) (uint64, error)
-	ReplyByActorIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error
-	UpdateReplyByObjectIRI(workoutID uint64, objectIRI, actorIRI, actorName, content string) error
+	ReplyByActorIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
+	UpdateReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
 	DeleteReplyByObjectIRI(workoutID uint64, objectIRI string) error
-	UpsertRemoteWorkoutStatus(actorIRI, actorName, activityID, objectID, content string, activityJSON, payloadJSON []byte) error
+	UpsertRemoteWorkoutStatus(ctx context.Context, actorIRI, actorName, activityID, objectID, content string, activityJSON, payloadJSON []byte) error
 }
 
 type InboxProfileService interface {
@@ -88,15 +88,15 @@ func (h *InboxActivityHandler) HandleActivity(ctx context.Context, requestingAct
 	case vocab.RejectType:
 		return true, h.handleFollowRejectActivity(targetProfileID, activity)
 	case vocab.CreateType:
-		return h.createActivity(requestingActor, targetUserID, activity)
+		return h.createActivity(ctx, requestingActor, targetUserID, activity)
 	case vocab.UpdateType:
-		return h.updateActivity(requestingActor, targetUserID, activity)
+		return h.updateActivity(ctx, requestingActor, targetUserID, activity)
 	case vocab.DeleteType, vocab.RemoveType:
 		return h.deleteActivity(activity)
 	case vocab.UndoType:
 		return h.undoActivity(requestingActor, targetUserID, targetProfileID, activity)
 	case vocab.LikeType:
-		return true, h.handleLikeActivity(requestingActor, targetUserID, activity)
+		return true, h.handleLikeActivity(ctx, requestingActor, targetUserID, activity)
 	default:
 		return false, nil
 	}
@@ -118,6 +118,7 @@ func (h *InboxActivityHandler) handleFollowActivity(ctx context.Context, request
 	}
 
 	_, err = h.followerRepo.UpsertFollowerRequest(
+		ctx,
 		targetProfileID,
 		profile,
 	)
@@ -153,7 +154,7 @@ func (h *InboxActivityHandler) handleFollowRejectActivity(targetProfileID uint64
 	return nil
 }
 
-func (h *InboxActivityHandler) handleLikeActivity(requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) error {
+func (h *InboxActivityHandler) handleLikeActivity(ctx context.Context, requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) error {
 	if requestingActor == nil {
 		return errors.New("requesting actor invalid")
 	}
@@ -172,7 +173,7 @@ func (h *InboxActivityHandler) handleLikeActivity(requestingActor *vocab.Actor, 
 		return resolveErr
 	}
 
-	return h.workoutLikeRepo.LikeByActorIRI(workoutID, requestingActor.ID.String())
+	return h.workoutLikeRepo.LikeByActorIRI(ctx, workoutID, requestingActor.ID.String())
 }
 
 func (h *InboxActivityHandler) handleUndoFollowActivity(requestingActor *vocab.Actor, targetProfileID uint64) error {
@@ -258,21 +259,21 @@ func activityObjectIRI(it *vocab.Activity) string {
 	return actorIRIFromItem(it.Object)
 }
 
-func (h *InboxActivityHandler) createActivity(requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) (bool, error) {
+func (h *InboxActivityHandler) createActivity(ctx context.Context, requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) (bool, error) {
 	if isCreateReplyActivity(activity) {
-		return true, h.handleCreateReplyActivity(requestingActor, targetUserID, activity)
+		return true, h.handleCreateReplyActivity(ctx, requestingActor, targetUserID, activity)
 	}
 
 	if isCreateWorkoutActivity(activity) {
-		return true, h.handleCreateWorkoutActivity(requestingActor, activity)
+		return true, h.handleCreateWorkoutActivity(ctx, requestingActor, activity)
 	}
 
 	return false, nil
 }
 
-func (h *InboxActivityHandler) updateActivity(requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) (bool, error) {
+func (h *InboxActivityHandler) updateActivity(ctx context.Context, requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) (bool, error) {
 	if isUpdateReplyActivity(activity) {
-		return true, h.handleUpdateReplyActivity(requestingActor, targetUserID, activity)
+		return true, h.handleUpdateReplyActivity(ctx, requestingActor, targetUserID, activity)
 	}
 
 	return false, nil
@@ -344,7 +345,7 @@ func isDeleteReplyActivity(it *vocab.Activity) bool {
 	return extractDeleteTargetObjectIRI(it) != ""
 }
 
-func (h *InboxActivityHandler) handleCreateReplyActivity(requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) error {
+func (h *InboxActivityHandler) handleCreateReplyActivity(ctx context.Context, requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) error {
 	if requestingActor == nil {
 		return errors.New("requesting actor invalid")
 	}
@@ -370,15 +371,15 @@ func (h *InboxActivityHandler) handleCreateReplyActivity(requestingActor *vocab.
 	}
 
 	if h.statusRepo != nil {
-		if err := h.statusRepo.ReplyByActorIRI(workoutID, replyObjectIRI, requestingActor.ID.String(), actorName, content); err != nil {
+		if err := h.statusRepo.ReplyByActorIRI(ctx, workoutID, replyObjectIRI, requestingActor.ID.String(), actorName, content); err != nil {
 			return err
 		}
 	}
 
-	return h.workoutReplyRepo.ReplyByActorIRI(workoutID, replyObjectIRI, requestingActor.ID.String(), actorName, content)
+	return h.workoutReplyRepo.ReplyByActorIRI(ctx, workoutID, replyObjectIRI, requestingActor.ID.String(), actorName, content)
 }
 
-func (h *InboxActivityHandler) handleUpdateReplyActivity(requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) error {
+func (h *InboxActivityHandler) handleUpdateReplyActivity(ctx context.Context, requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) error {
 	if requestingActor == nil {
 		return errors.New("requesting actor invalid")
 	}
@@ -418,9 +419,9 @@ func (h *InboxActivityHandler) handleUpdateReplyActivity(requestingActor *vocab.
 		actorName = requestingActor.Name.String()
 	}
 
-	err := h.workoutReplyRepo.UpdateReplyByObjectIRI(workoutID, replyObjectIRI, requestingActor.ID.String(), actorName, content)
+	err := h.workoutReplyRepo.UpdateReplyByObjectIRI(ctx, workoutID, replyObjectIRI, requestingActor.ID.String(), actorName, content)
 	if h.statusRepo != nil {
-		statusErr := h.statusRepo.UpdateReplyByObjectIRI(workoutID, replyObjectIRI, requestingActor.ID.String(), actorName, content)
+		statusErr := h.statusRepo.UpdateReplyByObjectIRI(ctx, workoutID, replyObjectIRI, requestingActor.ID.String(), actorName, content)
 		if statusErr != nil && !errors.Is(statusErr, gorm.ErrRecordNotFound) {
 			return statusErr
 		}
@@ -534,7 +535,7 @@ func isCreateWorkoutActivity(it *vocab.Activity) bool {
 	return false
 }
 
-func (h *InboxActivityHandler) handleCreateWorkoutActivity(requestingActor *vocab.Actor, activity *vocab.Activity) error {
+func (h *InboxActivityHandler) handleCreateWorkoutActivity(ctx context.Context, requestingActor *vocab.Actor, activity *vocab.Activity) error {
 	if requestingActor == nil || h.statusRepo == nil {
 		return nil
 	}
@@ -564,6 +565,7 @@ func (h *InboxActivityHandler) handleCreateWorkoutActivity(requestingActor *voca
 	}
 
 	return h.statusRepo.UpsertRemoteWorkoutStatus(
+		ctx,
 		requestingActor.ID.String(),
 		actorName,
 		firstNonEmpty(activity.ID.String(), objectIRI),
