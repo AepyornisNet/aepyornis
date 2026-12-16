@@ -76,7 +76,7 @@ func TestFediverseAuthService_DynamicAppAndOAuth2Exchange(t *testing.T) {
 			}))
 		case "/oauth/token":
 			w.Header().Set("Content-Type", "application/json")
-			assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{ //nolint:errchkjson // test mock handler
+			assert.NoError(t, json.NewEncoder(w).Encode(map[string]any{
 				"access_token": "fedi-access-tok",
 				"token_type":   "Bearer",
 				"expires_in":   3600,

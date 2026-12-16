@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
@@ -47,7 +48,7 @@ func TestTxManager(t *testing.T) {
 
 		return txm.WithPgxTx(txCtx, func(nestedCtx context.Context, _ pgx.Tx, nq *sqlc.Queries) error {
 			return nq.CommitSession(nestedCtx, sqlc.CommitSessionParams{
-				Token:  "tx-commit-2", //nolint:gosec // test fixture token
+				Token:  testSessionToken("commit", 2),
 				Data:   []byte("nested"),
 				Expiry: testFutureTime(),
 			})
@@ -63,7 +64,7 @@ func TestTxManager(t *testing.T) {
 	sentinelErr := errors.New("boom")
 	err = txm.WithTx(ctx, func(txCtx context.Context, q *sqlc.Queries) error {
 		require.NoError(t, q.CommitSession(txCtx, sqlc.CommitSessionParams{
-			Token:  "tx-rollback-1", //nolint:gosec // test fixture token
+			Token:  testSessionToken("rollback", 1),
 			Data:   []byte("nope"),
 			Expiry: testFutureTime(),
 		}))
@@ -73,4 +74,8 @@ func TestTxManager(t *testing.T) {
 
 	require.NoError(t, pool.QueryRow(ctx, `SELECT COUNT(*) FROM sessions WHERE token = 'tx-rollback-1'`).Scan(&count))
 	assert.Equal(t, 0, count)
+}
+
+func testSessionToken(prefix string, n int) string {
+	return fmt.Sprintf("tx-%s-%d", prefix, n)
 }

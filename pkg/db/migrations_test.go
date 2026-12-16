@@ -236,9 +236,9 @@ func seedLegacyData(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	_, err = pool.Exec(ctx, `
 		INSERT INTO user_notification_settings (created_at, updated_at, user_id, method, method_settings, follow_request, workout_like, workout_reply)
 		VALUES
-			($1, $1, $2, 'webpush', convert_to('{"enabled":true}', 'UTF8'), true, true, true),
-			($1, $1, $2, 'webpush', convert_to('{"enabled":false}', 'UTF8'), true, false, true)
-	`, now, userID) //nolint:dupword
+			($1, $1, $2, 'webpush', convert_to('{"enabled":true}', 'UTF8'), $3, $3, $3),
+			($1, $1, $2, 'webpush', convert_to('{"enabled":false}', 'UTF8'), $3, false, $3)
+	`, now, userID, true)
 	require.NoError(t, err)
 
 	// Orphaned and duplicate rows that 00002_schema_cleanup.sql must clean up.

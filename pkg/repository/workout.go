@@ -109,9 +109,7 @@ func (r *workoutRepository) ListByProfileIDWithDetails(ctx context.Context, prof
 	out := make([]*model.Workout, 0, len(rows))
 	for _, row := range rows {
 		w := mapWorkoutFromSQLC(row)
-		if err := r.hydrateWorkoutDetails(ctx, w, true, true, false); err != nil {
-			return nil, err
-		}
+		r.hydrateWorkoutDetails(ctx, w, true, true, false)
 		out = append(out, w)
 	}
 	return out, nil
@@ -160,9 +158,7 @@ func (r *workoutRepository) GetByIDForRead(ctx context.Context, id uint64, withR
 		return nil, mapDBError(err)
 	}
 	w := mapWorkoutFromSQLC(row)
-	if err := r.hydrateWorkoutDetails(ctx, w, true, true, withRouteSegmentMatches); err != nil {
-		return nil, err
-	}
+	r.hydrateWorkoutDetails(ctx, w, true, true, withRouteSegmentMatches)
 	if w.ProfileID != 0 {
 		if p, pErr := r.profileRepo.GetByID(ctx, w.ProfileID); pErr == nil {
 			w.Profile = p
@@ -488,11 +484,11 @@ func (r *workoutRepository) persistChildren(ctx context.Context, tx pgx.Tx, q *s
 		tp := string(c.Type)
 		sIdx := int64(c.StartIdx)
 		eIdx := int64(c.EndIdx)
-		sJSON, err := json.Marshal(c.Start) //nolint:errchkjson // WorkoutPoint contains time.Time
+		sJSON, err := json.Marshal(c.Start)
 		if err != nil {
 			return err
 		}
-		eJSON, err := json.Marshal(c.End) //nolint:errchkjson // WorkoutPoint contains time.Time
+		eJSON, err := json.Marshal(c.End)
 		if err != nil {
 			return err
 		}
@@ -942,7 +938,7 @@ func (r *workoutRepository) hydrateWorkoutsList(ctx context.Context, rows []sqlc
 }
 
 //nolint:gocyclo // hydrates full workout details and optional relations
-func (r *workoutRepository) hydrateWorkoutDetails(ctx context.Context, w *model.Workout, withFile, withEquipment, withMatches bool) error {
+func (r *workoutRepository) hydrateWorkoutDetails(ctx context.Context, w *model.Workout, withFile, withEquipment, withMatches bool) {
 	wid := uint64ToInt64(w.ID)
 	if w.StatsID != nil {
 		if statsRows, err := r.queries.GetWorkoutStatsByIDs(ctx, []int64{uint64ToInt64(*w.StatsID)}); err == nil && len(statsRows) > 0 {
@@ -1093,7 +1089,6 @@ func (r *workoutRepository) hydrateWorkoutDetails(ctx context.Context, w *model.
 			}
 		}
 	}
-	return nil
 }
 
 func mapWorkoutAttachmentFromSQLC(row sqlc.WorkoutAttachment) *model.WorkoutAttachment {
