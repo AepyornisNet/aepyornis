@@ -193,7 +193,7 @@ func New(r io.Reader, opts ...Option) *Decoder {
 }
 
 // Reset resets the Decoder to read its input from r, clear any error and
-// reset previous options to default options so any options needs to be inputed again.
+// reset previous options to default options so any options need to be input again.
 // It is similar to New() but it retains the underlying storage for use by
 // future decode to reduce memory allocs.
 func (d *Decoder) Reset(r io.Reader, opts ...Option) {
@@ -565,7 +565,7 @@ func (d *Decoder) decodeMessageDefinition(header byte) error {
 		fieldDef := proto.FieldDefinition{
 			Num:      b[0],
 			Size:     b[1],
-			BaseType: basetype.BaseType(b[2]),
+			BaseType: basetype.FromByte(b[2]),
 		}
 		if !fieldDef.BaseType.Valid() {
 			return fmt.Errorf("message definition number: %s(%d): fields[%d].BaseType: %s: %w",
@@ -1066,7 +1066,7 @@ func convertUint64ToValue(val uint64, baseType basetype.BaseType) proto.Value {
 	case basetype.Sint64:
 		return proto.Int64(int64(val))
 	case basetype.Uint64, basetype.Uint64z:
-		return proto.Uint64(uint64(val))
+		return proto.Uint64(val)
 	case basetype.Float32:
 		return proto.Float32(float32(val))
 	case basetype.Float64:
