@@ -206,6 +206,7 @@ type Querier interface {
 	ListUsers(ctx context.Context) ([]User, error)
 	ListUsersWithoutAPIKey(ctx context.Context) ([]ListUsersWithoutAPIKeyRow, error)
 	ListWebpushSubscriptionsByUserID(ctx context.Context, userID int64) ([]UserWebpushSubscription, error)
+	ListWorkoutAttachmentMetadataByWorkoutIDs(ctx context.Context, dollar_1 []int64) ([]ListWorkoutAttachmentMetadataByWorkoutIDsRow, error)
 	ListWorkoutCalendar(ctx context.Context, arg ListWorkoutCalendarParams) ([]Workout, error)
 	ListWorkoutClimbsByWorkoutID(ctx context.Context, workoutID int64) ([]WorkoutClimb, error)
 	ListWorkoutCoordinatesAggregated(ctx context.Context, arg ListWorkoutCoordinatesAggregatedParams) ([]ListWorkoutCoordinatesAggregatedRow, error)

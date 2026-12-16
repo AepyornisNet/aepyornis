@@ -1484,7 +1484,7 @@ func (wc *workoutController) DownloadWorkout(c *echo.Context) error {
 // @Failure      404  {object}  dto.Response[string]
 // @Router       /workouts/{id}/attachments/{attachment_id} [get]
 func (wc *workoutController) DownloadWorkoutAttachment(c *echo.Context) error {
-	workout, err := wc.getReadableWorkout(c, true)
+	workout, err := wc.getReadableWorkout(c, false)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
@@ -1494,15 +1494,9 @@ func (wc *workoutController) DownloadWorkoutAttachment(c *echo.Context) error {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
-	var attachment *model.WorkoutAttachment
-	for i := range workout.Attachments {
-		if workout.Attachments[i].ID == attachmentID {
-			attachment = &workout.Attachments[i]
-			break
-		}
-	}
-	if attachment == nil {
-		return renderApiError(c, http.StatusNotFound, repository.ErrNotFound)
+	attachment, err := wc.workoutRepo.GetAttachmentByID(c.Request().Context(), workout.ID, attachmentID)
+	if err != nil {
+		return renderApiError(c, http.StatusNotFound, err)
 	}
 
 	c.Response().Header().Set(echo.HeaderContentDisposition, "inline; filename=\""+attachment.Filename+"\"")

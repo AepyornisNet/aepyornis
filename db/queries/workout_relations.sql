@@ -185,6 +185,12 @@ LIMIT 1;
 SELECT * FROM workout_attachments
 WHERE id = $1 AND workout_id = $2;
 
+-- name: ListWorkoutAttachmentMetadataByWorkoutIDs :many
+SELECT id, created_at, updated_at, workout_id, kind, filename, content_type, sort_order
+FROM workout_attachments
+WHERE workout_id = ANY($1::bigint[])
+ORDER BY workout_id ASC, sort_order ASC, id ASC;
+
 -- name: InsertWorkoutAttachment :one
 INSERT INTO workout_attachments (
     created_at, updated_at, workout_id, kind, filename, content, checksum, content_type, sort_order

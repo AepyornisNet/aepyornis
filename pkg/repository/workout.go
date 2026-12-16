@@ -61,6 +61,7 @@ type Workout interface {
 	GetGeoMetaByID(ctx context.Context, geoMetaID uint64) (*model.WorkoutGeoMeta, error)
 	SaveGeoMeta(ctx context.Context, gm *model.WorkoutGeoMeta) error
 	GetRouteImageAttachment(ctx context.Context, workoutID uint64) (*model.WorkoutAttachment, error)
+	GetAttachmentByID(ctx context.Context, workoutID, attachmentID uint64) (*model.WorkoutAttachment, error)
 	UpsertRouteImageAttachment(ctx context.Context, workoutID uint64, filename, contentType string, content []byte, checksum []byte) (*model.WorkoutAttachment, error)
 	DeleteRouteImageAttachment(ctx context.Context, workoutID uint64) error
 	CanRead(ctx context.Context, viewer *model.User, workoutID uint64) (bool, error)
@@ -753,6 +754,17 @@ func (r *workoutRepository) GetRouteImageAttachment(ctx context.Context, workout
 	return mapWorkoutAttachmentFromSQLC(row), nil
 }
 
+func (r *workoutRepository) GetAttachmentByID(ctx context.Context, workoutID, attachmentID uint64) (*model.WorkoutAttachment, error) {
+	row, err := r.queries.GetAttachmentByIDAndWorkoutID(ctx, sqlc.GetAttachmentByIDAndWorkoutIDParams{
+		ID:        uint64ToInt64(attachmentID),
+		WorkoutID: uint64ToInt64(workoutID),
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return mapWorkoutAttachmentFromSQLC(row), nil
+}
+
 func (r *workoutRepository) UpsertRouteImageAttachment(ctx context.Context, workoutID uint64, filename, contentType string, content []byte, checksum []byte) (*model.WorkoutAttachment, error) {
 	now := time.Now().UTC()
 	existing, err := r.queries.GetRouteImageAttachment(ctx, uint64ToInt64(workoutID))
@@ -882,6 +894,25 @@ func (r *workoutRepository) hydrateWorkoutsList(ctx context.Context, rows []sqlc
 		}
 	}
 
+	if attRows, err := r.queries.ListWorkoutAttachmentMetadataByWorkoutIDs(ctx, wids); err == nil {
+		for _, ar := range attRows {
+			if w, ok := byID[int64ToUint64(ar.WorkoutID)]; ok {
+				w.Attachments = append(w.Attachments, model.WorkoutAttachment{
+					Model: model.Model{
+						ID:        int64ToUint64(ar.ID),
+						CreatedAt: derefTime(ar.CreatedAt),
+						UpdatedAt: derefTime(ar.UpdatedAt),
+					},
+					WorkoutID:   int64ToUint64(ar.WorkoutID),
+					Kind:        ar.Kind,
+					Filename:    ar.Filename,
+					ContentType: ar.ContentType,
+					SortOrder:   int(ar.SortOrder),
+				})
+			}
+		}
+	}
+
 	if withFile {
 		if fileRows, err := r.queries.GetWorkoutFilesByWorkoutIDs(ctx, wids); err == nil {
 			for _, fr := range fileRows {
@@ -1006,6 +1037,23 @@ func (r *workoutRepository) hydrateWorkoutDetails(ctx context.Context, w *model.
 				EventType:      derefString(er.EventType),
 				EventGroup:     eg,
 				Payload:        er.Payload,
+			})
+		}
+	}
+	if attRows, err := r.queries.ListWorkoutAttachmentMetadataByWorkoutIDs(ctx, []int64{wid}); err == nil {
+		w.Attachments = make([]model.WorkoutAttachment, 0, len(attRows))
+		for _, ar := range attRows {
+			w.Attachments = append(w.Attachments, model.WorkoutAttachment{
+				Model: model.Model{
+					ID:        int64ToUint64(ar.ID),
+					CreatedAt: derefTime(ar.CreatedAt),
+					UpdatedAt: derefTime(ar.UpdatedAt),
+				},
+				WorkoutID:   int64ToUint64(ar.WorkoutID),
+				Kind:        ar.Kind,
+				Filename:    ar.Filename,
+				ContentType: ar.ContentType,
+				SortOrder:   int(ar.SortOrder),
 			})
 		}
 	}

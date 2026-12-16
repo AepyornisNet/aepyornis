@@ -803,6 +803,53 @@ func (q *Queries) ListEquipmentByWorkoutID(ctx context.Context, workoutID int64)
 	return items, nil
 }
 
+const listWorkoutAttachmentMetadataByWorkoutIDs = `-- name: ListWorkoutAttachmentMetadataByWorkoutIDs :many
+SELECT id, created_at, updated_at, workout_id, kind, filename, content_type, sort_order
+FROM workout_attachments
+WHERE workout_id = ANY($1::bigint[])
+ORDER BY workout_id ASC, sort_order ASC, id ASC
+`
+
+type ListWorkoutAttachmentMetadataByWorkoutIDsRow struct {
+	ID          int64
+	CreatedAt   *time.Time
+	UpdatedAt   *time.Time
+	WorkoutID   int64
+	Kind        string
+	Filename    string
+	ContentType string
+	SortOrder   int64
+}
+
+func (q *Queries) ListWorkoutAttachmentMetadataByWorkoutIDs(ctx context.Context, dollar_1 []int64) ([]ListWorkoutAttachmentMetadataByWorkoutIDsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkoutAttachmentMetadataByWorkoutIDs, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkoutAttachmentMetadataByWorkoutIDsRow{}
+	for rows.Next() {
+		var i ListWorkoutAttachmentMetadataByWorkoutIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.WorkoutID,
+			&i.Kind,
+			&i.Filename,
+			&i.ContentType,
+			&i.SortOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkoutClimbsByWorkoutID = `-- name: ListWorkoutClimbsByWorkoutID :many
 SELECT workout_id, sort_order, index, type, start_idx, start, end_idx, "end", gain, length, avg_slope, duration, category FROM workout_climbs
 WHERE workout_id = $1
