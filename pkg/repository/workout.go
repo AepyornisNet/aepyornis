@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/db"
@@ -420,6 +419,7 @@ func (r *workoutRepository) Save(ctx context.Context, w *model.Workout) error {
 	})
 }
 
+//nolint:gocyclo // persists all workout child tables in one transaction
 func (r *workoutRepository) persistChildren(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, wid int64, w *model.Workout, now time.Time, replace bool) error {
 	if w.Data != nil {
 		if err := upsertWorkoutGeoMeta(ctx, q, wid, w.Data, now); err != nil {
@@ -487,8 +487,14 @@ func (r *workoutRepository) persistChildren(ctx context.Context, tx pgx.Tx, q *s
 		tp := string(c.Type)
 		sIdx := int64(c.StartIdx)
 		eIdx := int64(c.EndIdx)
-		sJSON, _ := json.Marshal(c.Start)
-		eJSON, _ := json.Marshal(c.End)
+		sJSON, err := json.Marshal(c.Start) //nolint:errchkjson // WorkoutPoint contains time.Time
+		if err != nil {
+			return err
+		}
+		eJSON, err := json.Marshal(c.End) //nolint:errchkjson // WorkoutPoint contains time.Time
+		if err != nil {
+			return err
+		}
 		dur := int64(c.Duration)
 		cat := string(c.Category)
 		if err := q.InsertWorkoutClimb(ctx, sqlc.InsertWorkoutClimbParams{
@@ -519,7 +525,7 @@ func (r *workoutRepository) persistChildren(ctx context.Context, tx pgx.Tx, q *s
 			Event:          stringPtr(ev.Event),
 			EventType:      stringPtr(ev.EventType),
 			EventGroup:     &eg,
-			Payload:        json.RawMessage(ev.Payload),
+			Payload:        ev.Payload,
 		}); err != nil {
 			return mapDBError(err)
 		}
@@ -597,6 +603,7 @@ func (r *workoutRepository) AppendEquipmentToWorkouts(ctx context.Context, worko
 	})
 }
 
+//nolint:gocyclo // purges disabled metric columns across workout tables
 func (r *workoutRepository) PurgeDisabledData(ctx context.Context, w *model.Workout, prefs model.MetricPreferences) error {
 	if w == nil || len(prefs) == 0 {
 		return nil
@@ -809,8 +816,8 @@ func (r *workoutRepository) AudienceMap(ctx context.Context, viewer *model.User,
 		if w == nil {
 			continue
 		}
-		if isAdmin || (vid != 0 && int64ToUint64(vid) == w.ProfileID) || w.Visibility == model.WorkoutVisibilityPrivate {
-			out[w.ID] = model.WorkoutVisibilityPrivate
+		if isAdmin || (vid != 0 && int64ToUint64(vid) == w.ProfileID) {
+			out[w.ID] = model.WorkoutAudienceOwner
 			continue
 		}
 		if w.Visibility == model.WorkoutVisibilityFollowers && vid != 0 {
@@ -832,6 +839,7 @@ func (r *workoutRepository) AudienceMap(ctx context.Context, viewer *model.User,
 	return out, nil
 }
 
+//nolint:gocyclo // batch-hydrates workout list associations
 func (r *workoutRepository) hydrateWorkoutsList(ctx context.Context, rows []sqlc.Workout, withFile, withProfile bool) ([]*model.Workout, error) {
 	if len(rows) == 0 {
 		return []*model.Workout{}, nil
@@ -902,6 +910,7 @@ func (r *workoutRepository) hydrateWorkoutsList(ctx context.Context, rows []sqlc
 	return out, nil
 }
 
+//nolint:gocyclo // hydrates full workout details and optional relations
 func (r *workoutRepository) hydrateWorkoutDetails(ctx context.Context, w *model.Workout, withFile, withEquipment, withMatches bool) error {
 	wid := uint64ToInt64(w.ID)
 	if w.StatsID != nil {
@@ -1054,10 +1063,6 @@ func mapWorkoutAttachmentFromSQLC(row sqlc.WorkoutAttachment) *model.WorkoutAtta
 		ContentType: row.ContentType,
 		SortOrder:   int(row.SortOrder),
 	}
-}
-
-func (r *workoutRepository) isNotFound(err error) bool {
-	return errors.Is(err, ErrNotFound) || strings.Contains(err.Error(), "not found")
 }
 
 func optionalTimePtr(t time.Time) *time.Time {

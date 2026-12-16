@@ -1163,6 +1163,7 @@ func (wc *workoutController) createWorkoutManual(c *echo.Context, user *model.Us
 // @Router       /workouts/recent [get]
 //
 
+//nolint:gocyclo // feed assembly handles handle lookup, scope filtering, and metadata hydration
 func (wc *workoutController) GetRecentWorkouts(c *echo.Context) error {
 	requester := currentUser(c)
 

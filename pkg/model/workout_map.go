@@ -12,11 +12,6 @@ import (
 
 const UnknownLocation = "(unknown location)"
 
-const (
-	mapDataPointsInsertBatchSize = 500
-	mapDataClimbsInsertBatchSize = 500
-)
-
 // MapDataRangeStats describes aggregate statistics for a contiguous slice of map points.
 // It is intentionally rich so callers can derive per-item breakdowns as well as overall averages.
 type MapDataRangeStats struct {

@@ -47,7 +47,7 @@ func TestTxManager(t *testing.T) {
 
 		return txm.WithPgxTx(txCtx, func(nestedCtx context.Context, _ pgx.Tx, nq *sqlc.Queries) error {
 			return nq.CommitSession(nestedCtx, sqlc.CommitSessionParams{
-				Token:  "tx-commit-2",
+				Token:  "tx-commit-2", //nolint:gosec // test fixture token
 				Data:   []byte("nested"),
 				Expiry: testFutureTime(),
 			})
@@ -63,7 +63,7 @@ func TestTxManager(t *testing.T) {
 	sentinelErr := errors.New("boom")
 	err = txm.WithTx(ctx, func(txCtx context.Context, q *sqlc.Queries) error {
 		require.NoError(t, q.CommitSession(txCtx, sqlc.CommitSessionParams{
-			Token:  "tx-rollback-1",
+			Token:  "tx-rollback-1", //nolint:gosec // test fixture token
 			Data:   []byte("nope"),
 			Expiry: testFutureTime(),
 		}))

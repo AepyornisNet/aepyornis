@@ -113,14 +113,6 @@ func (m *WorkoutGeoMeta) HasAddress() bool {
 	return !addressIsUnset(m.Address)
 }
 
-func (m *WorkoutGeoMeta) shouldPersist() bool {
-	if m == nil {
-		return false
-	}
-
-	return !m.Center.IsZero() || !addressIsUnset(m.Address) || (m.AddressString != "" && m.AddressString != UnknownLocation)
-}
-
 func shouldAddState(address *geo.Address) bool {
 	return address.CountryCode == "US"
 }

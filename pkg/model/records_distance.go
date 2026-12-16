@@ -101,36 +101,3 @@ func fastestDistancesForWorkout(w *Workout, targets []DistanceRecordTarget) []Di
 
 	return results
 }
-
-func biggestClimbRecord(workouts []*Workout) *ClimbRecord {
-	var best *ClimbRecord
-
-	for _, w := range workouts {
-		if w == nil || w.Data == nil {
-			continue
-		}
-
-		for _, climb := range w.Climbs {
-			if climb.Type != "climb" {
-				continue
-			}
-
-			candidate := ClimbRecord{
-				ElevationGain: climb.Gain,
-				Distance:      climb.Length,
-				AverageSlope:  climb.AvgSlope,
-				WorkoutID:     w.ID,
-				Date:          w.Date,
-				StartIndex:    climb.StartIdx,
-				EndIndex:      climb.EndIdx,
-				Active:        true,
-			}
-
-			if best == nil || candidate.ElevationGain > best.ElevationGain {
-				best = &candidate
-			}
-		}
-	}
-
-	return best
-}

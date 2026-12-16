@@ -226,7 +226,7 @@ func (r *notificationRepository) DeleteAllWebpushSubscriptions(ctx context.Conte
 func mapNotificationSettingsFromSQLC(row sqlc.UserNotificationSetting) model.UserNotificationSettings {
 	var ms *json.RawMessage
 	if len(row.MethodSettings) > 0 {
-		raw := json.RawMessage(row.MethodSettings)
+		raw := row.MethodSettings
 		ms = &raw
 	}
 	follow := true

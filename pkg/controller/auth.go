@@ -384,6 +384,8 @@ func (ac *authController) FediverseStart(c *echo.Context) error {
 }
 
 // FediverseCallback completes Fediverse OAuth 2.0 login, registration, or linking.
+//
+//nolint:gocyclo // handles OAuth validation, user lookup/creation, and session setup
 func (ac *authController) FediverseCallback(c *echo.Context) error {
 	ctx := c.Request().Context()
 

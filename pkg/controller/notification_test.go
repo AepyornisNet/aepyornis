@@ -73,7 +73,8 @@ func TestUpdateConfig_Validation(t *testing.T) {
 			MethodSettings: "not valid json {",
 			FollowRequest:  true,
 		}
-		data, _ := json.Marshal(body)
+		data, err := json.Marshal(body)
+		require.NoError(t, err)
 		req := httptest.NewRequest(http.MethodPost, "/notifications/webpush", bytes.NewReader(data))
 		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 		rec := httptest.NewRecorder()
@@ -81,7 +82,7 @@ func TestUpdateConfig_Validation(t *testing.T) {
 		c.SetPathValues(echo.PathValues{{Name: "type", Value: "webpush"}})
 		c.Set("user_info", user)
 
-		err := nc.UpdateConfig(c)
+		err = nc.UpdateConfig(c)
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 	})
@@ -93,7 +94,8 @@ func TestUpdateConfig_Validation(t *testing.T) {
 			WorkoutLike:    true,
 			WorkoutReply:   true,
 		}
-		data, _ := json.Marshal(body)
+		data, err := json.Marshal(body)
+		require.NoError(t, err)
 		req := httptest.NewRequest(http.MethodPost, "/notifications/webpush", bytes.NewReader(data))
 		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 		rec := httptest.NewRecorder()

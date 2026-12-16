@@ -24,10 +24,6 @@ func defaultUser() *User {
 	}
 }
 
-func dummyMapData() *WorkoutGeoMeta {
-	return &WorkoutGeoMeta{}
-}
-
 func TestUser_IsValid(t *testing.T) {
 	u := defaultUser()
 	u.Active = true

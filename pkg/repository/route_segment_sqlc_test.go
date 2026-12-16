@@ -69,7 +69,22 @@ func TestRouteSegmentSQLC_MapAndCTEMatching(t *testing.T) {
 	pts := []float64{50.9500, 50.9510, 50.9520, 50.9530, 50.9540, 50.9550, 50.9560, 50.9570}
 	recRows := make([][]any, len(pts))
 	for i, lat := range pts {
-		recRows[i] = []any{w.ID, int64(i), now.Add(time.Duration(i*10) * time.Second), []byte(`{}`), encodeEWKBPoint(lat, 4.7240), 10.0, 100.0, 100.0, float64(i * 100), float64(i * 100), int64(10 * time.Second), int64(time.Duration(i*10) * time.Second), 0.0, false}
+		recRows[i] = []any{
+			w.ID,
+			int64(i),
+			now.Add(time.Duration(i*10) * time.Second),
+			[]byte(`{}`),
+			encodeEWKBPoint(lat, 4.7240),
+			10.0,
+			100.0,
+			100.0,
+			float64(i * 100),
+			float64(i * 100),
+			int64(10 * time.Second),
+			int64(time.Duration(i*10) * time.Second),
+			0.0,
+			false,
+		}
 	}
 	_, err = pool.CopyFrom(
 		ctx,

@@ -1,20 +1,11 @@
 package app
 
 import (
-	"errors"
-	"fmt"
-	"strings"
-
 	"github.com/AepyornisNet/aepyornis/pkg/model"
-	"github.com/AepyornisNet/aepyornis/pkg/repository"
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/invopop/ctxi18n"
 
 	"github.com/labstack/echo/v5"
-	"github.com/samber/do/v2"
 )
-
-var ErrInvalidJWTToken = errors.New("invalid JWT token")
 
 func (a *App) setContext(ctx *echo.Context) {
 	ctx.Set("version", &a.Version)
@@ -28,48 +19,6 @@ func (a *App) setContext(ctx *echo.Context) {
 	}
 
 	ctx.SetRequest(ctx.Request().WithContext(lctx))
-}
-
-func (a *App) setUserFromContext(ctx *echo.Context) error {
-	if err := a.setUser(ctx); err != nil {
-		return fmt.Errorf("error validating user: %w", err)
-	}
-
-	u := a.getCurrentUser(ctx)
-	if u.IsAnonymous() || !u.IsActive() {
-		return errors.New("user not found or active")
-	}
-
-	return nil
-}
-
-func (a *App) setUser(c *echo.Context) error {
-	token, ok := c.Get("user").(*jwt.Token)
-	if !ok {
-		return ErrInvalidJWTToken
-	}
-
-	claims, ok := token.Claims.(jwt.MapClaims)
-	if !ok {
-		return ErrInvalidJWTToken
-	}
-
-	email, ok := claims["name"].(string)
-	if !ok || strings.TrimSpace(email) == "" {
-		return ErrInvalidJWTToken
-	}
-
-	dbUser, err := do.MustInvoke[repository.User](a.injector).GetByEmail(c.Request().Context(), email)
-	if err != nil {
-		return ErrInvalidJWTToken
-	}
-
-	if !dbUser.IsActive() {
-		return ErrInvalidJWTToken
-	}
-
-	a.setContextUser(c, dbUser)
-	return nil
 }
 
 func (a *App) setContextUser(c *echo.Context, user *model.User) {

@@ -43,9 +43,32 @@ type Statistics interface {
 	CountVisibleWorkouts(ctx context.Context, targetProfileID, viewerProfileID uint64, viewerIsAdmin bool) (int64, error)
 	ListStoredDistanceRecords(ctx context.Context, targetProfileID, viewerProfileID uint64, viewerIsAdmin bool, startDate, endDate *time.Time) ([]DistanceRecordRankingRow, error)
 	ListStoredPowerRecords(ctx context.Context, targetProfileID, viewerProfileID uint64, viewerIsAdmin bool, startDate, endDate *time.Time) ([]DistanceRecordRankingRow, error)
-	GetDistanceRecordRanking(ctx context.Context, targetProfileID, viewerProfileID uint64, viewerIsAdmin bool, workoutType model.WorkoutType, label string, startDate, endDate *time.Time, limit, offset int) ([]DistanceRecordRankingRow, int64, error)
-	GetPowerRecordRanking(ctx context.Context, targetProfileID, viewerProfileID uint64, viewerIsAdmin bool, workoutType model.WorkoutType, label string, startDate, endDate *time.Time, limit, offset int) ([]DistanceRecordRankingRow, int64, error)
-	GetClimbRanking(ctx context.Context, targetProfileID, viewerProfileID uint64, viewerIsAdmin bool, workoutType model.WorkoutType, startDate, endDate *time.Time, limit, offset int) ([]ClimbRecordRankingRow, int64, error)
+	GetDistanceRecordRanking(
+		ctx context.Context,
+		targetProfileID, viewerProfileID uint64,
+		viewerIsAdmin bool,
+		workoutType model.WorkoutType,
+		label string,
+		startDate, endDate *time.Time,
+		limit, offset int,
+	) ([]DistanceRecordRankingRow, int64, error)
+	GetPowerRecordRanking(
+		ctx context.Context,
+		targetProfileID, viewerProfileID uint64,
+		viewerIsAdmin bool,
+		workoutType model.WorkoutType,
+		label string,
+		startDate, endDate *time.Time,
+		limit, offset int,
+	) ([]DistanceRecordRankingRow, int64, error)
+	GetClimbRanking(
+		ctx context.Context,
+		targetProfileID, viewerProfileID uint64,
+		viewerIsAdmin bool,
+		workoutType model.WorkoutType,
+		startDate, endDate *time.Time,
+		limit, offset int,
+	) ([]ClimbRecordRankingRow, int64, error)
 	GetIntervalRecordsWithRank(ctx context.Context, profileID, workoutID uint64, workoutType model.WorkoutType, recordType string) ([]model.WorkoutIntervalRecordWithRank, error)
 	GetAllPersonalRecords(ctx context.Context, targetProfileID, viewerProfileID uint64, viewerIsAdmin bool, startDate, endDate *time.Time) ([]*model.WorkoutPersonalRecord, error)
 }
@@ -447,6 +470,7 @@ func (r *statisticsRepository) GetIntervalRecordsWithRank(
 	return out, nil
 }
 
+//nolint:gocyclo // aggregates stored distance, power, and metric records across workout types
 func (r *statisticsRepository) GetAllPersonalRecords(
 	ctx context.Context,
 	targetProfileID, viewerProfileID uint64,

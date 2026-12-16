@@ -238,7 +238,7 @@ func seedLegacyData(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 		VALUES
 			($1, $1, $2, 'webpush', convert_to('{"enabled":true}', 'UTF8'), true, true, true),
 			($1, $1, $2, 'webpush', convert_to('{"enabled":false}', 'UTF8'), true, false, true)
-	`, now, userID)
+	`, now, userID) //nolint:dupword
 	require.NoError(t, err)
 
 	// Orphaned and duplicate rows that 00002_schema_cleanup.sql must clean up.

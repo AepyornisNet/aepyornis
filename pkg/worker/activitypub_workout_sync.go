@@ -16,6 +16,7 @@ import (
 	"github.com/vgarvardt/gue/v6"
 )
 
+//nolint:gocyclo // orchestrates ActivityPub outbox creation, updates, and delivery fanout
 func SyncWorkoutActivityPub(
 	ctx context.Context,
 	client *gue.Client,

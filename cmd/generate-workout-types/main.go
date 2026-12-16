@@ -213,6 +213,7 @@ func powerRecordTargetsFor(wt WorkoutType) []PowerRecordTarget {
 
 `
 
+//nolint:gocyclo // code generator reads config and writes multiple files
 func main() {
 	// Read the YAML config file
 	configPath := filepath.Join("..", "..", "workout-types.yaml")

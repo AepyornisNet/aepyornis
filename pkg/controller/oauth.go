@@ -131,7 +131,7 @@ func (oc *oauthController) GetClientInfo(c *echo.Context) error {
 			"client_id":     client.ClientID,
 			"client_name":   client.ClientName,
 			"client_uri":    client.ClientURI,
-			"redirect_uris": []string(client.RedirectURIs),
+			"redirect_uris": client.RedirectURIs,
 			"scopes":        client.Scopes,
 		},
 	})
@@ -365,7 +365,7 @@ func (oc *oauthController) validateAuthorizeParams(ctx context.Context, clientID
 		return nil, errors.New("unknown client_id")
 	}
 
-	if !slices.Contains([]string(client.RedirectURIs), redirectURI) {
+	if !slices.Contains(client.RedirectURIs, redirectURI) {
 		return nil, errors.New("redirect_uri is not registered for this client")
 	}
 

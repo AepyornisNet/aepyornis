@@ -35,19 +35,6 @@ func (v WorkoutVisibility) IsValid() bool {
 	}
 }
 
-func isWorkoutOwnerOrAdmin(requester *User, workout *Workout) bool {
-	if requester == nil || workout == nil {
-		return false
-	}
-	if requester.Admin {
-		return true
-	}
-	if workout.Profile != nil && workout.Profile.UserID != nil && requester.ID == *workout.Profile.UserID {
-		return true
-	}
-	return requester.Profile.ID != 0 && workout.ProfileID != 0 && requester.Profile.ID == workout.ProfileID
-}
-
 type Workout struct {
 	Model
 
