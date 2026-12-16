@@ -211,7 +211,7 @@ github.com/jackc/puddle/v2/internal/genstack
 # github.com/jordan-wright/email v4.0.1-0.20210109023952-943e75fe5223+incompatible
 ## explicit
 github.com/jordan-wright/email
-# github.com/labstack/echo/v5 v5.4.7
+# github.com/labstack/echo/v5 v5.5.0
 ## explicit; go 1.25.0
 github.com/labstack/echo/v5
 github.com/labstack/echo/v5/middleware
