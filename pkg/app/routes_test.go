@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/samber/do/v2"
@@ -12,7 +13,7 @@ import (
 
 func configuredApp(t *testing.T) *App {
 	t.Helper()
-	dsn := model.TestDBURL(t)
+	dsn := dbpkg.TestPoolURL(t)
 
 	t.Setenv("WT_DATABASE_DRIVER", "postgres")
 	t.Setenv("WT_DSN", dsn)

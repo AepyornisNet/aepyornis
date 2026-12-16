@@ -7,7 +7,6 @@ import (
 	"github.com/muktihari/fit/profile/filedef"
 	"github.com/muktihari/fit/profile/mesgdef"
 	"github.com/muktihari/fit/profile/typedef"
-	"gorm.io/datatypes"
 )
 
 func parseWorkoutEvents(act *filedef.Activity, lengths []fitSwimLength) []model.WorkoutEvent {
@@ -56,7 +55,7 @@ func parseWorkoutEvents(act *filedef.Activity, lengths []fitSwimLength) []model.
 	return events
 }
 
-func buildFitEventPayload(e *mesgdef.Event) datatypes.JSON {
+func buildFitEventPayload(e *mesgdef.Event) json.RawMessage {
 	if e == nil {
 		return nil
 	}
@@ -95,11 +94,11 @@ func buildFitEventPayload(e *mesgdef.Event) datatypes.JSON {
 	}
 }
 
-func mustJSONPayload(v any) datatypes.JSON {
+func mustJSONPayload(v any) json.RawMessage {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return nil
 	}
 
-	return datatypes.JSON(b)
+	return json.RawMessage(b)
 }

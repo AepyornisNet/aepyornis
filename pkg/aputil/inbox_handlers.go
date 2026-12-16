@@ -9,8 +9,14 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	vocab "github.com/go-ap/activitypub"
-	"gorm.io/gorm"
 )
+
+func isNotFoundErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	return strings.Contains(err.Error(), "record not found")
+}
 
 type InboxFollowerRepository interface {
 	UpsertFollowerRequest(ctx context.Context, profileID uint64, followingProfile *model.Profile) (*model.Follower, error)
@@ -20,27 +26,27 @@ type InboxFollowerRepository interface {
 }
 
 type InboxOutboxRepository interface {
-	ResolveWorkoutIDByObjectOrActivityID(userID uint64, objectOrActivityID string) (uint64, error)
+	ResolveWorkoutIDByObjectOrActivityID(ctx context.Context, userID uint64, objectOrActivityID string) (uint64, error)
 }
 
 type InboxWorkoutLikeRepository interface {
 	LikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error
-	UnlikeByActorIRI(workoutID uint64, actorIRI string) error
+	UnlikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error
 }
 
 type InboxWorkoutReplyRepository interface {
 	ReplyByActorIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
 	UpdateReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
-	DeleteReplyByObjectIRI(workoutID uint64, objectIRI string) error
-	ResolveWorkoutIDByObjectIRI(objectIRI string) (uint64, error)
+	DeleteReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI string) error
+	ResolveWorkoutIDByObjectIRI(ctx context.Context, objectIRI string) (uint64, error)
 }
 
 type InboxStatusRepository interface {
-	ResolveWorkoutIDByObjectOrActivityID(userID uint64, objectOrActivityID string) (uint64, error)
-	ResolveWorkoutIDByObjectIRI(objectIRI string) (uint64, error)
+	ResolveWorkoutIDByObjectOrActivityID(ctx context.Context, userID uint64, objectOrActivityID string) (uint64, error)
+	ResolveWorkoutIDByObjectIRI(ctx context.Context, objectIRI string) (uint64, error)
 	ReplyByActorIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
 	UpdateReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI, actorIRI, actorName, content string) error
-	DeleteReplyByObjectIRI(workoutID uint64, objectIRI string) error
+	DeleteReplyByObjectIRI(ctx context.Context, workoutID uint64, objectIRI string) error
 	UpsertRemoteWorkoutStatus(ctx context.Context, actorIRI, actorName, activityID, objectID, content string, activityJSON, payloadJSON []byte) error
 }
 
@@ -92,7 +98,7 @@ func (h *InboxActivityHandler) HandleActivity(ctx context.Context, requestingAct
 	case vocab.UpdateType:
 		return h.updateActivity(ctx, requestingActor, targetUserID, activity)
 	case vocab.DeleteType, vocab.RemoveType:
-		return h.deleteActivity(activity)
+		return h.deleteActivity(ctx, activity)
 	case vocab.UndoType:
 		return h.undoActivity(ctx, requestingActor, targetUserID, targetProfileID, activity)
 	case vocab.LikeType:
@@ -147,7 +153,7 @@ func (h *InboxActivityHandler) handleFollowRejectActivity(ctx context.Context, t
 	}
 
 	_, err := h.followerRepo.MarkFollowingRejectedByURL(ctx, targetProfileID, followTargetIRI)
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err != nil && !isNotFoundErr(err) {
 		return fmt.Errorf("failed writing follower reject: %w", err)
 	}
 
@@ -164,9 +170,9 @@ func (h *InboxActivityHandler) handleLikeActivity(ctx context.Context, requestin
 		return nil
 	}
 
-	workoutID, resolveErr := h.outboxRepo.ResolveWorkoutIDByObjectOrActivityID(targetUserID, targetObjectIRI)
+	workoutID, resolveErr := h.outboxRepo.ResolveWorkoutIDByObjectOrActivityID(ctx, targetUserID, targetObjectIRI)
 	if resolveErr != nil {
-		if errors.Is(resolveErr, gorm.ErrRecordNotFound) {
+		if isNotFoundErr(resolveErr) {
 			return nil
 		}
 
@@ -184,7 +190,7 @@ func (h *InboxActivityHandler) handleUndoFollowActivity(ctx context.Context, req
 	return h.followerRepo.DeleteFollowerByURL(ctx, targetProfileID, requestingActor.ID.String())
 }
 
-func (h *InboxActivityHandler) handleUndoLikeActivity(requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) error {
+func (h *InboxActivityHandler) handleUndoLikeActivity(ctx context.Context, requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) error {
 	if requestingActor == nil {
 		return errors.New("requesting actor invalid")
 	}
@@ -194,16 +200,16 @@ func (h *InboxActivityHandler) handleUndoLikeActivity(requestingActor *vocab.Act
 		return nil
 	}
 
-	workoutID, resolveErr := h.outboxRepo.ResolveWorkoutIDByObjectOrActivityID(targetUserID, targetObjectIRI)
+	workoutID, resolveErr := h.outboxRepo.ResolveWorkoutIDByObjectOrActivityID(ctx, targetUserID, targetObjectIRI)
 	if resolveErr != nil {
-		if errors.Is(resolveErr, gorm.ErrRecordNotFound) {
+		if isNotFoundErr(resolveErr) {
 			return nil
 		}
 
 		return resolveErr
 	}
 
-	return h.workoutLikeRepo.UnlikeByActorIRI(workoutID, requestingActor.ID.String())
+	return h.workoutLikeRepo.UnlikeByActorIRI(ctx, workoutID, requestingActor.ID.String())
 }
 
 func actorIRIFromItem(item vocab.Item) string {
@@ -279,9 +285,9 @@ func (h *InboxActivityHandler) updateActivity(ctx context.Context, requestingAct
 	return false, nil
 }
 
-func (h *InboxActivityHandler) deleteActivity(activity *vocab.Activity) (bool, error) {
+func (h *InboxActivityHandler) deleteActivity(ctx context.Context, activity *vocab.Activity) (bool, error) {
 	if isDeleteReplyActivity(activity) {
-		return true, h.handleDeleteReplyActivity(activity)
+		return true, h.handleDeleteReplyActivity(ctx, activity)
 	}
 
 	return false, nil
@@ -297,7 +303,7 @@ func (h *InboxActivityHandler) undoActivity(ctx context.Context, requestingActor
 	case vocab.FollowType:
 		return true, h.handleUndoFollowActivity(ctx, requestingActor, targetProfileID)
 	case vocab.LikeType:
-		return true, h.handleUndoLikeActivity(requestingActor, targetUserID, obj)
+		return true, h.handleUndoLikeActivity(ctx, requestingActor, targetUserID, obj)
 	}
 
 	return false, nil
@@ -355,9 +361,9 @@ func (h *InboxActivityHandler) handleCreateReplyActivity(ctx context.Context, re
 		return nil
 	}
 
-	workoutID, resolveErr := h.outboxRepo.ResolveWorkoutIDByObjectOrActivityID(targetUserID, inReplyToIRI)
+	workoutID, resolveErr := h.outboxRepo.ResolveWorkoutIDByObjectOrActivityID(ctx, targetUserID, inReplyToIRI)
 	if resolveErr != nil {
-		if errors.Is(resolveErr, gorm.ErrRecordNotFound) {
+		if isNotFoundErr(resolveErr) {
 			return nil
 		}
 
@@ -391,9 +397,9 @@ func (h *InboxActivityHandler) handleUpdateReplyActivity(ctx context.Context, re
 
 	var workoutID uint64
 	if inReplyToIRI != "" {
-		resolvedWorkoutID, resolveErr := h.outboxRepo.ResolveWorkoutIDByObjectOrActivityID(targetUserID, inReplyToIRI)
+		resolvedWorkoutID, resolveErr := h.outboxRepo.ResolveWorkoutIDByObjectOrActivityID(ctx, targetUserID, inReplyToIRI)
 		if resolveErr != nil {
-			if errors.Is(resolveErr, gorm.ErrRecordNotFound) {
+			if isNotFoundErr(resolveErr) {
 				return nil
 			}
 
@@ -402,9 +408,9 @@ func (h *InboxActivityHandler) handleUpdateReplyActivity(ctx context.Context, re
 
 		workoutID = resolvedWorkoutID
 	} else {
-		resolvedWorkoutID, resolveErr := h.workoutReplyRepo.ResolveWorkoutIDByObjectIRI(replyObjectIRI)
+		resolvedWorkoutID, resolveErr := h.workoutReplyRepo.ResolveWorkoutIDByObjectIRI(ctx, replyObjectIRI)
 		if resolveErr != nil {
-			if errors.Is(resolveErr, gorm.ErrRecordNotFound) {
+			if isNotFoundErr(resolveErr) {
 				return nil
 			}
 
@@ -422,42 +428,42 @@ func (h *InboxActivityHandler) handleUpdateReplyActivity(ctx context.Context, re
 	err := h.workoutReplyRepo.UpdateReplyByObjectIRI(ctx, workoutID, replyObjectIRI, requestingActor.ID.String(), actorName, content)
 	if h.statusRepo != nil {
 		statusErr := h.statusRepo.UpdateReplyByObjectIRI(ctx, workoutID, replyObjectIRI, requestingActor.ID.String(), actorName, content)
-		if statusErr != nil && !errors.Is(statusErr, gorm.ErrRecordNotFound) {
+		if statusErr != nil && !isNotFoundErr(statusErr) {
 			return statusErr
 		}
 	}
 
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if isNotFoundErr(err) {
 		return nil
 	}
 
 	return err
 }
 
-func (h *InboxActivityHandler) handleDeleteReplyActivity(activity *vocab.Activity) error {
+func (h *InboxActivityHandler) handleDeleteReplyActivity(ctx context.Context, activity *vocab.Activity) error {
 	targetObjectIRI := extractDeleteTargetObjectIRI(activity)
 	if targetObjectIRI == "" {
 		return nil
 	}
 
-	workoutID, resolveErr := h.workoutReplyRepo.ResolveWorkoutIDByObjectIRI(targetObjectIRI)
+	workoutID, resolveErr := h.workoutReplyRepo.ResolveWorkoutIDByObjectIRI(ctx, targetObjectIRI)
 	if resolveErr != nil {
-		if errors.Is(resolveErr, gorm.ErrRecordNotFound) {
+		if isNotFoundErr(resolveErr) {
 			return nil
 		}
 
 		return resolveErr
 	}
 
-	err := h.workoutReplyRepo.DeleteReplyByObjectIRI(workoutID, targetObjectIRI)
+	err := h.workoutReplyRepo.DeleteReplyByObjectIRI(ctx, workoutID, targetObjectIRI)
 	if h.statusRepo != nil {
-		statusErr := h.statusRepo.DeleteReplyByObjectIRI(workoutID, targetObjectIRI)
-		if statusErr != nil && !errors.Is(statusErr, gorm.ErrRecordNotFound) {
+		statusErr := h.statusRepo.DeleteReplyByObjectIRI(ctx, workoutID, targetObjectIRI)
+		if statusErr != nil && !isNotFoundErr(statusErr) {
 			return statusErr
 		}
 	}
 
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if isNotFoundErr(err) {
 		return nil
 	}
 

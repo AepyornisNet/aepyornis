@@ -15,7 +15,6 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/version"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
-	"gorm.io/gorm"
 )
 
 type AdminController interface {
@@ -36,8 +35,8 @@ type AdminController interface {
 
 type adminController struct {
 	cfg                *config.Config
-	db                 *gorm.DB
 	resetConfiguration func(ctx context.Context) error
+	adminRepo          repository.Admin
 	configRepo         repository.Config
 	sessionRepo        repository.AuthSession
 	userRepo           repository.User
@@ -47,8 +46,8 @@ type adminController struct {
 func NewAdminController(injector do.Injector, resetConfiguration func(ctx context.Context) error) AdminController {
 	return &adminController{
 		cfg:                do.MustInvoke[*config.Config](injector),
-		db:                 do.MustInvoke[*gorm.DB](injector),
 		resetConfiguration: resetConfiguration,
+		adminRepo:          do.MustInvoke[repository.Admin](injector),
 		configRepo:         do.MustInvoke[repository.Config](injector),
 		sessionRepo:        do.MustInvoke[repository.AuthSession](injector),
 		userRepo:           do.MustInvoke[repository.User](injector),
@@ -73,30 +72,34 @@ func (ac *adminController) GetOverview(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	out.UsersCount, _ = ac.userRepo.Count(ctx)
-	out.ActiveUsersCount, _ = ac.userRepo.CountActive(ctx)
+	counts, _ := ac.adminRepo.GetOverviewCounts(ctx, now)
+	out.UsersCount = counts.TotalUsers
+	out.ActiveUsersCount = counts.ActiveUsers
 	out.PendingUsersCount = max(out.UsersCount-out.ActiveUsersCount, 0)
-	_ = ac.db.Model(&model.Workout{}).Count(&out.WorkoutsCount).Error
-	_ = ac.db.Model(&model.RouteSegment{}).Count(&out.RouteSegmentsCount).Error
-	out.OAuthClientsCount, _ = ac.sessionRepo.CountOAuthClients(ctx)
-	out.ActiveSessionsCount, _ = ac.sessionRepo.CountActiveSessions(ctx, now)
-
+	out.WorkoutsCount = counts.TotalWorkouts
+	out.RouteSegmentsCount = counts.TotalRouteSegments
+	out.OAuthClientsCount = counts.TotalOAuthClients
+	out.ActiveSessionsCount = counts.ActiveSessions
 	if ac.cfg.ActivityPubActive {
-		_ = ac.db.Model(&model.APStatus{}).Count(&out.ActivityPubOutboxCount).Error
-		_ = ac.db.Model(&model.APStatusDelivery{}).Where("status <> ?", "delivered").Count(&out.ActivityPubPendingDeliveries).Error
+		out.ActivityPubOutboxCount = counts.TotalAPStatuses
 	}
-
-	if ac.db.Migrator().HasTable("gue_jobs") {
-		_ = ac.db.Table("gue_jobs").Where("error_count = 0").Count(&out.PendingJobsCount).Error
-		_ = ac.db.Table("gue_jobs").Where("error_count > 0").Count(&out.FailedJobsCount).Error
-		if out.FailedJobsCount > 0 {
-			var failed []dto.AdminJobError
-			_ = ac.db.Table("gue_jobs").
-				Select("job_type, error_count, COALESCE(last_error, '') AS last_error, run_at").
-				Where("error_count > 0").
-				Order("run_at DESC").
-				Limit(20).
-				Scan(&failed).Error
+	out.PendingJobsCount = counts.PendingJobs
+	out.FailedJobsCount = counts.FailedJobs
+	if counts.FailedJobs > 0 {
+		if jobs, err := ac.adminRepo.ListFailedJobs(ctx, 20, 0); err == nil {
+			failed := make([]dto.AdminJobError, 0, len(jobs))
+			for _, job := range jobs {
+				lastErr := ""
+				if job.LastError != nil {
+					lastErr = *job.LastError
+				}
+				failed = append(failed, dto.AdminJobError{
+					JobType:    job.JobType,
+					ErrorCount: job.ErrorCount,
+					LastError:  lastErr,
+					RunAt:      job.RunAt,
+				})
+			}
 			out.FailedJobs = failed
 		}
 	}
@@ -121,24 +124,12 @@ func (ac *adminController) GetUsers(c *echo.Context) error {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	type workoutCountRow struct {
-		ProfileID uint64
-		Count     int64
-	}
-	var countRows []workoutCountRow
-	_ = ac.db.Model(&model.Workout{}).
-		Select("profile_id, COUNT(*) AS count").
-		Group("profile_id").
-		Scan(&countRows).Error
-	countsByProfile := make(map[uint64]int64, len(countRows))
-	for _, row := range countRows {
-		countsByProfile[row.ProfileID] = row.Count
-	}
+	countsByUser, _ := ac.adminRepo.GetUserWorkoutCounts(c.Request().Context())
 
 	results := make([]dto.UserProfileResponse, len(users))
 	for i, u := range users {
 		resp := dto.NewUserProfileResponse(u)
-		resp.WorkoutsCount = countsByProfile[u.Profile.ID]
+		resp.WorkoutsCount = countsByUser[u.ID]
 		results[i] = resp
 	}
 
@@ -387,13 +378,9 @@ func (ac *adminController) DeleteOAuthClient(c *echo.Context) error {
 
 // CleanupFailedJobs deletes failed background jobs from gue_jobs (admin only).
 func (ac *adminController) CleanupFailedJobs(c *echo.Context) error {
-	var deleted int64
-	if ac.db.Migrator().HasTable("gue_jobs") {
-		res := ac.db.Table("gue_jobs").Where("error_count > 0").Delete(nil)
-		if res.Error != nil {
-			return renderApiError(c, http.StatusInternalServerError, res.Error)
-		}
-		deleted = res.RowsAffected
+	deleted, err := ac.adminRepo.CleanupFailedJobs(c.Request().Context())
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
 	return c.JSON(http.StatusOK, dto.Response[map[string]int64]{

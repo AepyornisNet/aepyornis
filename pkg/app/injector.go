@@ -12,12 +12,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/samber/do/v2"
 	"github.com/vgarvardt/gue/v6"
-	"gorm.io/gorm"
 )
 
 func newInjector(
 	pool *pgxpool.Pool,
-	db *gorm.DB,
 	cfg *config.Config,
 	v *version.Version,
 	sessionManager *scs.SessionManager,
@@ -26,7 +24,6 @@ func newInjector(
 ) do.Injector {
 	injector := do.New(repository.Package, service.Package)
 	dbpkg.Provide(injector, pool)
-	do.ProvideValue(injector, db)
 	do.ProvideValue(injector, cfg)
 	do.ProvideValue(injector, v)
 	do.ProvideValue(injector, sessionManager)

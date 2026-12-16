@@ -51,6 +51,10 @@ ON CONFLICT (workout_id) DO UPDATE SET
     center = EXCLUDED.center
 RETURNING *;
 
+-- name: GetWorkoutGeoMetaByID :one
+SELECT * FROM workout_geo_meta
+WHERE id = $1;
+
 -- name: GetWorkoutGeoMetaByWorkoutID :one
 SELECT * FROM workout_geo_meta
 WHERE workout_id = $1;

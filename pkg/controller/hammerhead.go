@@ -20,13 +20,13 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
+	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/worker"
 	"github.com/alexedwards/scs/v2"
 	gorand "github.com/cat-dealer/go-rand/v2"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/vgarvardt/gue/v6"
-	"gorm.io/gorm"
 )
 
 const (
@@ -48,13 +48,13 @@ type HammerheadController interface {
 
 type hammerheadController struct {
 	cfg            *config.Config
-	db             *gorm.DB
 	hammerheadRepo repository.Hammerhead
 	httpClient     *http.Client
 	logger         *slog.Logger
 	sessionManager *scs.SessionManager
 	userRepo       repository.User
 	workerClient   *gue.Client
+	workoutSvc     service.WorkoutService
 }
 
 type hammerheadTokenResponse struct {
@@ -85,12 +85,12 @@ type hammerheadOAuthStatePayload struct {
 func NewHammerheadController(injector do.Injector) HammerheadController {
 	return &hammerheadController{
 		cfg:            do.MustInvoke[*config.Config](injector),
-		db:             do.MustInvoke[*gorm.DB](injector),
 		hammerheadRepo: do.MustInvoke[repository.Hammerhead](injector),
 		logger:         do.MustInvoke[*slog.Logger](injector),
 		sessionManager: do.MustInvoke[*scs.SessionManager](injector),
 		userRepo:       do.MustInvoke[repository.User](injector),
 		workerClient:   do.MustInvoke[*gue.Client](injector),
+		workoutSvc:     do.MustInvoke[service.WorkoutService](injector),
 		httpClient: &http.Client{
 			Timeout: 30 * time.Second,
 		},
@@ -351,7 +351,7 @@ func (hc *hammerheadController) Webhook(c *echo.Context) error {
 	}
 
 	user.Profile.User = user
-	workouts, addErr := user.Profile.AddWorkout(hc.db, model.WorkoutTypeAutoDetect, "", payload.ActivityID+".fit", fitData)
+	workouts, addErr := hc.workoutSvc.AddWorkoutsFromFile(ctx, &user.Profile, model.WorkoutTypeAutoDetect, "", payload.ActivityID+".fit", fitData)
 	if len(addErr) > 0 {
 		allDuplicates := true
 		for _, itemErr := range addErr {

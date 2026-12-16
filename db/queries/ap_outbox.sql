@@ -121,3 +121,7 @@ LIMIT sqlc.arg('limit_rows') OFFSET sqlc.arg('offset_rows');
 -- name: GetOutboxEntryByUUIDAndProfile :one
 SELECT * FROM ap_statuses
 WHERE public_uuid = $1 AND profile_id = $2 AND origin = 'local';
+
+-- name: GetAPStatusWorkoutByID :one
+SELECT * FROM ap_outbox_workout
+WHERE id = $1;

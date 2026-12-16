@@ -218,6 +218,142 @@ func (q *Queries) GetHighestWorkoutType(ctx context.Context, profileID int64) (s
 	return workout_type, err
 }
 
+const getPersonalRecordMetrics = `-- name: GetPersonalRecordMetrics :one
+WITH visible_workouts AS (
+    SELECT
+        w.id,
+        w.date,
+        w.type,
+        w.sub_type,
+        COALESCE(w.total_distance, 0)::double precision AS total_distance,
+        COALESCE(w.total_duration, 0)::double precision AS total_duration,
+        COALESCE(ws.max_speed, 0)::double precision AS max_speed,
+        COALESCE(ws.total_up, 0)::double precision AS total_up,
+        COALESCE(ws.average_speed, 0)::double precision AS average_speed,
+        COALESCE(ws.average_speed_no_pause, 0)::double precision AS average_speed_no_pause
+    FROM workouts w
+    LEFT JOIN workout_stats ws ON w.stats_id = ws.id
+    LEFT JOIN workout_geo_meta gm ON w.id = gm.workout_id
+    WHERE w.profile_id = $1
+      AND w.type = $2
+      AND (
+          $1::bigint = $3::bigint
+          OR $4::boolean = true
+          OR w.visibility = 'public'
+          OR (
+              w.visibility = 'followers'
+              AND $3::bigint > 0
+              AND EXISTS (
+                  SELECT 1 FROM followers f
+                  WHERE f.following_profile_id = w.profile_id
+                    AND f.profile_id = $3::bigint
+                    AND f.approved = true
+              )
+          )
+      )
+      AND ($5::timestamptz IS NULL OR w.date >= $5::timestamptz)
+      AND ($6::timestamptz IS NULL OR w.date <= $6::timestamptz)
+),
+eligible_workouts AS (
+    SELECT id, date, type, sub_type, total_distance, total_duration, max_speed, total_up, average_speed, average_speed_no_pause
+    FROM visible_workouts vw
+    WHERE (cardinality($7::text[]) = 0 OR NOT (vw.type = ANY($7::text[])))
+      AND (vw.sub_type IS NULL OR cardinality($8::text[]) = 0 OR NOT (vw.sub_type = ANY($8::text[])))
+      AND (vw.sub_type IS NULL OR LOWER(vw.sub_type) NOT LIKE '%virtual%')
+)
+SELECT
+    COALESCE((SELECT id FROM eligible_workouts ORDER BY total_distance DESC LIMIT 1), 0)::bigint AS distance_id,
+    COALESCE((SELECT total_distance FROM eligible_workouts ORDER BY total_distance DESC LIMIT 1), 0)::double precision AS distance_value,
+    (SELECT date FROM eligible_workouts ORDER BY total_distance DESC LIMIT 1)::timestamptz AS distance_date,
+
+    COALESCE((SELECT id FROM eligible_workouts ORDER BY max_speed DESC LIMIT 1), 0)::bigint AS max_speed_id,
+    COALESCE((SELECT max_speed FROM eligible_workouts ORDER BY max_speed DESC LIMIT 1), 0)::double precision AS max_speed_value,
+    (SELECT date FROM eligible_workouts ORDER BY max_speed DESC LIMIT 1)::timestamptz AS max_speed_date,
+
+    COALESCE((SELECT id FROM eligible_workouts ORDER BY total_up DESC LIMIT 1), 0)::bigint AS total_up_id,
+    COALESCE((SELECT total_up FROM eligible_workouts ORDER BY total_up DESC LIMIT 1), 0)::double precision AS total_up_value,
+    (SELECT date FROM eligible_workouts ORDER BY total_up DESC LIMIT 1)::timestamptz AS total_up_date,
+
+    COALESCE((SELECT id FROM eligible_workouts ORDER BY average_speed DESC LIMIT 1), 0)::bigint AS average_speed_id,
+    COALESCE((SELECT average_speed FROM eligible_workouts ORDER BY average_speed DESC LIMIT 1), 0)::double precision AS average_speed_value,
+    (SELECT date FROM eligible_workouts ORDER BY average_speed DESC LIMIT 1)::timestamptz AS average_speed_date,
+
+    COALESCE((SELECT id FROM eligible_workouts ORDER BY average_speed_no_pause DESC LIMIT 1), 0)::bigint AS average_speed_no_pause_id,
+    COALESCE((SELECT average_speed_no_pause FROM eligible_workouts ORDER BY average_speed_no_pause DESC LIMIT 1), 0)::double precision AS average_speed_no_pause_value,
+    (SELECT date FROM eligible_workouts ORDER BY average_speed_no_pause DESC LIMIT 1)::timestamptz AS average_speed_no_pause_date,
+
+    COALESCE((SELECT id FROM visible_workouts ORDER BY total_duration DESC LIMIT 1), 0)::bigint AS duration_id,
+    COALESCE((SELECT total_duration FROM visible_workouts ORDER BY total_duration DESC LIMIT 1), 0)::double precision AS duration_value,
+    (SELECT date FROM visible_workouts ORDER BY total_duration DESC LIMIT 1)::timestamptz AS duration_date
+`
+
+type GetPersonalRecordMetricsParams struct {
+	TargetProfileID  int64
+	WorkoutType      *string
+	ViewerProfileID  int64
+	ViewerIsAdmin    bool
+	StartDate        pgtype.Timestamptz
+	EndDate          pgtype.Timestamptz
+	ExcludedTypes    []string
+	ExcludedSubTypes []string
+}
+
+type GetPersonalRecordMetricsRow struct {
+	DistanceID               int64
+	DistanceValue            float64
+	DistanceDate             pgtype.Timestamptz
+	MaxSpeedID               int64
+	MaxSpeedValue            float64
+	MaxSpeedDate             pgtype.Timestamptz
+	TotalUpID                int64
+	TotalUpValue             float64
+	TotalUpDate              pgtype.Timestamptz
+	AverageSpeedID           int64
+	AverageSpeedValue        float64
+	AverageSpeedDate         pgtype.Timestamptz
+	AverageSpeedNoPauseID    int64
+	AverageSpeedNoPauseValue float64
+	AverageSpeedNoPauseDate  pgtype.Timestamptz
+	DurationID               int64
+	DurationValue            float64
+	DurationDate             pgtype.Timestamptz
+}
+
+func (q *Queries) GetPersonalRecordMetrics(ctx context.Context, arg GetPersonalRecordMetricsParams) (GetPersonalRecordMetricsRow, error) {
+	row := q.db.QueryRow(ctx, getPersonalRecordMetrics,
+		arg.TargetProfileID,
+		arg.WorkoutType,
+		arg.ViewerProfileID,
+		arg.ViewerIsAdmin,
+		arg.StartDate,
+		arg.EndDate,
+		arg.ExcludedTypes,
+		arg.ExcludedSubTypes,
+	)
+	var i GetPersonalRecordMetricsRow
+	err := row.Scan(
+		&i.DistanceID,
+		&i.DistanceValue,
+		&i.DistanceDate,
+		&i.MaxSpeedID,
+		&i.MaxSpeedValue,
+		&i.MaxSpeedDate,
+		&i.TotalUpID,
+		&i.TotalUpValue,
+		&i.TotalUpDate,
+		&i.AverageSpeedID,
+		&i.AverageSpeedValue,
+		&i.AverageSpeedDate,
+		&i.AverageSpeedNoPauseID,
+		&i.AverageSpeedNoPauseValue,
+		&i.AverageSpeedNoPauseDate,
+		&i.DurationID,
+		&i.DurationValue,
+		&i.DurationDate,
+	)
+	return i, err
+}
+
 const getUserWorkoutStatistics = `-- name: GetUserWorkoutStatistics :many
 SELECT
     to_char(w.date, $1::text) AS bucket,

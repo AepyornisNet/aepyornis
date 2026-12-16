@@ -644,6 +644,43 @@ func (q *Queries) ListWorkoutSubTypesByProfile(ctx context.Context, profileID in
 	return items, nil
 }
 
+const listWorkoutTypeSubTypesByProfile = `-- name: ListWorkoutTypeSubTypesByProfile :many
+SELECT w.type::text AS type, w.sub_type::text AS sub_type
+FROM workouts w
+WHERE w.profile_id = $1
+  AND w.type IS NOT NULL
+  AND w.type <> ''
+  AND w.sub_type IS NOT NULL
+  AND w.sub_type <> ''
+GROUP BY w.type, w.sub_type
+ORDER BY w.type ASC, w.sub_type ASC
+`
+
+type ListWorkoutTypeSubTypesByProfileRow struct {
+	Type    string
+	SubType string
+}
+
+func (q *Queries) ListWorkoutTypeSubTypesByProfile(ctx context.Context, profileID int64) ([]ListWorkoutTypeSubTypesByProfileRow, error) {
+	rows, err := q.db.Query(ctx, listWorkoutTypeSubTypesByProfile, profileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkoutTypeSubTypesByProfileRow{}
+	for rows.Next() {
+		var i ListWorkoutTypeSubTypesByProfileRow
+		if err := rows.Scan(&i.Type, &i.SubType); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkoutTypesByProfile = `-- name: ListWorkoutTypesByProfile :many
 SELECT DISTINCT w.type
 FROM workouts w

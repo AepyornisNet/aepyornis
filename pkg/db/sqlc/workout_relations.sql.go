@@ -307,6 +307,26 @@ func (q *Queries) GetWorkoutFilesByWorkoutIDs(ctx context.Context, dollar_1 []in
 	return items, nil
 }
 
+const getWorkoutGeoMetaByID = `-- name: GetWorkoutGeoMetaByID :one
+SELECT id, created_at, updated_at, address, address_string, center, workout_id FROM workout_geo_meta
+WHERE id = $1
+`
+
+func (q *Queries) GetWorkoutGeoMetaByID(ctx context.Context, id int64) (WorkoutGeoMetum, error) {
+	row := q.db.QueryRow(ctx, getWorkoutGeoMetaByID, id)
+	var i WorkoutGeoMetum
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Address,
+		&i.AddressString,
+		&i.Center,
+		&i.WorkoutID,
+	)
+	return i, err
+}
+
 const getWorkoutGeoMetaByWorkoutID = `-- name: GetWorkoutGeoMetaByWorkoutID :one
 SELECT id, created_at, updated_at, address, address_string, center, workout_id FROM workout_geo_meta
 WHERE workout_id = $1

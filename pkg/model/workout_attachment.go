@@ -2,9 +2,6 @@ package model
 
 import (
 	"crypto/sha256"
-	"errors"
-
-	"gorm.io/gorm"
 )
 
 const WorkoutAttachmentKindRouteImage = "route_image"
@@ -25,7 +22,7 @@ func (WorkoutAttachment) TableName() string {
 	return "workout_attachments"
 }
 
-func (a *WorkoutAttachment) BeforeSave(_ *gorm.DB) error {
+func (a *WorkoutAttachment) Normalize() {
 	if len(a.Content) > 0 {
 		h := sha256.Sum256(a.Content)
 		a.Checksum = h[:]
@@ -38,62 +35,4 @@ func (a *WorkoutAttachment) BeforeSave(_ *gorm.DB) error {
 	if a.ContentType == "" {
 		a.ContentType = RouteImageMIMEType
 	}
-
-	return nil
-}
-
-func GetRouteImageAttachment(db *gorm.DB, workoutID uint64) (*WorkoutAttachment, error) {
-	var attachment WorkoutAttachment
-	if err := db.Where("workout_id = ? AND kind = ?", workoutID, WorkoutAttachmentKindRouteImage).
-		Order("sort_order ASC").
-		Order("id ASC").
-		First(&attachment).Error; err != nil {
-		return nil, err
-	}
-
-	return &attachment, nil
-}
-
-func UpsertRouteImageAttachment(db *gorm.DB, workoutID uint64, filename string, contentType string, content []byte) (*WorkoutAttachment, error) {
-	var attachment WorkoutAttachment
-	err := db.Where("workout_id = ? AND kind = ?", workoutID, WorkoutAttachmentKindRouteImage).
-		Order("sort_order ASC").
-		Order("id ASC").
-		First(&attachment).Error
-
-	if err == nil {
-		attachment.Filename = filename
-		attachment.ContentType = contentType
-		attachment.Content = content
-
-		if err := db.Save(&attachment).Error; err != nil {
-			return nil, err
-		}
-
-		return &attachment, nil
-	}
-
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, err
-	}
-
-	attachment = WorkoutAttachment{
-		WorkoutID:   workoutID,
-		Kind:        WorkoutAttachmentKindRouteImage,
-		Filename:    filename,
-		ContentType: contentType,
-		Content:     content,
-		SortOrder:   0,
-	}
-
-	if err := db.Create(&attachment).Error; err != nil {
-		return nil, err
-	}
-
-	return &attachment, nil
-}
-
-func DeleteRouteImageAttachment(db *gorm.DB, workoutID uint64) error {
-	return db.Where("workout_id = ? AND kind = ?", workoutID, WorkoutAttachmentKindRouteImage).
-		Delete(&WorkoutAttachment{}).Error
 }

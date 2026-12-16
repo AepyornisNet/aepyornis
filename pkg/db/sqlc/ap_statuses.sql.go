@@ -354,6 +354,44 @@ func (q *Queries) ListRepliesByWorkoutID(ctx context.Context, arg ListRepliesByW
 	return items, nil
 }
 
+const publishAPStatusReply = `-- name: PublishAPStatusReply :exec
+UPDATE ap_statuses
+SET
+    activity_id = $2,
+    object_id = $3,
+    activity = $4,
+    payload = $5,
+    published_at = $6,
+    origin = 'local',
+    status_type = 'reply',
+    profile_id = $7,
+    updated_at = $6
+WHERE id = $1
+`
+
+type PublishAPStatusReplyParams struct {
+	ID          int64
+	ActivityID  string
+	ObjectID    string
+	Activity    json.RawMessage
+	Payload     json.RawMessage
+	PublishedAt *time.Time
+	ProfileID   *int64
+}
+
+func (q *Queries) PublishAPStatusReply(ctx context.Context, arg PublishAPStatusReplyParams) error {
+	_, err := q.db.Exec(ctx, publishAPStatusReply,
+		arg.ID,
+		arg.ActivityID,
+		arg.ObjectID,
+		arg.Activity,
+		arg.Payload,
+		arg.PublishedAt,
+		arg.ProfileID,
+	)
+	return err
+}
+
 const resolveWorkoutIDByObjectOrActivityID = `-- name: ResolveWorkoutIDByObjectOrActivityID :one
 SELECT ow.workout_id::bigint AS workout_id
 FROM ap_statuses s

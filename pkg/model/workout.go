@@ -8,12 +8,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
-
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 var (
@@ -39,26 +35,6 @@ func (v WorkoutVisibility) IsValid() bool {
 	}
 }
 
-func ScopeVisibleWorkouts(query *gorm.DB, ownerProfileID uint64, viewerProfileID uint64) *gorm.DB {
-	if viewerProfileID != 0 && viewerProfileID == ownerProfileID {
-		return query.Where("workouts.profile_id = ?", ownerProfileID)
-	}
-
-	if viewerProfileID == 0 {
-		return query.Where("workouts.profile_id = ? AND workouts.visibility = ?", ownerProfileID, WorkoutVisibilityPublic)
-	}
-
-	return query.Where(
-		"workouts.profile_id = ? AND (workouts.visibility = ? OR (workouts.visibility = ? AND EXISTS (SELECT 1 FROM followers WHERE followers.profile_id = ? AND followers.following_profile_id = ? AND followers.approved = ?)))",
-		ownerProfileID,
-		WorkoutVisibilityPublic,
-		WorkoutVisibilityFollowers,
-		viewerProfileID,
-		ownerProfileID,
-		true,
-	)
-}
-
 func isWorkoutOwnerOrAdmin(requester *User, workout *Workout) bool {
 	if requester == nil || workout == nil {
 		return false
@@ -70,62 +46,6 @@ func isWorkoutOwnerOrAdmin(requester *User, workout *Workout) bool {
 		return true
 	}
 	return requester.Profile.ID != 0 && workout.ProfileID != 0 && requester.Profile.ID == workout.ProfileID
-}
-
-func CanReadWorkout(db *gorm.DB, requester *User, workout *Workout) (bool, error) {
-	if workout == nil {
-		return false, nil
-	}
-
-	if isWorkoutOwnerOrAdmin(requester, workout) {
-		return true, nil
-	}
-
-	switch workout.Visibility {
-	case WorkoutVisibilityPublic:
-		return true, nil
-	case WorkoutVisibilityFollowers:
-		if requester == nil || requester.Profile.ID == 0 || workout.ProfileID == 0 {
-			return false, nil
-		}
-
-		var count int64
-		err := db.
-			Model(&Follower{}).
-			Where("profile_id = ? AND following_profile_id = ? AND approved = ?", requester.Profile.ID, workout.ProfileID, true).
-			Count(&count).Error
-		return count > 0, err
-	default:
-		return false, nil
-	}
-}
-
-func ScopeVisibleJoinedWorkouts(query *gorm.DB, viewer *User) *gorm.DB {
-	if viewer != nil && viewer.Admin {
-		return query
-	}
-
-	if viewer == nil || viewer.Profile.ID == 0 {
-		return query.Where("workouts.visibility = ?", WorkoutVisibilityPublic)
-	}
-
-	return query.Where(
-		`workouts.profile_id = ? OR workouts.visibility = ? OR (
-			workouts.visibility = ? AND
-			EXISTS (
-				SELECT 1
-				FROM followers f
-				WHERE f.profile_id = ?
-					AND f.following_profile_id = workouts.profile_id
-					AND f.approved = ?
-			)
-		)`,
-		viewer.Profile.ID,
-		WorkoutVisibilityPublic,
-		WorkoutVisibilityFollowers,
-		viewer.Profile.ID,
-		true,
-	)
 }
 
 type Workout struct {
@@ -168,10 +88,6 @@ type Workout struct {
 	Dirty               bool                 `json:"dirty"`                                               // Whether the workout has been modified and the details should be re-rendered
 }
 
-func omitWorkoutAssociations(tx *gorm.DB) *gorm.DB {
-	return tx.Omit(clause.Associations).Omit("Stats", "Data", "File", "Equipment", "RouteSegmentMatches", "Records", "Events", "Laps", "Climbs", "Attachments")
-}
-
 func (w *Workout) HasCustomType() bool {
 	return w.Type == WorkoutTypeGeneric
 }
@@ -185,14 +101,6 @@ func (w *Workout) ExcludeFromRecords() bool {
 	}
 	sub := strings.ToLower(strings.TrimSpace(w.SubType))
 	return IsSubTypeExcludedFromRecords(sub) || strings.Contains(sub, "virtual")
-}
-
-func (w *Workout) AfterFind(tx *gorm.DB) error {
-	if w.Profile != nil && w.Profile.User != nil {
-		w.Profile.User.db = tx
-	}
-
-	return nil
 }
 
 func (w *Workout) GetDate() time.Time {
@@ -526,275 +434,6 @@ func autoDetectWorkoutType(stats *WorkoutStats, creator string, dataType string,
 	return WorkoutTypeWalking
 }
 
-func GetRecentWorkoutsWithOffset(db *gorm.DB, count int, offset int) ([]*Workout, error) {
-	var w []*Workout
-
-	if err := PreloadWorkoutData(db).Preload("Profile").Preload("Profile.User").Order("date DESC").Limit(count).Offset(offset).Find(&w).Error; err != nil {
-		return nil, err
-	}
-
-	return w, nil
-}
-
-func GetWorkouts(db *gorm.DB) ([]*Workout, error) {
-	var w []*Workout
-
-	if err := PreloadWorkoutDetails(db).Order("date DESC").Find(&w).Error; err != nil {
-		return nil, err
-	}
-
-	return w, nil
-}
-
-func GetWorkoutDetails(db *gorm.DB, id uint64) (*Workout, error) {
-	return GetWorkout(PreloadWorkoutDetails(db).Preload("File"), id)
-}
-
-func GetMapData(db *gorm.DB, id uint64) (*WorkoutGeoMeta, error) {
-	var md WorkoutGeoMeta
-
-	if err := db.First(&md, id).Error; err != nil {
-		return nil, err
-	}
-
-	return &md, nil
-}
-
-func GetWorkout(db *gorm.DB, id uint64) (*Workout, error) {
-	var w Workout
-
-	if err := db.
-		Preload("RouteSegmentMatches.RouteSegment").
-		Preload("Stats").
-		Preload("Data").
-		Preload("Laps", func(tx *gorm.DB) *gorm.DB {
-			return tx.Order("sort_order ASC")
-		}).
-		Preload("Laps.Stats").
-		Preload("Climbs", func(tx *gorm.DB) *gorm.DB {
-			return tx.Order("sort_order ASC")
-		}).
-		Preload("Records", func(tx *gorm.DB) *gorm.DB {
-			return tx.Order("sort_order ASC")
-		}).
-		Preload("Events", func(tx *gorm.DB) *gorm.DB {
-			return tx.Order("sort_order ASC")
-		}).
-		Preload("Profile").
-		Preload("Profile.User").
-		Preload("Equipment").
-		First(&w, id).
-		Error; err != nil {
-		return nil, err
-	}
-
-	sort.Slice(w.RouteSegmentMatches, func(i, j int) bool {
-		return w.RouteSegmentMatches[i].Distance > w.RouteSegmentMatches[j].Distance
-	})
-
-	return &w, nil
-}
-
-func (w *Workout) Delete(db *gorm.DB) error {
-	return db.Select(clause.Associations).Delete(w).Error
-}
-
-func (w *Workout) Create(db *gorm.DB) error {
-	err := w.create(db)
-	if errors.Is(err, gorm.ErrDuplicatedKey) {
-		return ErrWorkoutAlreadyExists
-	}
-
-	return err
-}
-
-func (w *Workout) create(db *gorm.DB) error {
-	return db.Transaction(func(tx *gorm.DB) error {
-		if err := omitWorkoutAssociations(tx).Create(w).Error; err != nil {
-			return fmt.Errorf("create workout row: %w", err)
-		}
-
-		return persistWorkoutRelations(tx, w)
-	})
-}
-
-func (w *Workout) Save(db *gorm.DB) error {
-	err := w.save(db)
-	if errors.Is(err, gorm.ErrDuplicatedKey) {
-		return ErrWorkoutAlreadyExists
-	}
-
-	return err
-}
-
-func (w *Workout) save(db *gorm.DB) error {
-	return db.Transaction(func(tx *gorm.DB) error {
-		if w.ID == 0 && w.ProfileID != 0 && !w.Date.IsZero() {
-			var existing Workout
-			if err := tx.Select("id").Where("profile_id = ? AND date = ?", w.ProfileID, w.Date).First(&existing).Error; err == nil {
-				w.ID = existing.ID
-			}
-		}
-
-		if w.ID == 0 {
-			if err := omitWorkoutAssociations(tx).Create(w).Error; err != nil {
-				return err
-			}
-		} else {
-			if err := omitWorkoutAssociations(tx).Save(w).Error; err != nil {
-				return err
-			}
-		}
-
-		return persistWorkoutRelations(tx, w)
-	})
-}
-
-func persistWorkoutRelations(tx *gorm.DB, w *Workout) error {
-	if err := saveWorkoutStats(tx, w); err != nil {
-		return fmt.Errorf("saveWorkoutStats: %w", err)
-	}
-
-	if err := saveWorkoutGeoMeta(tx, w); err != nil {
-		return fmt.Errorf("saveWorkoutGeoMeta: %w", err)
-	}
-
-	if err := persistWorkoutRecords(tx, w); err != nil {
-		return fmt.Errorf("persistWorkoutRecords: %w", err)
-	}
-
-	if err := persistWorkoutEvents(tx, w); err != nil {
-		return fmt.Errorf("persistWorkoutEvents: %w", err)
-	}
-
-	if err := persistWorkoutLaps(tx, w); err != nil {
-		return fmt.Errorf("persistWorkoutLaps: %w", err)
-	}
-
-	if err := persistWorkoutClimbs(tx, w); err != nil {
-		return fmt.Errorf("persistWorkoutClimbs: %w", err)
-	}
-
-	if err := persistWorkoutFile(tx, w); err != nil {
-		return fmt.Errorf("persistWorkoutFile: %w", err)
-	}
-
-	if err := persistWorkoutRouteSegmentMatches(tx, w); err != nil {
-		return fmt.Errorf("persistWorkoutRouteSegmentMatches: %w", err)
-	}
-
-	return nil
-}
-
-func persistWorkoutRecords(tx *gorm.DB, w *Workout) error {
-	if w.Records == nil {
-		return nil
-	}
-
-	for i := range w.Records {
-		w.Records[i].WorkoutID = w.ID
-		w.Records[i].SortOrder = i
-	}
-
-	if err := tx.Where("workout_id = ?", w.ID).Delete(&WorkoutRecord{}).Error; err != nil {
-		return err
-	}
-
-	if len(w.Records) == 0 {
-		return nil
-	}
-
-	return tx.CreateInBatches(&w.Records, mapDataPointsInsertBatchSize).Error
-}
-
-func persistWorkoutLaps(tx *gorm.DB, w *Workout) error {
-	if w.Laps == nil {
-		return nil
-	}
-
-	for i := range w.Laps {
-		w.Laps[i].WorkoutID = w.ID
-		w.Laps[i].SortOrder = i
-		if err := saveLapStats(tx, &w.Laps[i]); err != nil {
-			return err
-		}
-	}
-
-	if err := tx.Where("workout_id = ?", w.ID).Delete(&WorkoutLap{}).Error; err != nil {
-		return err
-	}
-
-	if len(w.Laps) == 0 {
-		return nil
-	}
-
-	return tx.CreateInBatches(&w.Laps, mapDataClimbsInsertBatchSize).Error
-}
-
-func persistWorkoutEvents(tx *gorm.DB, w *Workout) error {
-	if w.Events == nil {
-		return nil
-	}
-
-	for i := range w.Events {
-		w.Events[i].WorkoutID = w.ID
-		w.Events[i].SortOrder = i
-	}
-
-	if err := tx.Where("workout_id = ?", w.ID).Delete(&WorkoutEvent{}).Error; err != nil {
-		return err
-	}
-
-	if len(w.Events) == 0 {
-		return nil
-	}
-
-	return tx.CreateInBatches(&w.Events, mapDataClimbsInsertBatchSize).Error
-}
-
-func persistWorkoutClimbs(tx *gorm.DB, w *Workout) error {
-	if w.Climbs == nil {
-		return nil
-	}
-
-	for i := range w.Climbs {
-		w.Climbs[i].WorkoutID = w.ID
-		w.Climbs[i].SortOrder = i
-	}
-
-	if err := tx.Where("workout_id = ?", w.ID).Delete(&WorkoutClimb{}).Error; err != nil {
-		return err
-	}
-
-	if len(w.Climbs) == 0 {
-		return nil
-	}
-
-	return tx.CreateInBatches(&w.Climbs, mapDataClimbsInsertBatchSize).Error
-}
-
-func persistWorkoutFile(tx *gorm.DB, w *Workout) error {
-	if w.File == nil {
-		return nil
-	}
-
-	w.File.WorkoutID = w.ID
-
-	if w.File.ID == 0 {
-		return tx.Create(w.File).Error
-	}
-
-	return tx.Save(w.File).Error
-}
-
-func persistWorkoutRouteSegmentMatches(tx *gorm.DB, w *Workout) error {
-	if w.RouteSegmentMatches == nil {
-		return nil
-	}
-
-	return replaceWorkoutRouteSegmentMatches(tx, w.ID, w.RouteSegmentMatches)
-}
-
 func (w *Workout) ReparseFile() (*Workout, error) {
 	if !w.HasFile() {
 		return nil, errors.New("workout has no GPX")
@@ -927,57 +566,55 @@ func (w *Workout) calculateAverageSpeeds() {
 	w.Stats.AverageSpeedNoPause = w.TotalDistance / (w.TotalDuration - w.PauseDuration).Seconds()
 }
 
-func (w *Workout) UpdateData(db *gorm.DB) error {
-	if !w.HasFile() {
-		// We only update data from (stored) GPX data
-		w.Dirty = false
+// SetParsedData copies parsed track, stats, laps, events, and geo metadata from updated into w.
+func (w *Workout) SetParsedData(updated *Workout) {
+	w.setData(updated)
+}
 
-		return w.Save(db)
+// ComputeIntervalRecords calculates best distance and power intervals for this workout without touching the DB.
+func (w *Workout) ComputeIntervalRecords() []*WorkoutIntervalBest {
+	distTargets := distanceRecordTargetsFor(w.Type)
+	powerTargets := powerRecordTargetsFor(w.Type)
+	if (len(distTargets) == 0 && len(powerTargets) == 0) || len(w.Records) < 2 {
+		return nil
 	}
 
-	updatedWorkout, err := w.ReparseFile()
-	if err != nil {
-		return err
-	}
+	prefs := w.EffectiveMetricPreferences()
+	rows := make([]*WorkoutIntervalBest, 0)
 
-	if updatedWorkout == nil {
-		return errors.New("parsed workout has no records")
-	}
-
-	w.setData(updatedWorkout)
-
-	if w.Data != nil {
-		w.Data.UpdateAddress()
-		if err := w.Data.Save(db); err != nil {
-			return err
+	if len(distTargets) > 0 && !w.ExcludeFromRecords() && prefs.ShouldStore(MetricSpeed) {
+		for _, r := range fastestDistancesForWorkout(w, distTargets) {
+			rows = append(rows, &WorkoutIntervalBest{
+				WorkoutID:       w.ID,
+				Label:           r.Label,
+				TargetDistance:  r.TargetDistance,
+				Distance:        r.Distance,
+				DurationSeconds: r.Duration.Seconds(),
+				Average:         r.AverageSpeed,
+				Type:            WorkoutIntervalBestTypeSpeed,
+				StartIndex:      r.StartIndex,
+				EndIndex:        r.EndIndex,
+			})
 		}
 	}
 
-	if err := w.UpdateRouteSegmentMatches(db); err != nil {
-		return err
+	if len(powerTargets) > 0 && prefs.ShouldStore(MetricPower) {
+		for _, r := range bestPowerIntervalsForWorkout(w, powerTargets) {
+			rows = append(rows, &WorkoutIntervalBest{
+				WorkoutID:       w.ID,
+				Label:           r.Label,
+				TargetDistance:  r.TargetDuration,
+				Distance:        r.Distance,
+				DurationSeconds: r.Duration.Seconds(),
+				Average:         r.AveragePower,
+				Type:            WorkoutIntervalBestTypePower,
+				StartIndex:      r.StartIndex,
+				EndIndex:        r.EndIndex,
+			})
+		}
 	}
 
-	w.UpdateAverages()
-	w.UpdateExtraMetrics()
-	if err := w.UpdateRecords(db); err != nil {
-		return err
-	}
-	w.CalculateSlopes()
-
-	w.Dirty = false
-
-	return w.Save(db)
-}
-
-func (w *Workout) UpdateRouteSegmentMatches(db *gorm.DB) error {
-	matches, err := FindWorkoutRouteSegmentMatches(db, w.ID)
-	if err != nil {
-		return err
-	}
-
-	w.RouteSegmentMatches = matches
-
-	return nil
+	return rows
 }
 
 func (w *Workout) RepetitionFrequencyPerMinute() float64 {
@@ -992,16 +629,16 @@ func (w *Workout) HasCalories() bool {
 	return w.Type.IsDuration()
 }
 
-func (w *Workout) CaloriesBurned() float64 {
+func (w *Workout) CaloriesBurned(weightKg ...float64) float64 {
 	if !w.Type.IsDuration() {
 		return 0
 	}
 
-	if w.Profile == nil || w.Profile.User == nil {
-		return 0
+	weight := 70.0
+	if len(weightKg) > 0 && weightKg[0] > 0 {
+		weight = weightKg[0]
 	}
 
-	weight := w.Profile.User.WeightAt(w.Date)
 	// Calories burned = weight * time * intensity (MET)
 	cb := weight * w.Duration().Hours() * w.MET()
 
@@ -1095,69 +732,6 @@ func (w *Workout) StripUnstoredMetrics() {
 	w.UpdateExtraMetrics()
 }
 
-// UpdateRecords recalculates and persists best distance and power intervals for this workout.
-func (w *Workout) UpdateRecords(db *gorm.DB) error {
-	if db == nil {
-		return errors.New("nil db")
-	}
-
-	distTargets := distanceRecordTargetsFor(w.Type)
-	powerTargets := powerRecordTargetsFor(w.Type)
-
-	return db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("workout_id = ?", w.ID).Delete(&WorkoutIntervalBest{}).Error; err != nil {
-			return err
-		}
-
-		if (len(distTargets) == 0 && len(powerTargets) == 0) || len(w.Records) < 2 {
-			return nil
-		}
-
-		prefs := w.EffectiveMetricPreferences()
-		rows := make([]*WorkoutIntervalBest, 0)
-
-		if len(distTargets) > 0 && !w.ExcludeFromRecords() && prefs.ShouldStore(MetricSpeed) {
-			records := fastestDistancesForWorkout(w, distTargets)
-			for _, r := range records {
-				rows = append(rows, &WorkoutIntervalBest{
-					WorkoutID:       w.ID,
-					Label:           r.Label,
-					TargetDistance:  r.TargetDistance,
-					Distance:        r.Distance,
-					DurationSeconds: r.Duration.Seconds(),
-					Average:         r.AverageSpeed,
-					Type:            WorkoutIntervalBestTypeSpeed,
-					StartIndex:      r.StartIndex,
-					EndIndex:        r.EndIndex,
-				})
-			}
-		}
-
-		if len(powerTargets) > 0 && prefs.ShouldStore(MetricPower) {
-			powerRecords := bestPowerIntervalsForWorkout(w, powerTargets)
-			for _, r := range powerRecords {
-				rows = append(rows, &WorkoutIntervalBest{
-					WorkoutID:       w.ID,
-					Label:           r.Label,
-					TargetDistance:  r.TargetDuration,
-					Distance:        r.Distance,
-					DurationSeconds: r.Duration.Seconds(),
-					Average:         r.AveragePower,
-					Type:            WorkoutIntervalBestTypePower,
-					StartIndex:      r.StartIndex,
-					EndIndex:        r.EndIndex,
-				})
-			}
-		}
-
-		if len(rows) == 0 {
-			return nil
-		}
-
-		return tx.Create(&rows).Error
-	})
-}
-
 func (w *Workout) HasExtraMetrics() bool {
 	return len(w.ExtraMetrics) > 0
 }
@@ -1190,42 +764,6 @@ func (w *Workout) Export() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func replaceWorkoutRouteSegmentMatches(tx *gorm.DB, workoutID uint64, matches []*RouteSegmentMatch) error {
-	if tx == nil {
-		return errors.New("nil db")
-	}
-
-	if err := tx.Where("workout_id = ?", workoutID).Delete(&RouteSegmentMatch{}).Error; err != nil {
-		return err
-	}
-
-	if len(matches) == 0 {
-		return nil
-	}
-
-	rows := make([]*RouteSegmentMatch, 0, len(matches))
-	for _, m := range matches {
-		if m == nil || m.RouteSegmentID == 0 {
-			continue
-		}
-
-		rows = append(rows, &RouteSegmentMatch{
-			RouteSegmentID: m.RouteSegmentID,
-			WorkoutID:      workoutID,
-			FirstID:        m.FirstID,
-			LastID:         m.LastID,
-			Distance:       m.Distance,
-			Duration:       m.Duration,
-		})
-	}
-
-	if len(rows) == 0 {
-		return nil
-	}
-
-	return tx.Omit(clause.Associations).CreateInBatches(&rows, mapDataPointsInsertBatchSize).Error
-}
-
 func init() {
 	// Gets overwritten in converters module
 	if WorkoutParser == nil {
@@ -1233,82 +771,6 @@ func init() {
 			return nil, nil
 		}
 	}
-}
-
-func saveWorkoutStats(tx *gorm.DB, w *Workout) error {
-	if w == nil {
-		return nil
-	}
-
-	if w.Stats == nil {
-		w.StatsID = nil
-
-		if w.ID == 0 {
-			return nil
-		}
-
-		return tx.Model(&Workout{}).Where("id = ?", w.ID).Update("stats_id", nil).Error
-	}
-
-	if w.Stats.ID == 0 {
-		if err := tx.Create(w.Stats).Error; err != nil {
-			return err
-		}
-	} else {
-		if err := tx.Save(w.Stats).Error; err != nil {
-			return err
-		}
-	}
-
-	statsID := w.Stats.ID
-	w.StatsID = &statsID
-
-	return tx.Model(&Workout{}).Where("id = ?", w.ID).Update("stats_id", w.StatsID).Error
-}
-
-func saveWorkoutGeoMeta(tx *gorm.DB, w *Workout) error {
-	if w == nil {
-		return nil
-	}
-
-	if w.Data == nil {
-		if w.ID == 0 {
-			return nil
-		}
-
-		return tx.Where("workout_id = ?", w.ID).Delete(&WorkoutGeoMeta{}).Error
-	}
-
-	w.Data.WorkoutID = w.ID
-
-	return w.Data.Save(tx)
-}
-
-func saveLapStats(tx *gorm.DB, lap *WorkoutLap) error {
-	if lap == nil {
-		return nil
-	}
-
-	if lap.Stats == nil {
-		lap.StatsID = nil
-
-		return nil
-	}
-
-	if lap.Stats.ID == 0 {
-		if err := tx.Create(lap.Stats).Error; err != nil {
-			return err
-		}
-	} else {
-		if err := tx.Save(lap.Stats).Error; err != nil {
-			return err
-		}
-	}
-
-	statsID := lap.Stats.ID
-	lap.StatsID = &statsID
-
-	return nil
 }
 
 const minEventDuration = 1 * time.Second

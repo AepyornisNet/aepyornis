@@ -140,6 +140,28 @@ func (q *Queries) DeleteAPStatusWorkoutByProfileAndWorkout(ctx context.Context, 
 	return result.RowsAffected(), nil
 }
 
+const getAPStatusWorkoutByID = `-- name: GetAPStatusWorkoutByID :one
+SELECT id, created_at, updated_at, profile_id, workout_id, fit_filename, fit_content, fit_checksum, fit_content_type FROM ap_outbox_workout
+WHERE id = $1
+`
+
+func (q *Queries) GetAPStatusWorkoutByID(ctx context.Context, id int64) (ApOutboxWorkout, error) {
+	row := q.db.QueryRow(ctx, getAPStatusWorkoutByID, id)
+	var i ApOutboxWorkout
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ProfileID,
+		&i.WorkoutID,
+		&i.FitFilename,
+		&i.FitContent,
+		&i.FitChecksum,
+		&i.FitContentType,
+	)
+	return i, err
+}
+
 const getOutboxEntryByUUIDAndProfile = `-- name: GetOutboxEntryByUUIDAndProfile :one
 SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at FROM ap_statuses
 WHERE public_uuid = $1 AND profile_id = $2 AND origin = 'local'

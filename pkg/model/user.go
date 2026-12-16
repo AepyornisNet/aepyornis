@@ -12,8 +12,6 @@ import (
 	"github.com/invopop/ctxi18n"
 	"github.com/invopop/ctxi18n/i18n"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/datatypes"
-	"gorm.io/gorm"
 )
 
 const (
@@ -58,7 +56,6 @@ type UserData struct {
 }
 
 type User struct {
-	db      *gorm.DB
 	context context.Context
 
 	UserData
@@ -200,10 +197,6 @@ func (u *User) DefaultNotificationSettings() *UserNotificationSettings {
 	}
 }
 
-func (u *User) SetDB(db *gorm.DB) {
-	u.db = db
-}
-
 func (u *User) IsActive() bool {
 	if u == nil {
 		return false
@@ -318,42 +311,6 @@ func (u *User) CanImportFromDirectory() (bool, error) {
 	return true, nil
 }
 
-func (u *User) HeightAt(d time.Time) float64 {
-	w := u.measurementAt("height", d)
-	if w == 0 {
-		return 165
-	}
-
-	return w
-}
-
-func (u *User) WeightAt(d time.Time) float64 {
-	w := u.measurementAt("weight", d)
-	if w == 0 {
-		return 70
-	}
-
-	return w
-}
-
-func (u *User) FTPAt(d time.Time) float64 {
-	val := u.measurementAt("ftp", d)
-	if val == 0 {
-		return 200
-	}
-
-	return val
-}
-
-func (u *User) RestingHeartRateAt(d time.Time) float64 {
-	val := u.measurementAt("resting_heart_rate", d)
-	if val == 0 {
-		return 60
-	}
-
-	return val
-}
-
 func calculateMaxHeartRate(birthdate time.Time, at time.Time) float64 {
 	age := at.Year() - birthdate.Year()
 	if at.Month() < birthdate.Month() || (at.Month() == birthdate.Month() && at.Day() < birthdate.Day()) {
@@ -370,24 +327,6 @@ func calculateMaxHeartRate(birthdate time.Time, at time.Time) float64 {
 	}
 
 	return float64(maxHR)
-}
-
-func (u *User) measurementAt(key string, d time.Time) float64 {
-	var w float64
-
-	q := u.db.
-		Model(&Measurement{}).
-		Where(&Measurement{UserID: u.ID}).
-		Where("date <= ?", datatypes.Date(d)).
-		Where(key+" > ?", 0).
-		Order("date DESC").
-		Pluck(key, &w)
-
-	if err := q.Error; err != nil {
-		return 0
-	}
-
-	return w
 }
 
 type UserPreferredUnits struct {

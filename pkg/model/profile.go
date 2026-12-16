@@ -9,9 +9,6 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
-	"time"
-
-	"gorm.io/gorm"
 )
 
 const (
@@ -228,27 +225,6 @@ func mergeOptionalString(dst **string, src *string) {
 	*dst = normalized
 }
 
-func (p *Profile) MaxHeartRateAt(d time.Time) float64 {
-	val := p.measurementAt("max_heart_rate", d)
-	if val == 0 {
-		if p == nil || p.Birthdate == nil {
-			return 200
-		}
-
-		return calculateMaxHeartRate(p.Birthdate.Time(), d)
-	}
-
-	return val
-}
-
-func (p *Profile) measurementAt(key string, d time.Time) float64 {
-	if p == nil || p.User == nil || p.User.db == nil {
-		return 0
-	}
-
-	return p.User.measurementAt(key, d)
-}
-
 func (p *Profile) GenerateActivityPubKeys(force bool) error {
 	if !force && p.PublicKey != "" && p.PrivateKey != "" {
 		return nil
@@ -283,54 +259,4 @@ func (p *Profile) GenerateActivityPubKeys(force bool) error {
 	p.PublicKey = string(publicPEM)
 
 	return nil
-}
-
-func (p *Profile) AddWorkout(db *gorm.DB, workoutType WorkoutType, notes string, filename string, content []byte) ([]*Workout, []error) {
-	if p == nil {
-		return nil, []error{ErrNoUser}
-	}
-
-	ws, err := NewWorkout(p, workoutType, notes, filename, content)
-	if err != nil {
-		return nil, []error{fmt.Errorf("%w: %s", ErrInvalidData, err)}
-	}
-
-	errs := []error{}
-	defaultVisibility := WorkoutVisibilityPrivate
-	storeOriginal := true
-	defaultPrefs := DefaultMetricPreferences()
-	if p.User != nil {
-		defaultVisibility = p.User.EffectiveDefaultWorkoutVisibility()
-		storeOriginal = p.User.StoreOriginalFile
-		defaultPrefs = p.User.EffectiveDefaultMetricPreferences()
-	}
-
-	for _, w := range ws {
-		w.Visibility = defaultVisibility
-		w.StoreOriginalFile = storeOriginal
-		w.MetricPreferences = defaultPrefs
-		w.StripUnstoredMetrics()
-		if !w.StoreOriginalFile {
-			w.File = nil
-		}
-
-		if err := w.Create(db); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-
-		var equipment []*Equipment
-
-		for i, e := range p.Equipment {
-			if e.ValidFor(&w.Type) {
-				equipment = append(equipment, &p.Equipment[i])
-			}
-		}
-
-		if err := db.Model(&w).Association("Equipment").Replace(equipment); err != nil {
-			errs = append(errs, err)
-		}
-	}
-
-	return ws, errs
 }

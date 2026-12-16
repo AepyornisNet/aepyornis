@@ -10,7 +10,6 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/samber/do/v2"
-	"gorm.io/gorm"
 )
 
 type User interface {
@@ -38,15 +37,12 @@ type User interface {
 type userRepository struct {
 	queries *sqlc.Queries
 	txm     db.TxManager
-	gormDB  *gorm.DB // temporary bridge for statistics.go until Plan 3
 }
 
 func NewUser(injector do.Injector) (User, error) {
-	gormDB, _ := do.Invoke[*gorm.DB](injector)
 	return &userRepository{
 		queries: do.MustInvoke[*sqlc.Queries](injector),
 		txm:     do.MustInvoke[db.TxManager](injector),
-		gormDB:  gormDB,
 	}, nil
 }
 
@@ -185,10 +181,6 @@ func (r *userRepository) Create(ctx context.Context, user *model.User) error {
 			return mapDBError(err)
 		}
 
-		if r.gormDB != nil {
-			user.SetDB(r.gormDB)
-		}
-
 		return nil
 	})
 }
@@ -227,10 +219,6 @@ func (r *userRepository) Save(ctx context.Context, user *model.User) error {
 			}
 			user.Profile = *mapProfileFromSQLC(updatedProfile)
 			user.Profile.User = user
-		}
-
-		if r.gormDB != nil {
-			user.SetDB(r.gormDB)
 		}
 
 		return nil
@@ -333,10 +321,6 @@ func (r *userRepository) hydrateUser(ctx context.Context, row sqlc.User) (*model
 		user.Identities[i] = *mapUserIdentityFromSQLC(idRow)
 	}
 
-	if r.gormDB != nil {
-		user.SetDB(r.gormDB)
-	}
-
 	return user, nil
 }
 
@@ -353,9 +337,6 @@ func (r *userRepository) hydrateUsers(ctx context.Context, rows []sqlc.User) ([]
 		u, err := mapUserFromSQLC(row)
 		if err != nil {
 			return nil, err
-		}
-		if r.gormDB != nil {
-			u.SetDB(r.gormDB)
 		}
 		users[i] = u
 		userIDs[i] = row.ID

@@ -9,8 +9,6 @@ import (
 
 	"github.com/spf13/cast"
 	"github.com/tkrajina/gpxgo/gpx"
-	"gorm.io/gorm"
-	"gorm.io/gorm/schema"
 )
 
 type ExtraMetrics map[string]float64
@@ -60,16 +58,6 @@ func (em ExtraMetrics) ParseGPXExtensions(extension gpx.Extension) {
 			}
 		}
 	}
-}
-
-func (ExtraMetrics) GormDBDataType(db *gorm.DB, field *schema.Field) string {
-	switch db.Dialector.Name() {
-	case "sqlite":
-		return "JSON"
-	case "postgres":
-		return "JSONB"
-	}
-	return "JSONB"
 }
 
 func getGPXExtensionKeyValue(n *gpx.ExtensionNode) (string, float64) {

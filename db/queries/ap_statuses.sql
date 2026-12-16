@@ -61,6 +61,20 @@ UPDATE ap_statuses
 SET activity = $2, payload = $3, updated_at = $4
 WHERE id = $1;
 
+-- name: PublishAPStatusReply :exec
+UPDATE ap_statuses
+SET
+    activity_id = $2,
+    object_id = $3,
+    activity = $4,
+    payload = $5,
+    published_at = $6,
+    origin = 'local',
+    status_type = 'reply',
+    profile_id = $7,
+    updated_at = $6
+WHERE id = $1;
+
 -- name: UpdateReplyContentByObjectID :execrows
 UPDATE ap_statuses
 SET content = $2, summary = $3, payload = $4, activity = $5, updated_at = $6

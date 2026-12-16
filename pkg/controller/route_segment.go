@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,7 +23,6 @@ import (
 	"github.com/samber/do/v2"
 	"github.com/spf13/cast"
 	"github.com/vgarvardt/gue/v6"
-	"gorm.io/gorm"
 )
 
 type RouteSegmentController interface {
@@ -44,7 +44,6 @@ type RouteSegmentController interface {
 
 type routeSegmentController struct {
 	client           *gue.Client
-	db               *gorm.DB
 	logger           *slog.Logger
 	routeSegmentRepo repository.RouteSegment
 	workoutRepo      repository.Workout
@@ -53,7 +52,6 @@ type routeSegmentController struct {
 func NewRouteSegmentController(injector do.Injector) RouteSegmentController {
 	return &routeSegmentController{
 		client:           do.MustInvoke[*gue.Client](injector),
-		db:               do.MustInvoke[*gorm.DB](injector),
 		logger:           do.MustInvoke[*slog.Logger](injector),
 		routeSegmentRepo: do.MustInvoke[repository.RouteSegment](injector),
 		workoutRepo:      do.MustInvoke[repository.Workout](injector),
@@ -76,18 +74,18 @@ func (rc *routeSegmentController) getRouteSegment(c *echo.Context) (*model.Route
 		return nil, err
 	}
 
-	rs, err := rc.routeSegmentRepo.GetByID(id)
+	rs, err := rc.routeSegmentRepo.GetByID(c.Request().Context(), id)
 	if err != nil {
 		return nil, err
 	}
 
 	user := currentUser(c)
-	allowed, err := model.CanReadRouteSegment(rc.db, user, rs)
+	allowed, err := rc.routeSegmentRepo.CanRead(c.Request().Context(), user, rs.ID)
 	if err != nil {
 		return nil, err
 	}
 	if !allowed {
-		return nil, gorm.ErrRecordNotFound
+		return nil, repository.ErrNotFound
 	}
 
 	return rs, nil
@@ -120,12 +118,12 @@ func (rc *routeSegmentController) GetRouteSegments(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	totalCount, err := rc.routeSegmentRepo.Count(user, filters)
+	totalCount, err := rc.routeSegmentRepo.Count(c.Request().Context(), user, filters)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	routeSegments, err := rc.routeSegmentRepo.List(user, filters, pagination.PerPage, pagination.GetOffset())
+	routeSegments, err := rc.routeSegmentRepo.List(c.Request().Context(), user, filters, pagination.PerPage, pagination.GetOffset())
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -134,7 +132,7 @@ func (rc *routeSegmentController) GetRouteSegments(c *echo.Context) error {
 	for i, rs := range routeSegments {
 		segmentIDs[i] = rs.ID
 	}
-	matchCounts, err := rc.routeSegmentRepo.MatchCounts(segmentIDs, user)
+	matchCounts, err := rc.routeSegmentRepo.MatchCounts(c.Request().Context(), segmentIDs, user)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -199,7 +197,7 @@ func (rc *routeSegmentController) GetRouteSegmentsMap(c *echo.Context) error {
 		}
 	}
 
-	rows, err := rc.routeSegmentRepo.ListForMap(user, filters, includeGeometry, simplifyTolerance, limit)
+	rows, err := rc.routeSegmentRepo.ListForMap(c.Request().Context(), user, filters, includeGeometry, simplifyTolerance, limit)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -256,11 +254,11 @@ func (rc *routeSegmentController) GetRouteSegmentsMap(c *echo.Context) error {
 // @Success      200  {object}  dto.Response[dto.RouteSegmentDetailResponse]
 // @Failure      404  {object}  dto.Response[string]
 // @Router       /route-segments/{id} [get]
-func (rc *routeSegmentController) filterVisibleMatches(user *model.User, matches []*model.RouteSegmentMatch) []*model.RouteSegmentMatch {
+func (rc *routeSegmentController) filterVisibleMatches(ctx context.Context, user *model.User, matches []*model.RouteSegmentMatch) []*model.RouteSegmentMatch {
 	visible := make([]*model.RouteSegmentMatch, 0, len(matches))
 	for _, m := range matches {
 		if m != nil && m.Workout != nil {
-			canRead, _ := model.CanReadWorkout(rc.db, user, m.Workout)
+			canRead, _ := rc.workoutRepo.CanRead(ctx, user, m.Workout.ID)
 			if canRead {
 				visible = append(visible, m)
 			}
@@ -319,20 +317,20 @@ func (rc *routeSegmentController) GetRouteSegment(c *echo.Context) error {
 		isAdmin = user.Admin
 	}
 
-	rs.RouteSegmentMatches = rc.filterVisibleMatches(user, rs.RouteSegmentMatches)
+	rs.RouteSegmentMatches = rc.filterVisibleMatches(c.Request().Context(), user, rs.RouteSegmentMatches)
 
 	detailResp := dto.NewRouteSegmentDetailResponse(rs)
 	detailResp.CanEdit = isAdmin || (rs.ProfileID != 0 && rs.ProfileID == currentProfileID)
 	detailResp.CanDelete = isAdmin || (rs.ProfileID != 0 && rs.ProfileID == currentProfileID)
 
-	likeCount, _ := rc.routeSegmentRepo.CountLikes(rs.ID)
+	likeCount, _ := rc.routeSegmentRepo.CountLikes(c.Request().Context(), rs.ID)
 	detailResp.LikeCount = likeCount
 	if currentProfileID > 0 {
-		hasLiked, _ := rc.routeSegmentRepo.HasLiked(rs.ID, currentProfileID)
+		hasLiked, _ := rc.routeSegmentRepo.HasLiked(c.Request().Context(), rs.ID, currentProfileID)
 		detailResp.HasLiked = hasLiked
 	}
 
-	statsData, err := rc.routeSegmentRepo.GetStats(rs.ID, user)
+	statsData, err := rc.routeSegmentRepo.GetStats(c.Request().Context(), rs.ID, user)
 	if err == nil {
 		detailResp.Stats = buildRouteSegmentStatsResponse(statsData)
 	}
@@ -486,14 +484,14 @@ func (rc *routeSegmentController) CreateRouteSegment(c *echo.Context) error {
 
 		customName := resolveCustomName(params.names, i, len(files))
 
-		w, addErr := rc.routeSegmentRepo.CreateFromContent(params.notes, file.Filename, content)
+		w, addErr := rc.routeSegmentRepo.CreateFromContent(c.Request().Context(), currentUser(c).Profile.ID, params.notes, file.Filename, content)
 		if addErr != nil {
 			errMsg = append(errMsg, addErr.Error())
 			continue
 		}
 
 		params.applyToSegment(w, customName)
-		_ = w.Save(rc.db)
+		_ = rc.routeSegmentRepo.Save(c.Request().Context(), w)
 
 		resp := dto.NewRouteSegmentResponse(w)
 		segments = append(segments, &resp)
@@ -530,18 +528,18 @@ func (rc *routeSegmentController) CreateRouteSegmentFromWorkout(c *echo.Context)
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	workout, err := rc.workoutRepo.GetDetailsByID(workoutID)
+	workout, err := rc.workoutRepo.GetDetailsByID(c.Request().Context(), workoutID)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
 	user := currentUser(c)
-	canRead, err := model.CanReadWorkout(rc.db, user, workout)
+	canRead, err := rc.workoutRepo.CanRead(c.Request().Context(), user, workout.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 	if !canRead {
-		return renderApiError(c, http.StatusNotFound, gorm.ErrRecordNotFound)
+		return renderApiError(c, http.StatusNotFound, repository.ErrNotFound)
 	}
 
 	var params dto.RouteSegmentFromWorkoutRequest
@@ -560,13 +558,13 @@ func (rc *routeSegmentController) CreateRouteSegmentFromWorkout(c *echo.Context)
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	rs, err := rc.routeSegmentRepo.CreateFromContent("", params.Filename(), content)
+	rs, err := rc.routeSegmentRepo.CreateFromContent(c.Request().Context(), user.Profile.ID, "", params.Filename(), content)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
 	applyRouteSegmentCreationParams(rs, &params, workout, user)
-	if err := rs.Save(rc.db); err != nil {
+	if err := rc.routeSegmentRepo.Save(c.Request().Context(), rs); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -604,7 +602,7 @@ func (rc *routeSegmentController) DeleteRouteSegment(c *echo.Context) error {
 		return renderApiError(c, http.StatusForbidden, errors.New("forbidden"))
 	}
 
-	if err := rc.routeSegmentRepo.Delete(rs); err != nil {
+	if err := rc.routeSegmentRepo.Delete(c.Request().Context(), rs); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -642,7 +640,7 @@ func (rc *routeSegmentController) RefreshRouteSegment(c *echo.Context) error {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	if err := rc.routeSegmentRepo.Save(rs); err != nil {
+	if err := rc.routeSegmentRepo.Save(c.Request().Context(), rs); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -701,7 +699,7 @@ func (rc *routeSegmentController) UpdateRouteSegment(c *echo.Context) error {
 	rs.Circular = params.Circular
 	rs.Dirty = true
 
-	if err := rs.Save(rc.db); err != nil {
+	if err := rc.routeSegmentRepo.Save(c.Request().Context(), rs); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -763,7 +761,7 @@ func (rc *routeSegmentController) FindRouteSegmentMatches(c *echo.Context) error
 	}
 
 	rs.Dirty = true
-	if err := rs.Save(rc.db); err != nil {
+	if err := rc.routeSegmentRepo.Save(c.Request().Context(), rs); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -791,7 +789,7 @@ func (rc *routeSegmentController) GetRouteSegmentMatches(c *echo.Context) error 
 	}
 	query.SetDefaults()
 
-	matches, totalCount, err := rc.routeSegmentRepo.GetMatches(rs.ID, user, query.Sort, query.PerPage, query.GetOffset())
+	matches, totalCount, err := rc.routeSegmentRepo.GetMatches(c.Request().Context(), rs.ID, user, query.Sort, query.PerPage, query.GetOffset())
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -823,11 +821,11 @@ func (rc *routeSegmentController) LikeRouteSegment(c *echo.Context) error {
 		return renderApiError(c, http.StatusUnauthorized, errors.New("unauthorized"))
 	}
 
-	if err := rc.routeSegmentRepo.Like(rs.ID, user.Profile.ID); err != nil {
+	if err := rc.routeSegmentRepo.Like(c.Request().Context(), rs.ID, user.Profile.ID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	count, _ := rc.routeSegmentRepo.CountLikes(rs.ID)
+	count, _ := rc.routeSegmentRepo.CountLikes(c.Request().Context(), rs.ID)
 	return c.JSON(http.StatusOK, dto.Response[map[string]any]{
 		Results: map[string]any{"liked": true, "like_count": count},
 	})
@@ -844,11 +842,11 @@ func (rc *routeSegmentController) UnlikeRouteSegment(c *echo.Context) error {
 		return renderApiError(c, http.StatusUnauthorized, errors.New("unauthorized"))
 	}
 
-	if err := rc.routeSegmentRepo.Unlike(rs.ID, user.Profile.ID); err != nil {
+	if err := rc.routeSegmentRepo.Unlike(c.Request().Context(), rs.ID, user.Profile.ID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	count, _ := rc.routeSegmentRepo.CountLikes(rs.ID)
+	count, _ := rc.routeSegmentRepo.CountLikes(c.Request().Context(), rs.ID)
 	return c.JSON(http.StatusOK, dto.Response[map[string]any]{
 		Results: map[string]any{"liked": false, "like_count": count},
 	})
@@ -872,7 +870,7 @@ func (rc *routeSegmentController) GetRouteSegmentLikers(c *echo.Context) error {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
-	likes, err := rc.routeSegmentRepo.GetLikes(rs.ID)
+	likes, err := rc.routeSegmentRepo.GetLikes(c.Request().Context(), rs.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}

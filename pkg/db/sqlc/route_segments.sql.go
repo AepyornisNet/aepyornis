@@ -80,6 +80,111 @@ func (q *Queries) CountMatchesBySegmentIDs(ctx context.Context, dollar_1 []int64
 	return items, nil
 }
 
+const countMatchesBySegmentIDsVisible = `-- name: CountMatchesBySegmentIDsVisible :many
+SELECT
+    m.route_segment_id::bigint AS route_segment_id,
+    COUNT(*)::bigint AS match_count
+FROM route_segment_matches m
+JOIN workouts w ON w.id = m.workout_id
+WHERE m.route_segment_id = ANY($1::bigint[])
+  AND (
+      w.profile_id = $2::bigint
+      OR $3::boolean = true
+      OR w.visibility = 'public'
+      OR (
+          w.visibility = 'followers'
+          AND $2::bigint > 0
+          AND EXISTS (
+              SELECT 1 FROM followers f
+              WHERE f.following_profile_id = w.profile_id
+                AND f.profile_id = $2::bigint
+                AND f.approved = true
+          )
+      )
+  )
+GROUP BY m.route_segment_id
+`
+
+type CountMatchesBySegmentIDsVisibleParams struct {
+	SegmentIds      []int64
+	ViewerProfileID int64
+	ViewerIsAdmin   bool
+}
+
+type CountMatchesBySegmentIDsVisibleRow struct {
+	RouteSegmentID int64
+	MatchCount     int64
+}
+
+func (q *Queries) CountMatchesBySegmentIDsVisible(ctx context.Context, arg CountMatchesBySegmentIDsVisibleParams) ([]CountMatchesBySegmentIDsVisibleRow, error) {
+	rows, err := q.db.Query(ctx, countMatchesBySegmentIDsVisible, arg.SegmentIds, arg.ViewerProfileID, arg.ViewerIsAdmin)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountMatchesBySegmentIDsVisibleRow{}
+	for rows.Next() {
+		var i CountMatchesBySegmentIDsVisibleRow
+		if err := rows.Scan(&i.RouteSegmentID, &i.MatchCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const countRouteSegmentLikes = `-- name: CountRouteSegmentLikes :one
+SELECT COUNT(*)::bigint
+FROM ap_status_likes l
+JOIN ap_statuses s ON s.id = l.status_id
+WHERE s.route_segment_id = $1
+`
+
+func (q *Queries) CountRouteSegmentLikes(ctx context.Context, routeSegmentID *int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countRouteSegmentLikes, routeSegmentID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countRouteSegmentMatchesVisible = `-- name: CountRouteSegmentMatchesVisible :one
+SELECT COUNT(*)::bigint
+FROM route_segment_matches m
+JOIN workouts w ON w.id = m.workout_id
+WHERE m.route_segment_id = $1
+  AND (
+      w.profile_id = $2::bigint
+      OR $3::boolean = true
+      OR w.visibility = 'public'
+      OR (
+          w.visibility = 'followers'
+          AND $2::bigint > 0
+          AND EXISTS (
+              SELECT 1 FROM followers f
+              WHERE f.following_profile_id = w.profile_id
+                AND f.profile_id = $2::bigint
+                AND f.approved = true
+          )
+      )
+  )
+`
+
+type CountRouteSegmentMatchesVisibleParams struct {
+	SegmentID       int64
+	ViewerProfileID int64
+	ViewerIsAdmin   bool
+}
+
+func (q *Queries) CountRouteSegmentMatchesVisible(ctx context.Context, arg CountRouteSegmentMatchesVisibleParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countRouteSegmentMatchesVisible, arg.SegmentID, arg.ViewerProfileID, arg.ViewerIsAdmin)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countRouteSegments = `-- name: CountRouteSegments :one
 SELECT COUNT(*)::bigint
 FROM route_segments rs
@@ -102,7 +207,7 @@ WHERE (
   AND ($4::text IS NULL OR rs.category = $4::text)
   AND ($5::text IS NULL OR rs.difficulty = $5::text)
   AND ($6::text IS NULL OR rs.visibility = $6::text)
-  AND ($7::text IS NULL OR rs.name ILIKE '%' || $7::text || '%' OR COALESCE(rs.description, '') ILIKE '%' || $7::text || '%')
+  AND ($7::text IS NULL OR rs.name ILIKE '%' || $7::text || '%' OR COALESCE(rs.description, '') ILIKE '%' || $7::text || '%' OR COALESCE(rs.address_string, '') ILIKE '%' || $7::text || '%' OR COALESCE(rs.notes, '') ILIKE '%' || $7::text || '%' OR COALESCE(rs.geo_address::text, '') ILIKE '%' || $7::text || '%')
 `
 
 type CountRouteSegmentsParams struct {
@@ -470,6 +575,111 @@ func (q *Queries) GetRouteSegmentStats(ctx context.Context, routeSegmentID int64
 	return i, err
 }
 
+const getRouteSegmentStatsVisible = `-- name: GetRouteSegmentStatsVisible :one
+SELECT
+    COUNT(*)::bigint AS total_efforts,
+    COUNT(DISTINCT w.profile_id)::bigint AS unique_athletes,
+    COALESCE(AVG(m.duration), 0)::double precision AS avg_duration,
+    COALESCE(AVG(m.distance), 0)::double precision AS avg_distance
+FROM route_segment_matches m
+JOIN workouts w ON w.id = m.workout_id
+WHERE m.route_segment_id = $1
+  AND (
+      w.profile_id = $2::bigint
+      OR $3::boolean = true
+      OR w.visibility = 'public'
+      OR (
+          w.visibility = 'followers'
+          AND $2::bigint > 0
+          AND EXISTS (
+              SELECT 1 FROM followers f
+              WHERE f.following_profile_id = w.profile_id
+                AND f.profile_id = $2::bigint
+                AND f.approved = true
+          )
+      )
+  )
+`
+
+type GetRouteSegmentStatsVisibleParams struct {
+	SegmentID       int64
+	ViewerProfileID int64
+	ViewerIsAdmin   bool
+}
+
+type GetRouteSegmentStatsVisibleRow struct {
+	TotalEfforts   int64
+	UniqueAthletes int64
+	AvgDuration    float64
+	AvgDistance    float64
+}
+
+func (q *Queries) GetRouteSegmentStatsVisible(ctx context.Context, arg GetRouteSegmentStatsVisibleParams) (GetRouteSegmentStatsVisibleRow, error) {
+	row := q.db.QueryRow(ctx, getRouteSegmentStatsVisible, arg.SegmentID, arg.ViewerProfileID, arg.ViewerIsAdmin)
+	var i GetRouteSegmentStatsVisibleRow
+	err := row.Scan(
+		&i.TotalEfforts,
+		&i.UniqueAthletes,
+		&i.AvgDuration,
+		&i.AvgDistance,
+	)
+	return i, err
+}
+
+const getRouteSegmentStatusBySegmentID = `-- name: GetRouteSegmentStatusBySegmentID :one
+SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at FROM ap_statuses
+WHERE route_segment_id = $1 AND status_type = 'route_segment'
+LIMIT 1
+`
+
+func (q *Queries) GetRouteSegmentStatusBySegmentID(ctx context.Context, routeSegmentID *int64) (ApStatus, error) {
+	row := q.db.QueryRow(ctx, getRouteSegmentStatusBySegmentID, routeSegmentID)
+	var i ApStatus
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PublicUuid,
+		&i.ProfileID,
+		&i.ApStatusWorkoutID,
+		&i.RouteSegmentID,
+		&i.StatusType,
+		&i.Origin,
+		&i.ActivityID,
+		&i.ObjectID,
+		&i.InReplyToObjectID,
+		&i.Activity,
+		&i.Payload,
+		&i.Content,
+		&i.Summary,
+		&i.To,
+		&i.Cc,
+		&i.Bcc,
+		&i.PublishedAt,
+	)
+	return i, err
+}
+
+const hasLikedRouteSegment = `-- name: HasLikedRouteSegment :one
+SELECT EXISTS (
+    SELECT 1 FROM ap_status_likes l
+    JOIN ap_statuses s ON s.id = l.status_id
+    WHERE s.route_segment_id = $1 AND l.profile_id = $2
+)::boolean
+`
+
+type HasLikedRouteSegmentParams struct {
+	RouteSegmentID *int64
+	ProfileID      *int64
+}
+
+func (q *Queries) HasLikedRouteSegment(ctx context.Context, arg HasLikedRouteSegmentParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasLikedRouteSegment, arg.RouteSegmentID, arg.ProfileID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const insertRouteSegmentMatch = `-- name: InsertRouteSegmentMatch :one
 INSERT INTO route_segment_matches (
     route_segment_id, workout_id, first_id, last_id, distance, duration
@@ -510,6 +720,199 @@ func (q *Queries) InsertRouteSegmentMatch(ctx context.Context, arg InsertRouteSe
 	return i, err
 }
 
+const listRouteSegmentLikes = `-- name: ListRouteSegmentLikes :many
+SELECT l.id, l.created_at, l.updated_at, l.status_id, l.profile_id
+FROM ap_status_likes l
+JOIN ap_statuses s ON s.id = l.status_id
+WHERE s.route_segment_id = $1
+ORDER BY l.created_at DESC, l.id DESC
+`
+
+func (q *Queries) ListRouteSegmentLikes(ctx context.Context, routeSegmentID *int64) ([]ApStatusLike, error) {
+	rows, err := q.db.Query(ctx, listRouteSegmentLikes, routeSegmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ApStatusLike{}
+	for rows.Next() {
+		var i ApStatusLike
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.StatusID,
+			&i.ProfileID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRouteSegmentMatchesByWorkoutID = `-- name: ListRouteSegmentMatchesByWorkoutID :many
+SELECT
+    m.id, m.route_segment_id, m.workout_id, m.first_id, m.last_id, m.distance, m.duration,
+    rs.name AS segment_name, rs.profile_id AS segment_profile_id, rs.visibility AS segment_visibility,
+    rs.category AS segment_category, rs.difficulty AS segment_difficulty,
+    rs.total_distance AS segment_total_distance, rs.total_up AS segment_total_up
+FROM route_segment_matches m
+JOIN route_segments rs ON rs.id = m.route_segment_id
+WHERE m.workout_id = $1
+ORDER BY m.first_id ASC, m.id ASC
+`
+
+type ListRouteSegmentMatchesByWorkoutIDRow struct {
+	ID                   int64
+	RouteSegmentID       int64
+	WorkoutID            int64
+	FirstID              *int64
+	LastID               *int64
+	Distance             *float64
+	Duration             *int64
+	SegmentName          string
+	SegmentProfileID     int64
+	SegmentVisibility    string
+	SegmentCategory      *string
+	SegmentDifficulty    *string
+	SegmentTotalDistance *float64
+	SegmentTotalUp       *float64
+}
+
+func (q *Queries) ListRouteSegmentMatchesByWorkoutID(ctx context.Context, workoutID int64) ([]ListRouteSegmentMatchesByWorkoutIDRow, error) {
+	rows, err := q.db.Query(ctx, listRouteSegmentMatchesByWorkoutID, workoutID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRouteSegmentMatchesByWorkoutIDRow{}
+	for rows.Next() {
+		var i ListRouteSegmentMatchesByWorkoutIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RouteSegmentID,
+			&i.WorkoutID,
+			&i.FirstID,
+			&i.LastID,
+			&i.Distance,
+			&i.Duration,
+			&i.SegmentName,
+			&i.SegmentProfileID,
+			&i.SegmentVisibility,
+			&i.SegmentCategory,
+			&i.SegmentDifficulty,
+			&i.SegmentTotalDistance,
+			&i.SegmentTotalUp,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRouteSegmentMatchesVisible = `-- name: ListRouteSegmentMatchesVisible :many
+SELECT
+    m.id, m.route_segment_id, m.workout_id, m.first_id, m.last_id, m.distance, m.duration,
+    w.date AS workout_date, w.name AS workout_name, w.type AS workout_type,
+    w.profile_id AS workout_profile_id, w.visibility AS workout_visibility
+FROM route_segment_matches m
+JOIN workouts w ON w.id = m.workout_id
+WHERE m.route_segment_id = $1
+  AND (
+      w.profile_id = $2::bigint
+      OR $3::boolean = true
+      OR w.visibility = 'public'
+      OR (
+          w.visibility = 'followers'
+          AND $2::bigint > 0
+          AND EXISTS (
+              SELECT 1 FROM followers f
+              WHERE f.following_profile_id = w.profile_id
+                AND f.profile_id = $2::bigint
+                AND f.approved = true
+          )
+      )
+  )
+ORDER BY
+    CASE WHEN $4::text IN ('newest', 'recent') THEN w.date END DESC,
+    CASE WHEN $4::text = 'oldest' THEN w.date END ASC,
+    m.duration ASC,
+    w.date DESC
+LIMIT $6 OFFSET $5
+`
+
+type ListRouteSegmentMatchesVisibleParams struct {
+	SegmentID       int64
+	ViewerProfileID int64
+	ViewerIsAdmin   bool
+	SortBy          string
+	OffsetRows      int32
+	LimitRows       int32
+}
+
+type ListRouteSegmentMatchesVisibleRow struct {
+	ID                int64
+	RouteSegmentID    int64
+	WorkoutID         int64
+	FirstID           *int64
+	LastID            *int64
+	Distance          *float64
+	Duration          *int64
+	WorkoutDate       time.Time
+	WorkoutName       string
+	WorkoutType       *string
+	WorkoutProfileID  int64
+	WorkoutVisibility *string
+}
+
+func (q *Queries) ListRouteSegmentMatchesVisible(ctx context.Context, arg ListRouteSegmentMatchesVisibleParams) ([]ListRouteSegmentMatchesVisibleRow, error) {
+	rows, err := q.db.Query(ctx, listRouteSegmentMatchesVisible,
+		arg.SegmentID,
+		arg.ViewerProfileID,
+		arg.ViewerIsAdmin,
+		arg.SortBy,
+		arg.OffsetRows,
+		arg.LimitRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRouteSegmentMatchesVisibleRow{}
+	for rows.Next() {
+		var i ListRouteSegmentMatchesVisibleRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RouteSegmentID,
+			&i.WorkoutID,
+			&i.FirstID,
+			&i.LastID,
+			&i.Distance,
+			&i.Duration,
+			&i.WorkoutDate,
+			&i.WorkoutName,
+			&i.WorkoutType,
+			&i.WorkoutProfileID,
+			&i.WorkoutVisibility,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRouteSegments = `-- name: ListRouteSegments :many
 SELECT
     rs.id, rs.created_at, rs.updated_at, rs.profile_id, rs.category, rs.visibility,
@@ -536,7 +939,7 @@ WHERE (
   AND ($4::text IS NULL OR rs.category = $4::text)
   AND ($5::text IS NULL OR rs.difficulty = $5::text)
   AND ($6::text IS NULL OR rs.visibility = $6::text)
-  AND ($7::text IS NULL OR rs.name ILIKE '%' || $7::text || '%' OR COALESCE(rs.description, '') ILIKE '%' || $7::text || '%')
+  AND ($7::text IS NULL OR rs.name ILIKE '%' || $7::text || '%' OR COALESCE(rs.description, '') ILIKE '%' || $7::text || '%' OR COALESCE(rs.address_string, '') ILIKE '%' || $7::text || '%' OR COALESCE(rs.notes, '') ILIKE '%' || $7::text || '%' OR COALESCE(rs.geo_address::text, '') ILIKE '%' || $7::text || '%')
 ORDER BY rs.name ASC, rs.id ASC
 LIMIT $9 OFFSET $8
 `
@@ -642,6 +1045,9 @@ SELECT
     rs.visibility,
     COALESCE(rs.total_distance, 0)::double precision AS total_distance,
     COALESCE(rs.total_up, 0)::double precision AS total_up,
+    COALESCE(rs.address_string, '')::text AS address_string,
+    COALESCE(rs.bidirectional, false)::boolean AS bidirectional,
+    COALESCE(rs.circular, false)::boolean AS circular,
     ST_Y(ST_Centroid(rs.points))::double precision AS center_lat,
     ST_X(ST_Centroid(rs.points))::double precision AS center_lng,
     ST_AsGeoJSON(ST_SimplifyPreserveTopology(rs.points, $1::double precision))::text AS geometry_json
@@ -664,21 +1070,22 @@ WHERE rs.points IS NOT NULL
   )
   AND ($4::text IS NULL OR rs.category = $4::text)
   AND ($5::text IS NULL OR rs.difficulty = $5::text)
+  AND ($6::text IS NULL OR rs.name ILIKE '%' || $6::text || '%' OR COALESCE(rs.description, '') ILIKE '%' || $6::text || '%' OR COALESCE(rs.address_string, '') ILIKE '%' || $6::text || '%' OR COALESCE(rs.notes, '') ILIKE '%' || $6::text || '%' OR COALESCE(rs.geo_address::text, '') ILIKE '%' || $6::text || '%')
   AND (
-      $6::double precision IS NULL
+      $7::double precision IS NULL
       OR ST_Intersects(
           rs.points,
           ST_MakeEnvelope(
-              $6::double precision,
               $7::double precision,
               $8::double precision,
               $9::double precision,
+              $10::double precision,
               4326
           )
       )
   )
 ORDER BY rs.id ASC
-LIMIT $10
+LIMIT $11
 `
 
 type ListRouteSegmentsForMapParams struct {
@@ -687,6 +1094,7 @@ type ListRouteSegmentsForMapParams struct {
 	ViewerIsAdmin   bool
 	Category        *string
 	Difficulty      *string
+	Search          *string
 	MinLon          *float64
 	MinLat          *float64
 	MaxLon          *float64
@@ -702,6 +1110,9 @@ type ListRouteSegmentsForMapRow struct {
 	Visibility    string
 	TotalDistance float64
 	TotalUp       float64
+	AddressString string
+	Bidirectional bool
+	Circular      bool
 	CenterLat     float64
 	CenterLng     float64
 	GeometryJson  string
@@ -714,6 +1125,7 @@ func (q *Queries) ListRouteSegmentsForMap(ctx context.Context, arg ListRouteSegm
 		arg.ViewerIsAdmin,
 		arg.Category,
 		arg.Difficulty,
+		arg.Search,
 		arg.MinLon,
 		arg.MinLat,
 		arg.MaxLon,
@@ -735,6 +1147,9 @@ func (q *Queries) ListRouteSegmentsForMap(ctx context.Context, arg ListRouteSegm
 			&i.Visibility,
 			&i.TotalDistance,
 			&i.TotalUp,
+			&i.AddressString,
+			&i.Bidirectional,
+			&i.Circular,
 			&i.CenterLat,
 			&i.CenterLng,
 			&i.GeometryJson,

@@ -110,7 +110,7 @@ WHERE (
   AND (sqlc.narg('category')::text IS NULL OR rs.category = sqlc.narg('category')::text)
   AND (sqlc.narg('difficulty')::text IS NULL OR rs.difficulty = sqlc.narg('difficulty')::text)
   AND (sqlc.narg('visibility')::text IS NULL OR rs.visibility = sqlc.narg('visibility')::text)
-  AND (sqlc.narg('search')::text IS NULL OR rs.name ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.description, '') ILIKE '%' || sqlc.narg('search')::text || '%');
+  AND (sqlc.narg('search')::text IS NULL OR rs.name ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.description, '') ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.address_string, '') ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.notes, '') ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.geo_address::text, '') ILIKE '%' || sqlc.narg('search')::text || '%');
 
 -- name: ListRouteSegments :many
 SELECT
@@ -138,7 +138,7 @@ WHERE (
   AND (sqlc.narg('category')::text IS NULL OR rs.category = sqlc.narg('category')::text)
   AND (sqlc.narg('difficulty')::text IS NULL OR rs.difficulty = sqlc.narg('difficulty')::text)
   AND (sqlc.narg('visibility')::text IS NULL OR rs.visibility = sqlc.narg('visibility')::text)
-  AND (sqlc.narg('search')::text IS NULL OR rs.name ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.description, '') ILIKE '%' || sqlc.narg('search')::text || '%')
+  AND (sqlc.narg('search')::text IS NULL OR rs.name ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.description, '') ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.address_string, '') ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.notes, '') ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.geo_address::text, '') ILIKE '%' || sqlc.narg('search')::text || '%')
 ORDER BY rs.name ASC, rs.id ASC
 LIMIT sqlc.arg('limit_rows') OFFSET sqlc.arg('offset_rows');
 
@@ -151,6 +151,9 @@ SELECT
     rs.visibility,
     COALESCE(rs.total_distance, 0)::double precision AS total_distance,
     COALESCE(rs.total_up, 0)::double precision AS total_up,
+    COALESCE(rs.address_string, '')::text AS address_string,
+    COALESCE(rs.bidirectional, false)::boolean AS bidirectional,
+    COALESCE(rs.circular, false)::boolean AS circular,
     ST_Y(ST_Centroid(rs.points))::double precision AS center_lat,
     ST_X(ST_Centroid(rs.points))::double precision AS center_lng,
     ST_AsGeoJSON(ST_SimplifyPreserveTopology(rs.points, sqlc.arg('tolerance')::double precision))::text AS geometry_json
@@ -173,6 +176,7 @@ WHERE rs.points IS NOT NULL
   )
   AND (sqlc.narg('category')::text IS NULL OR rs.category = sqlc.narg('category')::text)
   AND (sqlc.narg('difficulty')::text IS NULL OR rs.difficulty = sqlc.narg('difficulty')::text)
+  AND (sqlc.narg('search')::text IS NULL OR rs.name ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.description, '') ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.address_string, '') ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.notes, '') ILIKE '%' || sqlc.narg('search')::text || '%' OR COALESCE(rs.geo_address::text, '') ILIKE '%' || sqlc.narg('search')::text || '%')
   AND (
       sqlc.narg('min_lon')::double precision IS NULL
       OR ST_Intersects(
@@ -206,6 +210,17 @@ SELECT
 FROM route_segment_matches m
 JOIN workouts w ON w.id = m.workout_id
 WHERE m.route_segment_id = $1;
+
+-- name: ListRouteSegmentMatchesByWorkoutID :many
+SELECT
+    m.id, m.route_segment_id, m.workout_id, m.first_id, m.last_id, m.distance, m.duration,
+    rs.name AS segment_name, rs.profile_id AS segment_profile_id, rs.visibility AS segment_visibility,
+    rs.category AS segment_category, rs.difficulty AS segment_difficulty,
+    rs.total_distance AS segment_total_distance, rs.total_up AS segment_total_up
+FROM route_segment_matches m
+JOIN route_segments rs ON rs.id = m.route_segment_id
+WHERE m.workout_id = $1
+ORDER BY m.first_id ASC, m.id ASC;
 
 -- name: DeleteRouteSegmentMatchesBySegmentID :exec
 DELETE FROM route_segment_matches
@@ -363,3 +378,128 @@ CROSS JOIN route r
 WHERE e.track_length >= (r.length_m * sqlc.arg('min_length_fraction')::double precision)
   AND ST_HausdorffDistance(e.track_geom, r.geom) < sqlc.arg('max_hausdorff_m')::double precision
 ORDER BY e.workout_id, e.start_time;
+
+-- name: CountMatchesBySegmentIDsVisible :many
+SELECT
+    m.route_segment_id::bigint AS route_segment_id,
+    COUNT(*)::bigint AS match_count
+FROM route_segment_matches m
+JOIN workouts w ON w.id = m.workout_id
+WHERE m.route_segment_id = ANY(sqlc.arg('segment_ids')::bigint[])
+  AND (
+      w.profile_id = sqlc.arg('viewer_profile_id')::bigint
+      OR sqlc.arg('viewer_is_admin')::boolean = true
+      OR w.visibility = 'public'
+      OR (
+          w.visibility = 'followers'
+          AND sqlc.arg('viewer_profile_id')::bigint > 0
+          AND EXISTS (
+              SELECT 1 FROM followers f
+              WHERE f.following_profile_id = w.profile_id
+                AND f.profile_id = sqlc.arg('viewer_profile_id')::bigint
+                AND f.approved = true
+          )
+      )
+  )
+GROUP BY m.route_segment_id;
+
+-- name: CountRouteSegmentMatchesVisible :one
+SELECT COUNT(*)::bigint
+FROM route_segment_matches m
+JOIN workouts w ON w.id = m.workout_id
+WHERE m.route_segment_id = sqlc.arg('segment_id')
+  AND (
+      w.profile_id = sqlc.arg('viewer_profile_id')::bigint
+      OR sqlc.arg('viewer_is_admin')::boolean = true
+      OR w.visibility = 'public'
+      OR (
+          w.visibility = 'followers'
+          AND sqlc.arg('viewer_profile_id')::bigint > 0
+          AND EXISTS (
+              SELECT 1 FROM followers f
+              WHERE f.following_profile_id = w.profile_id
+                AND f.profile_id = sqlc.arg('viewer_profile_id')::bigint
+                AND f.approved = true
+          )
+      )
+  );
+
+-- name: ListRouteSegmentMatchesVisible :many
+SELECT
+    m.id, m.route_segment_id, m.workout_id, m.first_id, m.last_id, m.distance, m.duration,
+    w.date AS workout_date, w.name AS workout_name, w.type AS workout_type,
+    w.profile_id AS workout_profile_id, w.visibility AS workout_visibility
+FROM route_segment_matches m
+JOIN workouts w ON w.id = m.workout_id
+WHERE m.route_segment_id = sqlc.arg('segment_id')
+  AND (
+      w.profile_id = sqlc.arg('viewer_profile_id')::bigint
+      OR sqlc.arg('viewer_is_admin')::boolean = true
+      OR w.visibility = 'public'
+      OR (
+          w.visibility = 'followers'
+          AND sqlc.arg('viewer_profile_id')::bigint > 0
+          AND EXISTS (
+              SELECT 1 FROM followers f
+              WHERE f.following_profile_id = w.profile_id
+                AND f.profile_id = sqlc.arg('viewer_profile_id')::bigint
+                AND f.approved = true
+          )
+      )
+  )
+ORDER BY
+    CASE WHEN sqlc.arg('sort_by')::text IN ('newest', 'recent') THEN w.date END DESC,
+    CASE WHEN sqlc.arg('sort_by')::text = 'oldest' THEN w.date END ASC,
+    m.duration ASC,
+    w.date DESC
+LIMIT sqlc.arg('limit_rows') OFFSET sqlc.arg('offset_rows');
+
+-- name: GetRouteSegmentStatsVisible :one
+SELECT
+    COUNT(*)::bigint AS total_efforts,
+    COUNT(DISTINCT w.profile_id)::bigint AS unique_athletes,
+    COALESCE(AVG(m.duration), 0)::double precision AS avg_duration,
+    COALESCE(AVG(m.distance), 0)::double precision AS avg_distance
+FROM route_segment_matches m
+JOIN workouts w ON w.id = m.workout_id
+WHERE m.route_segment_id = sqlc.arg('segment_id')
+  AND (
+      w.profile_id = sqlc.arg('viewer_profile_id')::bigint
+      OR sqlc.arg('viewer_is_admin')::boolean = true
+      OR w.visibility = 'public'
+      OR (
+          w.visibility = 'followers'
+          AND sqlc.arg('viewer_profile_id')::bigint > 0
+          AND EXISTS (
+              SELECT 1 FROM followers f
+              WHERE f.following_profile_id = w.profile_id
+                AND f.profile_id = sqlc.arg('viewer_profile_id')::bigint
+                AND f.approved = true
+          )
+      )
+  );
+
+-- name: GetRouteSegmentStatusBySegmentID :one
+SELECT * FROM ap_statuses
+WHERE route_segment_id = $1 AND status_type = 'route_segment'
+LIMIT 1;
+
+-- name: HasLikedRouteSegment :one
+SELECT EXISTS (
+    SELECT 1 FROM ap_status_likes l
+    JOIN ap_statuses s ON s.id = l.status_id
+    WHERE s.route_segment_id = $1 AND l.profile_id = $2
+)::boolean;
+
+-- name: CountRouteSegmentLikes :one
+SELECT COUNT(*)::bigint
+FROM ap_status_likes l
+JOIN ap_statuses s ON s.id = l.status_id
+WHERE s.route_segment_id = $1;
+
+-- name: ListRouteSegmentLikes :many
+SELECT l.*
+FROM ap_status_likes l
+JOIN ap_statuses s ON s.id = l.status_id
+WHERE s.route_segment_id = $1
+ORDER BY l.created_at DESC, l.id DESC;

@@ -14,13 +14,11 @@ import (
 	"github.com/go-ap/jsonld"
 	"github.com/google/uuid"
 	"github.com/vgarvardt/gue/v6"
-	"gorm.io/gorm"
 )
 
 func PublishReplyToActivityPub(
 	ctx context.Context,
 	client *gue.Client,
-	db *gorm.DB,
 	cfg *config.Config,
 	apOutboxRepo repository.APOutbox,
 	deliveryRepo repository.APStatusDelivery,
@@ -40,9 +38,9 @@ func PublishReplyToActivityPub(
 		return nil
 	}
 
-	parentEntry, err := apOutboxRepo.GetEntryForWorkout(*workout.Profile.UserID, workout.ID)
+	parentEntry, err := apOutboxRepo.GetEntryForWorkout(ctx, *workout.Profile.UserID, workout.ID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, repository.ErrNotFound) {
 			return nil
 		}
 
@@ -88,16 +86,7 @@ func PublishReplyToActivityPub(
 		return err
 	}
 
-	if err := db.Model(&model.APStatus{}).Where("id = ?", reply.ID).Updates(map[string]any{
-		"activity_id":  createActivityID,
-		"object_id":    createObjectID,
-		"activity":     createActivityJSON,
-		"payload":      noteJSON,
-		"published_at": publishedAt,
-		"origin":       "local",
-		"status_type":  model.APStatusTypeReply,
-		"profile_id":   author.Profile.ID,
-	}).Error; err != nil {
+	if err := apOutboxRepo.PublishReply(ctx, reply.ID, author.Profile.ID, createActivityID, createObjectID, createActivityJSON, noteJSON, publishedAt); err != nil {
 		return err
 	}
 	reply.ActivityID = createActivityID

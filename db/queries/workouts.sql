@@ -126,6 +126,17 @@ WHERE w.profile_id = $1
   AND w.sub_type <> ''
 ORDER BY w.sub_type ASC;
 
+-- name: ListWorkoutTypeSubTypesByProfile :many
+SELECT w.type::text AS type, w.sub_type::text AS sub_type
+FROM workouts w
+WHERE w.profile_id = $1
+  AND w.type IS NOT NULL
+  AND w.type <> ''
+  AND w.sub_type IS NOT NULL
+  AND w.sub_type <> ''
+GROUP BY w.type, w.sub_type
+ORDER BY w.type ASC, w.sub_type ASC;
+
 -- name: CanReadWorkout :one
 SELECT EXISTS (
     SELECT 1 FROM workouts w

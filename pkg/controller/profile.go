@@ -18,7 +18,6 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/vgarvardt/gue/v6"
-	"gorm.io/gorm"
 )
 
 type ProfileController interface {
@@ -38,10 +37,10 @@ var ErrCurrentPasswordIncorrect = errors.New("current password is incorrect")
 
 type profileController struct {
 	cfg          *config.Config
-	db           *gorm.DB
 	userRepo     repository.User
 	profileRepo  repository.Profile
 	followerRepo repository.Follower
+	workoutRepo  repository.Workout
 	logger       *slog.Logger
 	client       *gue.Client
 	actorService service.ActivityPubActorService
@@ -51,10 +50,10 @@ type profileController struct {
 func NewProfileController(injector do.Injector) ProfileController {
 	return &profileController{
 		cfg:          do.MustInvoke[*config.Config](injector),
-		db:           do.MustInvoke[*gorm.DB](injector),
 		userRepo:     do.MustInvoke[repository.User](injector),
 		profileRepo:  do.MustInvoke[repository.Profile](injector),
 		followerRepo: do.MustInvoke[repository.Follower](injector),
+		workoutRepo:  do.MustInvoke[repository.Workout](injector),
 		logger:       do.MustInvoke[*slog.Logger](injector),
 		client:       do.MustInvoke[*gue.Client](injector),
 		actorService: do.MustInvoke[service.ActivityPubActorService](injector),
@@ -362,17 +361,20 @@ func (pc *profileController) AcceptFollowRequest(c *echo.Context) error {
 // @Failure      500  {object}  dto.Response[string]
 // @Router       /profile/refresh-workouts [post]
 func (pc *profileController) RefreshWorkouts(c *echo.Context) error {
+	ctx := c.Request().Context()
 	user := currentUser(c)
-	db := pc.db
 
-	var workoutIDs []uint64
-	if err := db.Model(&model.Workout{}).
-		Where("profile_id = ?", user.Profile.ID).
-		Pluck("id", &workoutIDs).Error; err != nil {
+	workouts, err := pc.workoutRepo.ListByProfileID(ctx, user.Profile.ID)
+	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	if err := pc.profileRepo.MarkWorkoutsDirty(c.Request().Context(), user.Profile.ID); err != nil {
+	workoutIDs := make([]uint64, 0, len(workouts))
+	for _, w := range workouts {
+		workoutIDs = append(workoutIDs, w.ID)
+	}
+
+	if err := pc.profileRepo.MarkWorkoutsDirty(ctx, user.Profile.ID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -441,6 +443,7 @@ func (pc *profileController) UpdateVersion(c *echo.Context) error {
 // ApplyMetricPreferences applies user default metric preferences to existing workouts,
 // optionally purging disabled metrics and original files when purge_disabled_data is true.
 func (pc *profileController) ApplyMetricPreferences(c *echo.Context) error {
+	ctx := c.Request().Context()
 	user := currentUser(c)
 
 	var req struct {
@@ -451,10 +454,8 @@ func (pc *profileController) ApplyMetricPreferences(c *echo.Context) error {
 	}
 
 	prefs := user.EffectiveDefaultMetricPreferences()
-	var workouts []*model.Workout
-	if err := model.PreloadWorkoutDetails(pc.db).
-		Where("profile_id = ?", user.Profile.ID).
-		Find(&workouts).Error; err != nil {
+	workouts, err := pc.workoutRepo.ListByProfileIDWithDetails(ctx, user.Profile.ID)
+	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -464,14 +465,11 @@ func (pc *profileController) ApplyMetricPreferences(c *echo.Context) error {
 
 		if req.PurgeDisabledData {
 			w.StripUnstoredMetrics()
-			if err := purgeWorkoutDisabledData(pc.db, w); err != nil {
+			if err := pc.workoutRepo.PurgeDisabledData(ctx, w, prefs); err != nil {
 				return renderApiError(c, http.StatusInternalServerError, err)
 			}
 		} else {
-			if err := pc.db.Model(&model.Workout{}).Where("id = ?", w.ID).Updates(map[string]any{
-				"store_original_file": w.StoreOriginalFile,
-				"metric_preferences":  w.MetricPreferences,
-			}).Error; err != nil {
+			if err := pc.workoutRepo.Save(ctx, w); err != nil {
 				return renderApiError(c, http.StatusInternalServerError, err)
 			}
 		}

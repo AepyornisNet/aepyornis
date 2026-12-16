@@ -97,7 +97,7 @@ func (a *App) ConfigureWebserver() error {
 		return fmt.Errorf("configure webserver: creating gue client: %w", err)
 	}
 
-	a.injector = newInjector(a.pool, a.db, a.Config, &a.Version, a.sessionManager, a.logger, gc)
+	a.injector = newInjector(a.pool, a.Config, &a.Version, a.sessionManager, a.logger, gc)
 
 	e.Use(session.LoadAndSave(a.sessionManager))
 	e.Use(func(handlerFunc echo.HandlerFunc) echo.HandlerFunc {

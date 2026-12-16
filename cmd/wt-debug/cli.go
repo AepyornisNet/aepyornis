@@ -7,7 +7,6 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/app"
 	"github.com/AepyornisNet/aepyornis/pkg/version"
 	apptranslations "github.com/AepyornisNet/aepyornis/translations"
-	"gorm.io/gorm"
 )
 
 type cli struct {
@@ -42,8 +41,4 @@ func newCLI() (*cli, error) {
 	}
 
 	return c, nil
-}
-
-func (c *cli) getDatabase() *gorm.DB {
-	return c.app.DB()
 }

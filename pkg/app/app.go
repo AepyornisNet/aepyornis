@@ -23,7 +23,6 @@ import (
 	"github.com/lmittmann/tint"
 	"github.com/mattn/go-isatty"
 	"github.com/samber/do/v2"
-	"gorm.io/gorm"
 )
 
 type App struct {
@@ -35,7 +34,6 @@ type App struct {
 	logger         *slog.Logger
 	rawLogger      *slog.Logger
 	pool           *pgxpool.Pool
-	db             *gorm.DB
 	sessionManager *scs.SessionManager
 	sessionStore   *dbpkg.SCSSessionStore
 	translator     *i18n.Locale
@@ -120,22 +118,10 @@ func (a *App) ConfigureDatabase() error {
 		return err
 	}
 
-	db, err := model.ConnectExisting(a.Config.DatabaseDriver, a.Config.DSN, a.Config.Debug, a.rawLogger)
-	if err != nil {
-		pool.Close()
-		return err
-	}
-
-	if a.Config.Debug {
-		db = db.Debug()
-	}
-
 	a.pool = pool
-	a.db = db
 
 	bootstrapInjector := do.New(repository.Package)
 	dbpkg.Provide(bootstrapInjector, a.pool)
-	do.ProvideValue(bootstrapInjector, a.db)
 
 	userRepo := do.MustInvoke[repository.User](bootstrapInjector)
 	ctx := context.Background()
@@ -241,10 +227,6 @@ func (a *App) createAdminUser(ctx context.Context, userRepo repository.User) err
 	u.Profile.User = u
 
 	return userRepo.Create(ctx, u)
-}
-
-func (a *App) DB() *gorm.DB {
-	return a.db
 }
 
 func (a *App) Pool() *pgxpool.Pool {

@@ -14,16 +14,15 @@ import (
 	"github.com/go-ap/jsonld"
 	"github.com/google/uuid"
 	"github.com/vgarvardt/gue/v6"
-	"gorm.io/gorm"
 )
 
 func SyncWorkoutActivityPub(
 	ctx context.Context,
 	client *gue.Client,
-	db *gorm.DB,
 	cfg *config.Config,
 	apOutboxRepo repository.APOutbox,
 	deliveryRepo repository.APStatusDelivery,
+	workoutRepo repository.Workout,
 	user *model.User,
 	workout *model.Workout,
 	previousVisibility *model.WorkoutVisibility,
@@ -34,21 +33,18 @@ func SyncWorkoutActivityPub(
 
 	if previousVisibility != nil && *previousVisibility == workout.Visibility {
 		// Still refresh existing outbox entry content/FIT if workout was updated (e.g. metric preferences).
-		entry, err := apOutboxRepo.GetEntryForWorkout(user.ID, workout.ID)
+		entry, err := apOutboxRepo.GetEntryForWorkout(ctx, user.ID, workout.ID)
 		if err == nil && entry != nil && entry.APStatusWorkout != nil {
 			if fitContent, fitErr := aputil.GenerateWorkoutFIT(workout); fitErr == nil {
-				_ = db.Model(entry.APStatusWorkout).Updates(map[string]any{
-					"fit_content":  fitContent,
-					"note_content": aputil.WorkoutNoteContent(workout),
-				}).Error
+				_ = apOutboxRepo.UpdateWorkoutContent(ctx, entry.APStatusWorkout.ID, entry.APStatusWorkout.FitFilename, fitContent, entry.APStatusWorkout.FitContentType)
 			}
 		}
 		return nil
 	}
 
-	entry, err := apOutboxRepo.GetEntryForWorkout(user.ID, workout.ID)
+	entry, err := apOutboxRepo.GetEntryForWorkout(ctx, user.ID, workout.ID)
 	hasOutboxEntry := err == nil
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		return err
 	}
 
@@ -57,7 +53,7 @@ func SyncWorkoutActivityPub(
 
 	if !shouldPublish {
 		if hasOutboxEntry {
-			if err := apOutboxRepo.DeleteEntryForWorkout(user.ID, workout.ID); err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			if err := apOutboxRepo.DeleteEntryForWorkout(ctx, user.ID, workout.ID); err != nil && !errors.Is(err, repository.ErrNotFound) {
 				return err
 			}
 		}
@@ -66,19 +62,19 @@ func SyncWorkoutActivityPub(
 	}
 
 	if hasOutboxEntry {
-		return updateWorkoutActivityPubAudience(db, cfg, user, entry, workout)
+		return updateWorkoutActivityPubAudience(ctx, apOutboxRepo, cfg, user, entry, workout)
 	}
 
-	return publishWorkoutToActivityPub(ctx, client, db, cfg, apOutboxRepo, deliveryRepo, user, workout)
+	return publishWorkoutToActivityPub(ctx, client, cfg, apOutboxRepo, deliveryRepo, workoutRepo, user, workout)
 }
 
 func publishWorkoutToActivityPub(
 	ctx context.Context,
 	client *gue.Client,
-	db *gorm.DB,
 	cfg *config.Config,
 	apOutboxRepo repository.APOutbox,
 	deliveryRepo repository.APStatusDelivery,
+	workoutRepo repository.Workout,
 	user *model.User,
 	workout *model.Workout,
 ) error {
@@ -101,7 +97,7 @@ func publishWorkoutToActivityPub(
 	noteContent := aputil.WorkoutNoteContent(workout)
 
 	attachments := vocab.ItemCollection{}
-	routeImageAttachment, routeImageErr := model.GetRouteImageAttachment(db, workout.ID)
+	routeImageAttachment, routeImageErr := workoutRepo.GetRouteImageAttachment(ctx, workout.ID)
 	if routeImageErr == nil {
 		attachments = append(attachments, &vocab.Object{
 			Type:      vocab.ImageType,
@@ -109,7 +105,7 @@ func publishWorkoutToActivityPub(
 			MediaType: vocab.MimeType(routeImageAttachment.ContentType),
 			URL:       vocab.IRI(routeImageURL),
 		})
-	} else if !errors.Is(routeImageErr, gorm.ErrRecordNotFound) {
+	} else if !errors.Is(routeImageErr, repository.ErrNotFound) {
 		return routeImageErr
 	}
 
@@ -156,7 +152,7 @@ func publishWorkoutToActivityPub(
 		FitContentType: aputil.FitMIMEType,
 	}
 
-	if err := apOutboxRepo.CreateWorkout(outboxWorkout); err != nil {
+	if err := apOutboxRepo.CreateWorkout(ctx, outboxWorkout); err != nil {
 		return err
 	}
 
@@ -174,14 +170,14 @@ func publishWorkoutToActivityPub(
 		PublishedAt:       &publishedAt,
 	}
 
-	if err := apOutboxRepo.CreateEntry(entry); err != nil {
+	if err := apOutboxRepo.CreateEntry(ctx, entry); err != nil {
 		return err
 	}
 
 	return EnqueueAPDeliveriesForEntry(ctx, client, deliveryRepo, entry.ID)
 }
 
-func updateWorkoutActivityPubAudience(db *gorm.DB, cfg *config.Config, user *model.User, entry *model.APStatus, workout *model.Workout) error {
+func updateWorkoutActivityPubAudience(ctx context.Context, apOutboxRepo repository.APOutbox, cfg *config.Config, user *model.User, entry *model.APStatus, workout *model.Workout) error {
 	if entry == nil {
 		return errors.New("outbox entry is nil")
 	}
@@ -216,9 +212,7 @@ func updateWorkoutActivityPubAudience(db *gorm.DB, cfg *config.Config, user *mod
 		return err
 	}
 
-	return db.Model(&model.APStatus{}).
-		Where("id = ?", entry.ID).
-		Update("activity", activityJSON).Error
+	return apOutboxRepo.UpdateEntryActivity(ctx, entry.ID, activityJSON, entry.Payload)
 }
 
 func localActorURL(cfg *config.Config, user *model.User) (string, error) {

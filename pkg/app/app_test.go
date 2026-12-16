@@ -1,14 +1,18 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"testing"
 
 	appassets "github.com/AepyornisNet/aepyornis/assets"
+	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/version"
 	apptranslations "github.com/AepyornisNet/aepyornis/translations"
 	"github.com/fsouza/slognil"
+	"github.com/samber/do/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -45,15 +49,15 @@ func TestApp_NewApp(t *testing.T) {
 
 func TestApp_Configure(t *testing.T) {
 	a := defaultApp(t)
-	assert.Nil(t, a.db)
+	assert.Nil(t, a.pool)
 
-	dsn := model.TestDBURL(t)
+	dsn := dbpkg.TestPoolURL(t)
 	t.Setenv("WT_DATABASE_DRIVER", "postgres")
 	t.Setenv("WT_DSN", dsn)
 	require.NoError(t, a.Configure())
 
 	assert.Equal(t, "postgres", a.Config.DatabaseDriver)
-	assert.NotNil(t, a.db)
+	assert.NotNil(t, a.pool)
 }
 
 func TestApp_NewLogger(t *testing.T) {
@@ -74,7 +78,7 @@ func TestApp_RandomJWTErrorIdemPotent(t *testing.T) {
 }
 
 func TestApp_Configure_CreatesActivityPubEnabledAdminWhenEnabled(t *testing.T) {
-	dsn := model.TestDBURL(t)
+	dsn := dbpkg.TestPoolURL(t)
 
 	a := defaultApp(t)
 
@@ -83,8 +87,12 @@ func TestApp_Configure_CreatesActivityPubEnabledAdminWhenEnabled(t *testing.T) {
 	t.Setenv("WT_ACTIVITY_PUB_ACTIVE", "true")
 	require.NoError(t, a.Configure())
 
-	var admin model.User
-	require.NoError(t, a.db.Preload("Profile").First(&admin).Error)
+	inj := do.New(repository.Package)
+	dbpkg.Provide(inj, a.Pool())
+	users, err := do.MustInvoke[repository.User](inj).GetAll(context.Background())
+	require.NoError(t, err)
+	require.NotEmpty(t, users)
+	admin := users[0]
 
 	assert.True(t, admin.Admin)
 	assert.True(t, admin.ActivityPub)
@@ -94,7 +102,7 @@ func TestApp_Configure_CreatesActivityPubEnabledAdminWhenEnabled(t *testing.T) {
 }
 
 func TestApp_Configure_CreatesPrivateAdminDefaultsWhenActivityPubDisabled(t *testing.T) {
-	dsn := model.TestDBURL(t)
+	dsn := dbpkg.TestPoolURL(t)
 
 	a := defaultApp(t)
 
@@ -103,8 +111,12 @@ func TestApp_Configure_CreatesPrivateAdminDefaultsWhenActivityPubDisabled(t *tes
 	t.Setenv("WT_ACTIVITY_PUB_ACTIVE", "false")
 	require.NoError(t, a.Configure())
 
-	var admin model.User
-	require.NoError(t, a.db.Preload("Profile").First(&admin).Error)
+	inj := do.New(repository.Package)
+	dbpkg.Provide(inj, a.Pool())
+	users, err := do.MustInvoke[repository.User](inj).GetAll(context.Background())
+	require.NoError(t, err)
+	require.NotEmpty(t, users)
+	admin := users[0]
 
 	assert.True(t, admin.Admin)
 	assert.False(t, admin.ActivityPub)

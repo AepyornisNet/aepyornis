@@ -13,23 +13,18 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/fsouza/slognil"
 	vocab "github.com/go-ap/activitypub"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
-func createTestDB(t *testing.T) *gorm.DB {
-	t.Helper()
-	return model.TestDB(t)
-}
-
 func TestApInbox_AcceptFollowActivity(t *testing.T) {
-	db, pool := createTestDBAndPool(t)
+	pool := createTestPool(t)
 
 	injector := do.New(repository.Package, service.Package)
-	provideTestDB(injector, db, pool)
+	provideTestDB(injector, pool)
 	do.ProvideValue(injector, slognil.NewLogger())
 	ctrl := NewApInboxController(injector)
 
@@ -44,7 +39,7 @@ func TestApInbox_AcceptFollowActivity(t *testing.T) {
 		},
 		Profile: model.Profile{Username: "admin", DisplayName: "Admin"},
 	}
-	createTestUser(t, db, localUser)
+	createTestUser(t, injector, localUser)
 
 	remoteActorIRI := "https://wt-ap2.test/ap/users/admin"
 	remoteProfile := &model.Profile{
@@ -91,10 +86,10 @@ func TestApInbox_AcceptFollowActivity(t *testing.T) {
 }
 
 func TestApInbox_CreateRemoteWorkoutActivity(t *testing.T) {
-	db, pool := createTestDBAndPool(t)
+	pool := createTestPool(t)
 
 	injector := do.New(repository.Package, service.Package)
-	provideTestDB(injector, db, pool)
+	provideTestDB(injector, pool)
 	do.ProvideValue(injector, slognil.NewLogger())
 	ctrl := NewApInboxController(injector)
 
@@ -109,7 +104,7 @@ func TestApInbox_CreateRemoteWorkoutActivity(t *testing.T) {
 		},
 		Profile: model.Profile{Username: "admin", DisplayName: "Admin"},
 	}
-	createTestUser(t, db, localUser)
+	createTestUser(t, injector, localUser)
 
 	remoteActorIRI := "https://wt-ap2.test/ap/users/admin"
 	payload := []byte(`{
@@ -139,12 +134,17 @@ func TestApInbox_CreateRemoteWorkoutActivity(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusAccepted, rec.Code)
 
-	status := &model.APStatus{}
-	err = db.Preload("Profile").Where("object_id = ?", "https://wt-ap2.test/ap/users/admin/outbox/abc#object").First(status).Error
+	var statusType, origin, actorURL string
+	err = do.MustInvoke[*pgxpool.Pool](injector).QueryRow(
+		context.Background(),
+		`SELECT s.status_type, s.origin, p.url
+		 FROM ap_statuses s
+		 JOIN profiles p ON p.id = s.profile_id
+		 WHERE s.object_id = $1`,
+		"https://wt-ap2.test/ap/users/admin/outbox/abc#object",
+	).Scan(&statusType, &origin, &actorURL)
 	require.NoError(t, err)
-	assert.Equal(t, model.APStatusTypeWorkout, status.StatusType)
-	assert.Equal(t, "remote", status.Origin)
-	if assert.NotNil(t, status.Profile) {
-		assert.Equal(t, remoteActorIRI, status.Profile.ActorURL())
-	}
+	assert.Equal(t, model.APStatusTypeWorkout, statusType)
+	assert.Equal(t, "remote", origin)
+	assert.Equal(t, remoteActorIRI, actorURL)
 }
