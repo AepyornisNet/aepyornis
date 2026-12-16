@@ -2,28 +2,27 @@ package service
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/notification"
+	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/SherClockHolmes/webpush-go"
 	"github.com/invopop/ctxi18n"
 	"github.com/invopop/ctxi18n/i18n"
 	"github.com/nikoksr/notify"
 	"github.com/nikoksr/notify/service/mail"
 	"github.com/samber/do/v2"
-	"gorm.io/datatypes"
-	"gorm.io/gorm"
 )
 
 type BaseNotification interface {
 	GetType() string
 	GetSubject(t *i18n.Locale) string
 	GetMessage(t *i18n.Locale) string
-	GetMeta() *datatypes.JSON
+	GetMeta() *json.RawMessage
 
 	AllowDB() bool
 	AllowEmail() bool
@@ -37,27 +36,26 @@ type NotificationService interface {
 }
 
 type notificationService struct {
-	cfg *config.Config
-	db  *gorm.DB
+	cfg              *config.Config
+	notificationRepo repository.Notification
 }
 
 func NewNotificationService(injector do.Injector) (NotificationService, error) {
 	return &notificationService{
-		cfg: do.MustInvoke[*config.Config](injector),
-		db:  do.MustInvoke[*gorm.DB](injector),
+		cfg:              do.MustInvoke[*config.Config](injector),
+		notificationRepo: do.MustInvoke[repository.Notification](injector),
 	}, nil
 }
 
 func (s *notificationService) SendRaw(ctx context.Context, user *model.User, subject string, message string) error {
-	nfy := model.Notification{
+	nfy := &model.Notification{
 		UserID:  user.ID,
 		Type:    "raw",
 		Subject: subject,
 		Msg:     message,
 	}
 
-	err := gorm.G[model.Notification](s.db).Create(ctx, &nfy)
-	if err != nil {
+	if err := s.notificationRepo.Create(ctx, nfy); err != nil {
 		return fmt.Errorf("could not save notification: %w", err)
 	}
 
@@ -86,13 +84,12 @@ func (s *notificationService) getTranslator(ctx context.Context, user *model.Use
 }
 
 func (s *notificationService) isChannelEnabled(ctx context.Context, user *model.User, method string, nType string) bool {
-	var settings model.UserNotificationSettings
-	err := s.db.WithContext(ctx).Where("user_id = ? AND method = ?", user.ID, method).First(&settings).Error
+	settings, err := s.notificationRepo.GetUserSettings(ctx, method, user)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return true
-		}
 		return false
+	}
+	if settings == nil {
+		return true
 	}
 	return settings.IsEnabled(nType)
 }
@@ -105,7 +102,7 @@ func (s *notificationService) Send(ctx context.Context, user *model.User, in Bas
 	message := in.GetMessage(t)
 
 	if in.AllowDB() && s.isChannelEnabled(ctx, user, "database", nType) {
-		nfy := model.Notification{
+		nfy := &model.Notification{
 			UserID:  user.ID,
 			Type:    nType,
 			Subject: subject,
@@ -113,8 +110,7 @@ func (s *notificationService) Send(ctx context.Context, user *model.User, in Bas
 			Meta:    in.GetMeta(),
 		}
 
-		err := gorm.G[model.Notification](s.db).Create(ctx, &nfy)
-		if err != nil {
+		if err := s.notificationRepo.Create(ctx, nfy); err != nil {
 			return fmt.Errorf("could not save notification: %w", err)
 		}
 	}
@@ -125,7 +121,7 @@ func (s *notificationService) Send(ctx context.Context, user *model.User, in Bas
 	}
 
 	if in.AllowWebpush() && s.isChannelEnabled(ctx, user, "webpush", nType) {
-		services = append(services, s.getWebpushService(user)...)
+		services = append(services, s.getWebpushService(ctx, user)...)
 	}
 
 	if len(services) > 0 {
@@ -173,13 +169,13 @@ func (s *notificationService) getEmailService(receiver *model.User) []notify.Not
 	return s.getEmailServiceForAddress(receiver.Email)
 }
 
-func (s *notificationService) getWebpushService(receiver *model.User) []notify.Notifier {
+func (s *notificationService) getWebpushService(ctx context.Context, receiver *model.User) []notify.Notifier {
 	if s.cfg.VapidPrivateKey == "" || s.cfg.VapidPublicKey == "" {
 		return nil
 	}
 
-	var subscriptions []model.UserWebpushSubscription
-	if err := s.db.Where("user_id = ?", receiver.ID).Find(&subscriptions).Error; err != nil || len(subscriptions) == 0 {
+	subscriptions, err := s.notificationRepo.ListWebpushSubscriptions(ctx, receiver.ID)
+	if err != nil || len(subscriptions) == 0 {
 		return nil
 	}
 
@@ -196,7 +192,7 @@ func (s *notificationService) getWebpushService(receiver *model.User) []notify.N
 	webpushSvc.SetSubscriber(subscriber)
 
 	webpushSvc.OnExpired = func(endpoint string) {
-		_ = s.db.Where("user_id = ? AND endpoint = ?", receiver.ID, endpoint).Delete(&model.UserWebpushSubscription{}).Error
+		_ = s.notificationRepo.DeleteWebpushSubscription(ctx, receiver.ID, endpoint)
 	}
 
 	for _, sub := range subscriptions {

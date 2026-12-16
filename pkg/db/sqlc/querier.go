@@ -11,6 +11,7 @@ import (
 
 type Querier interface {
 	ApproveFollowerRequest(ctx context.Context, arg ApproveFollowerRequestParams) (Follower, error)
+	ApproveFollowerRequestByID(ctx context.Context, arg ApproveFollowerRequestByIDParams) (Follower, error)
 	CanReadRouteSegment(ctx context.Context, arg CanReadRouteSegmentParams) (bool, error)
 	CanReadWorkout(ctx context.Context, arg CanReadWorkoutParams) (bool, error)
 	CommitSession(ctx context.Context, arg CommitSessionParams) error
@@ -176,7 +177,7 @@ type Querier interface {
 	ListMeasurementsByUserID(ctx context.Context, arg ListMeasurementsByUserIDParams) ([]Measurement, error)
 	ListOAuthClientsWithActiveSessionCounts(ctx context.Context, expiresAt time.Time) ([]ListOAuthClientsWithActiveSessionCountsRow, error)
 	ListOutboxEntriesByProfile(ctx context.Context, arg ListOutboxEntriesByProfileParams) ([]ApStatus, error)
-	ListPendingDeliveriesForEntry(ctx context.Context, arg ListPendingDeliveriesForEntryParams) ([]Profile, error)
+	ListPendingDeliveriesForEntry(ctx context.Context, id int64) ([]ListPendingDeliveriesForEntryRow, error)
 	ListPowerRecordRanking(ctx context.Context, arg ListPowerRecordRankingParams) ([]ListPowerRecordRankingRow, error)
 	ListRecentFeedFollowing(ctx context.Context, arg ListRecentFeedFollowingParams) ([]Workout, error)
 	ListRecentFeedGlobal(ctx context.Context, arg ListRecentFeedGlobalParams) ([]Workout, error)

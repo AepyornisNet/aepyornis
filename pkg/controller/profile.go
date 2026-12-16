@@ -299,7 +299,7 @@ func (pc *profileController) EnableActivityPub(c *echo.Context) error {
 func (pc *profileController) ListFollowRequests(c *echo.Context) error {
 	user := currentUser(c)
 
-	requests, err := pc.followerRepo.ListFollowerRequests(user.Profile.ID)
+	requests, err := pc.followerRepo.ListFollowerRequests(c.Request().Context(), user.Profile.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -337,7 +337,7 @@ func (pc *profileController) AcceptFollowRequest(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	follower, err := pc.followerRepo.ApproveFollowerRequest(user.Profile.ID, id)
+	follower, err := pc.followerRepo.ApproveFollowerRequest(c.Request().Context(), user.Profile.ID, id)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}

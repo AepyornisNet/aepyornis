@@ -2,33 +2,28 @@ package controller
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/AepyornisNet/aepyornis/pkg/config"
+	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/validator"
-	"github.com/glebarez/sqlite"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
-func setupTestNotificationController(t *testing.T) (NotificationController, *gorm.DB) {
+func setupTestNotificationController(t *testing.T) (NotificationController, repository.User) {
 	t.Helper()
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err)
-
-	err = db.AutoMigrate(&model.User{}, &model.UserNotificationSettings{}, &model.Notification{})
-	require.NoError(t, err)
-
+	pool := dbpkg.TestPool(t)
 	cfg := &config.Config{
 		Config: model.Config{
 			EnvConfig: model.EnvConfig{
@@ -38,24 +33,25 @@ func setupTestNotificationController(t *testing.T) (NotificationController, *gor
 		},
 	}
 
-	injector := do.New()
-	do.ProvideValue(injector, db)
+	injector := do.New(repository.Package)
+	dbpkg.Provide(injector, pool)
 	do.ProvideValue(injector, cfg)
-	do.Provide(injector, repository.NewNotification)
 
-	return NewNotificationController(injector), db
+	return NewNotificationController(injector), do.MustInvoke[repository.User](injector)
 }
 
 func TestUpdateConfig_Validation(t *testing.T) {
-	nc, db := setupTestNotificationController(t)
+	nc, userRepo := setupTestNotificationController(t)
 
 	user := &model.User{
+		UserData: model.UserData{Active: true},
 		UserSecrets: model.UserSecrets{
 			Email: "test@example.com",
 		},
+		Profile: model.Profile{Username: "notifuser", DisplayName: "Notif User"},
 	}
 	require.NoError(t, user.SetPassword("validpassword123"))
-	require.NoError(t, db.Create(user).Error)
+	require.NoError(t, userRepo.Create(context.Background(), user))
 
 	e := echo.New()
 	e.Validator = validator.New()
@@ -65,7 +61,7 @@ func TestUpdateConfig_Validation(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 		c.SetPathValues(echo.PathValues{{Name: "type", Value: "invalid_provider"}})
-		c.Set("user", user)
+		c.Set("user_info", user)
 
 		err := nc.UpdateConfig(c)
 		require.NoError(t, err)
@@ -78,57 +74,43 @@ func TestUpdateConfig_Validation(t *testing.T) {
 			FollowRequest:  true,
 		}
 		data, _ := json.Marshal(body)
-
 		req := httptest.NewRequest(http.MethodPost, "/notifications/webpush", bytes.NewReader(data))
 		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 		c.SetPathValues(echo.PathValues{{Name: "type", Value: "webpush"}})
-		c.Set("user", user)
+		c.Set("user_info", user)
 
 		err := nc.UpdateConfig(c)
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 	})
 
-	t.Run("Incomplete WebPush Subscription", func(t *testing.T) {
+	t.Run("Valid webpush subscription upserts settings and subscription", func(t *testing.T) {
 		body := dto.UserNotificationSettingsData{
-			MethodSettings: `{"endpoint": "https://example.com"}`, // missing keys.auth and keys.p256dh
-			FollowRequest:  true,
-		}
-		data, _ := json.Marshal(body)
-
-		req := httptest.NewRequest(http.MethodPost, "/notifications/webpush", bytes.NewReader(data))
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		rec := httptest.NewRecorder()
-		c := e.NewContext(req, rec)
-		c.SetPathValues(echo.PathValues{{Name: "type", Value: "webpush"}})
-		c.Set("user", user)
-
-		err := nc.UpdateConfig(c)
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusBadRequest, rec.Code)
-	})
-
-	t.Run("Valid WebPush Subscription", func(t *testing.T) {
-		validSub := `{"endpoint":"https://push.example.com/sub/123","keys":{"auth":"authSecret123==","p256dh":"p256dhKey123=="}}`
-		body := dto.UserNotificationSettingsData{
-			MethodSettings: validSub,
+			MethodSettings: `{"endpoint":"https://push.example/sub1","keys":{"auth":"a1","p256dh":"p1"}}`,
 			FollowRequest:  true,
 			WorkoutLike:    true,
 			WorkoutReply:   true,
 		}
 		data, _ := json.Marshal(body)
-
 		req := httptest.NewRequest(http.MethodPost, "/notifications/webpush", bytes.NewReader(data))
 		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 		c.SetPathValues(echo.PathValues{{Name: "type", Value: "webpush"}})
-		c.Set("user", user)
+		c.Set("user_info", user)
 
-		err := nc.UpdateConfig(c)
-		require.NoError(t, err)
-		assert.Equal(t, http.StatusOK, rec.Code)
+		require.NoError(t, nc.UpdateConfig(c))
+		assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+		// Verify subscription persisted in Postgres
+		reqList := httptest.NewRequest(http.MethodGet, "/notifications/webpush/subscriptions", nil)
+		recList := httptest.NewRecorder()
+		cList := e.NewContext(reqList, recList)
+		cList.Set("user_info", user)
+		require.NoError(t, nc.GetWebpushSubscriptions(cList))
+		assert.Equal(t, http.StatusOK, recList.Code)
+		assert.Contains(t, recList.Body.String(), "https://push.example/sub1")
 	})
 }

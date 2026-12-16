@@ -598,12 +598,12 @@ func (uc *userController) resolveTargetUserForFollow(c *echo.Context, handle str
 }
 
 func (uc *userController) buildFollowSummaryResponse(c *echo.Context, targetUser *model.User, isFollowing bool) (dto.ActivityPubProfileSummaryResponse, error) {
-	followersCount, err := uc.followerRepo.CountApprovedFollowers(targetUser.Profile.ID)
+	followersCount, err := uc.followerRepo.CountApprovedFollowers(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return dto.ActivityPubProfileSummaryResponse{}, err
 	}
 
-	followingCount, err := uc.followerRepo.CountApprovedFollowing(targetUser.Profile.ID)
+	followingCount, err := uc.followerRepo.CountApprovedFollowing(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return dto.ActivityPubProfileSummaryResponse{}, err
 	}
@@ -725,15 +725,15 @@ func (uc *userController) UnfollowUserByHandle(c *echo.Context) error {
 	}
 
 	targetActorIRI := uc.localActorIRI(c, targetUser)
-	if err := uc.followerRepo.DeleteFollowing(viewer.Profile.ID, targetUser.Profile.ID); err != nil {
+	if err := uc.followerRepo.DeleteFollowing(c.Request().Context(), viewer.Profile.ID, targetUser.Profile.ID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
-	followersCount, err := uc.followerRepo.CountApprovedFollowers(targetUser.Profile.ID)
+	followersCount, err := uc.followerRepo.CountApprovedFollowers(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	followingCount, err := uc.followerRepo.CountApprovedFollowing(targetUser.Profile.ID)
+	followingCount, err := uc.followerRepo.CountApprovedFollowing(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -826,7 +826,7 @@ func (uc *userController) buildRemoteProfileSummary(
 
 	isFollowing := false
 	if viewer != nil && !viewer.IsAnonymous() {
-		isFollowing, err = uc.followerRepo.IsFollowingActive(viewer.Profile.ID, remoteProfile.ID)
+		isFollowing, err = uc.followerRepo.IsFollowingActive(c.Request().Context(), viewer.Profile.ID, remoteProfile.ID)
 		if err != nil {
 			return dto.ActivityPubProfileSummaryResponse{}, http.StatusInternalServerError, err
 		}
@@ -973,7 +973,7 @@ func (uc *userController) unfollowRemoteUserByHandle(c *echo.Context, handle str
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
-	if err := uc.followerRepo.DeleteFollowing(viewer.Profile.ID, remoteProfile.ID); err != nil {
+	if err := uc.followerRepo.DeleteFollowing(c.Request().Context(), viewer.Profile.ID, remoteProfile.ID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -1075,20 +1075,20 @@ func (uc *userController) buildLocalProfileSummary(
 		return dto.ActivityPubProfileSummaryResponse{}, err
 	}
 
-	followersCount, err := uc.followerRepo.CountApprovedFollowers(targetUser.Profile.ID)
+	followersCount, err := uc.followerRepo.CountApprovedFollowers(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return dto.ActivityPubProfileSummaryResponse{}, err
 	}
 
 	targetActorIRI := uc.localActorIRI(c, targetUser)
-	followingCount, err := uc.followerRepo.CountApprovedFollowing(targetUser.Profile.ID)
+	followingCount, err := uc.followerRepo.CountApprovedFollowing(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return dto.ActivityPubProfileSummaryResponse{}, err
 	}
 
 	isFollowing := false
 	if viewer.ID != targetUser.ID {
-		isFollowing, err = uc.followerRepo.IsFollowingApproved(viewer.Profile.ID, targetUser.Profile.ID)
+		isFollowing, err = uc.followerRepo.IsFollowingApproved(c.Request().Context(), viewer.Profile.ID, targetUser.Profile.ID)
 		if err != nil {
 			return dto.ActivityPubProfileSummaryResponse{}, err
 		}

@@ -43,6 +43,12 @@ SET approved = true, approved_at = $3, rejected_at = NULL, updated_at = $3
 WHERE profile_id = $1 AND following_profile_id = $2
 RETURNING *;
 
+-- name: ApproveFollowerRequestByID :one
+UPDATE followers
+SET approved = true, approved_at = $3, rejected_at = NULL, updated_at = $3
+WHERE id = $1 AND following_profile_id = $2
+RETURNING *;
+
 -- name: RejectFollowerRequest :one
 UPDATE followers
 SET approved = false, rejected_at = $3, updated_at = $3

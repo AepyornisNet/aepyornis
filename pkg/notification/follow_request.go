@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 
 	"github.com/invopop/ctxi18n/i18n"
-	"gorm.io/datatypes"
 )
 
 type followRequest struct {
@@ -29,7 +28,7 @@ func (r *followRequest) GetMessage(t *i18n.Locale) string {
 	return t.T("notifications.follow_request_message", r.FollowerName)
 }
 
-func (*followRequest) GetMeta() *datatypes.JSON {
+func (*followRequest) GetMeta() *json.RawMessage {
 	meta := map[string]string{
 		"url": "/profile/settings/followers",
 	}
@@ -39,7 +38,7 @@ func (*followRequest) GetMeta() *datatypes.JSON {
 		return nil
 	}
 
-	jsonData := datatypes.JSON(data)
+	jsonData := json.RawMessage(data)
 	return &jsonData
 }
 

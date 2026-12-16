@@ -135,7 +135,7 @@ func (ac *apUserController) Following(c *echo.Context) error {
 	}
 	page := query.Page
 
-	following, err := ac.followerRepo.ListApprovedFollowing(targetUser.Profile.ID)
+	following, err := ac.followerRepo.ListApprovedFollowing(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
@@ -229,7 +229,7 @@ func (ac *apUserController) Followers(c *echo.Context) error {
 	}
 	page := query.Page
 
-	followers, err := ac.followerRepo.ListApprovedFollowers(targetUser.Profile.ID)
+	followers, err := ac.followerRepo.ListApprovedFollowers(c.Request().Context(), targetUser.Profile.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}

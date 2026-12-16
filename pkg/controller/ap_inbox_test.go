@@ -85,7 +85,7 @@ func TestApInbox_AcceptFollowActivity(t *testing.T) {
 
 	savedRemoteProfile, err := do.MustInvoke[repository.Profile](injector).UpsertRemote(context.Background(), remoteProfile)
 	require.NoError(t, err)
-	approved, err := do.MustInvoke[repository.Follower](injector).IsFollowingApproved(localUser.Profile.ID, savedRemoteProfile.ID)
+	approved, err := do.MustInvoke[repository.Follower](injector).IsFollowingApproved(context.Background(), localUser.Profile.ID, savedRemoteProfile.ID)
 	require.NoError(t, err)
 	assert.True(t, approved)
 }

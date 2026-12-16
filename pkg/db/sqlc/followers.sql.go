@@ -39,6 +39,35 @@ func (q *Queries) ApproveFollowerRequest(ctx context.Context, arg ApproveFollowe
 	return i, err
 }
 
+const approveFollowerRequestByID = `-- name: ApproveFollowerRequestByID :one
+UPDATE followers
+SET approved = true, approved_at = $3, rejected_at = NULL, updated_at = $3
+WHERE id = $1 AND following_profile_id = $2
+RETURNING id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at
+`
+
+type ApproveFollowerRequestByIDParams struct {
+	ID                 int64
+	FollowingProfileID int64
+	ApprovedAt         *time.Time
+}
+
+func (q *Queries) ApproveFollowerRequestByID(ctx context.Context, arg ApproveFollowerRequestByIDParams) (Follower, error) {
+	row := q.db.QueryRow(ctx, approveFollowerRequestByID, arg.ID, arg.FollowingProfileID, arg.ApprovedAt)
+	var i Follower
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ProfileID,
+		&i.FollowingProfileID,
+		&i.Approved,
+		&i.ApprovedAt,
+		&i.RejectedAt,
+	)
+	return i, err
+}
+
 const countApprovedFollowers = `-- name: CountApprovedFollowers :one
 SELECT COUNT(*)::bigint
 FROM followers

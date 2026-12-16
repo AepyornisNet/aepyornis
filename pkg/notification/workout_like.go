@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/invopop/ctxi18n/i18n"
-	"gorm.io/datatypes"
 )
 
 type workoutLike struct {
@@ -32,7 +31,7 @@ func (w *workoutLike) GetMessage(t *i18n.Locale) string {
 	return t.T("notifications.workout_like_message", w.ActorName)
 }
 
-func (w *workoutLike) GetMeta() *datatypes.JSON {
+func (w *workoutLike) GetMeta() *json.RawMessage {
 	meta := map[string]any{
 		"url":        fmt.Sprintf("/workouts/%d", w.WorkoutID),
 		"workout_id": w.WorkoutID,
@@ -43,7 +42,7 @@ func (w *workoutLike) GetMeta() *datatypes.JSON {
 		return nil
 	}
 
-	jsonData := datatypes.JSON(data)
+	jsonData := json.RawMessage(data)
 	return &jsonData
 }
 

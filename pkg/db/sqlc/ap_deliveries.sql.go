@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -39,52 +40,48 @@ func (q *Queries) InsertAPStatusDelivery(ctx context.Context, arg InsertAPStatus
 }
 
 const listPendingDeliveriesForEntry = `-- name: ListPendingDeliveriesForEntry :many
-SELECT p.id, p.created_at, p.updated_at, p.user_id, p.local, p.username, p.domain, p.display_name, p.birthdate, p.url, p.inbox_url, p.outbox_url, p.followers_url, p.avatar_remote_url, p.public_key, p.private_key
-FROM followers f
-JOIN profiles p ON p.id = f.profile_id
-WHERE f.following_profile_id = $1
-  AND f.approved = true
-  AND p.inbox_url IS NOT NULL
-  AND p.inbox_url <> ''
-  AND NOT EXISTS (
-      SELECT 1 FROM ap_outbox_delivery d
-      WHERE d.ap_status_id = $2
-        AND d.profile_id = p.id
-  )
-ORDER BY p.id ASC
+SELECT
+    s.id::bigint AS entry_id,
+    owner_profiles.user_id::bigint AS user_id,
+    s.activity AS activity,
+    follower_profiles.url::text AS actor_iri,
+    follower_profiles.inbox_url::text AS actor_inbox
+FROM ap_statuses s
+JOIN profiles owner_profiles ON owner_profiles.id = s.profile_id
+JOIN followers f ON f.following_profile_id = owner_profiles.id AND f.approved = true
+JOIN profiles follower_profiles ON follower_profiles.id = f.profile_id
+LEFT JOIN ap_outbox_delivery d ON d.ap_status_id = s.id AND d.profile_id = follower_profiles.id
+WHERE s.id = $1
+  AND d.id IS NULL
+  AND owner_profiles.user_id IS NOT NULL
+  AND follower_profiles.url IS NOT NULL
+  AND follower_profiles.inbox_url IS NOT NULL
+ORDER BY follower_profiles.id ASC
 `
 
-type ListPendingDeliveriesForEntryParams struct {
-	FollowingProfileID int64
-	ApStatusID         int64
+type ListPendingDeliveriesForEntryRow struct {
+	EntryID    int64
+	UserID     int64
+	Activity   json.RawMessage
+	ActorIri   string
+	ActorInbox string
 }
 
-func (q *Queries) ListPendingDeliveriesForEntry(ctx context.Context, arg ListPendingDeliveriesForEntryParams) ([]Profile, error) {
-	rows, err := q.db.Query(ctx, listPendingDeliveriesForEntry, arg.FollowingProfileID, arg.ApStatusID)
+func (q *Queries) ListPendingDeliveriesForEntry(ctx context.Context, id int64) ([]ListPendingDeliveriesForEntryRow, error) {
+	rows, err := q.db.Query(ctx, listPendingDeliveriesForEntry, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Profile{}
+	items := []ListPendingDeliveriesForEntryRow{}
 	for rows.Next() {
-		var i Profile
+		var i ListPendingDeliveriesForEntryRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.EntryID,
 			&i.UserID,
-			&i.Local,
-			&i.Username,
-			&i.Domain,
-			&i.DisplayName,
-			&i.Birthdate,
-			&i.Url,
-			&i.InboxUrl,
-			&i.OutboxUrl,
-			&i.FollowersUrl,
-			&i.AvatarRemoteUrl,
-			&i.PublicKey,
-			&i.PrivateKey,
+			&i.Activity,
+			&i.ActorIri,
+			&i.ActorInbox,
 		); err != nil {
 			return nil, err
 		}

@@ -14,9 +14,9 @@ import (
 
 type InboxFollowerRepository interface {
 	UpsertFollowerRequest(ctx context.Context, profileID uint64, followingProfile *model.Profile) (*model.Follower, error)
-	MarkFollowingApprovedByURL(profileID uint64, followingProfileURL string) (*model.Follower, error)
-	MarkFollowingRejectedByURL(profileID uint64, followingProfileURL string) (*model.Follower, error)
-	DeleteFollowerByURL(profileID uint64, followingProfileURL string) error
+	MarkFollowingApprovedByURL(ctx context.Context, profileID uint64, followingProfileURL string) (*model.Follower, error)
+	MarkFollowingRejectedByURL(ctx context.Context, profileID uint64, followingProfileURL string) (*model.Follower, error)
+	DeleteFollowerByURL(ctx context.Context, profileID uint64, followingProfileURL string) error
 }
 
 type InboxOutboxRepository interface {
@@ -84,9 +84,9 @@ func (h *InboxActivityHandler) HandleActivity(ctx context.Context, requestingAct
 	case vocab.FollowType:
 		return true, h.handleFollowActivity(ctx, requestingActor, targetProfileID)
 	case vocab.AcceptType:
-		return true, h.handleFollowAcceptActivity(targetProfileID, activity)
+		return true, h.handleFollowAcceptActivity(ctx, targetProfileID, activity)
 	case vocab.RejectType:
-		return true, h.handleFollowRejectActivity(targetProfileID, activity)
+		return true, h.handleFollowRejectActivity(ctx, targetProfileID, activity)
 	case vocab.CreateType:
 		return h.createActivity(ctx, requestingActor, targetUserID, activity)
 	case vocab.UpdateType:
@@ -94,7 +94,7 @@ func (h *InboxActivityHandler) HandleActivity(ctx context.Context, requestingAct
 	case vocab.DeleteType, vocab.RemoveType:
 		return h.deleteActivity(activity)
 	case vocab.UndoType:
-		return h.undoActivity(requestingActor, targetUserID, targetProfileID, activity)
+		return h.undoActivity(ctx, requestingActor, targetUserID, targetProfileID, activity)
 	case vocab.LikeType:
 		return true, h.handleLikeActivity(ctx, requestingActor, targetUserID, activity)
 	default:
@@ -126,13 +126,13 @@ func (h *InboxActivityHandler) handleFollowActivity(ctx context.Context, request
 	return err
 }
 
-func (h *InboxActivityHandler) handleFollowAcceptActivity(targetProfileID uint64, activity *vocab.Activity) error {
+func (h *InboxActivityHandler) handleFollowAcceptActivity(ctx context.Context, targetProfileID uint64, activity *vocab.Activity) error {
 	followTargetIRI := extractFollowLifecycleTarget(activity)
 	if followTargetIRI == "" {
 		return errors.New("invalid target follower given")
 	}
 
-	_, err := h.followerRepo.MarkFollowingApprovedByURL(targetProfileID, followTargetIRI)
+	_, err := h.followerRepo.MarkFollowingApprovedByURL(ctx, targetProfileID, followTargetIRI)
 	if err != nil {
 		return fmt.Errorf("failed writing follower approve: %w", err)
 	}
@@ -140,13 +140,13 @@ func (h *InboxActivityHandler) handleFollowAcceptActivity(targetProfileID uint64
 	return nil
 }
 
-func (h *InboxActivityHandler) handleFollowRejectActivity(targetProfileID uint64, activity *vocab.Activity) error {
+func (h *InboxActivityHandler) handleFollowRejectActivity(ctx context.Context, targetProfileID uint64, activity *vocab.Activity) error {
 	followTargetIRI := extractFollowLifecycleTarget(activity)
 	if followTargetIRI == "" {
 		return errors.New("invalid target follower given")
 	}
 
-	_, err := h.followerRepo.MarkFollowingRejectedByURL(targetProfileID, followTargetIRI)
+	_, err := h.followerRepo.MarkFollowingRejectedByURL(ctx, targetProfileID, followTargetIRI)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return fmt.Errorf("failed writing follower reject: %w", err)
 	}
@@ -176,12 +176,12 @@ func (h *InboxActivityHandler) handleLikeActivity(ctx context.Context, requestin
 	return h.workoutLikeRepo.LikeByActorIRI(ctx, workoutID, requestingActor.ID.String())
 }
 
-func (h *InboxActivityHandler) handleUndoFollowActivity(requestingActor *vocab.Actor, targetProfileID uint64) error {
+func (h *InboxActivityHandler) handleUndoFollowActivity(ctx context.Context, requestingActor *vocab.Actor, targetProfileID uint64) error {
 	if requestingActor == nil {
 		return errors.New("requesting actor invalid")
 	}
 
-	return h.followerRepo.DeleteFollowerByURL(targetProfileID, requestingActor.ID.String())
+	return h.followerRepo.DeleteFollowerByURL(ctx, targetProfileID, requestingActor.ID.String())
 }
 
 func (h *InboxActivityHandler) handleUndoLikeActivity(requestingActor *vocab.Actor, targetUserID uint64, activity *vocab.Activity) error {
@@ -287,7 +287,7 @@ func (h *InboxActivityHandler) deleteActivity(activity *vocab.Activity) (bool, e
 	return false, nil
 }
 
-func (h *InboxActivityHandler) undoActivity(requestingActor *vocab.Actor, targetUserID uint64, targetProfileID uint64, activity *vocab.Activity) (bool, error) {
+func (h *InboxActivityHandler) undoActivity(ctx context.Context, requestingActor *vocab.Actor, targetUserID uint64, targetProfileID uint64, activity *vocab.Activity) (bool, error) {
 	obj, err := vocab.ToActivity(activity.Object)
 	if err != nil {
 		return false, err
@@ -295,7 +295,7 @@ func (h *InboxActivityHandler) undoActivity(requestingActor *vocab.Actor, target
 
 	switch obj.GetType() {
 	case vocab.FollowType:
-		return true, h.handleUndoFollowActivity(requestingActor, targetProfileID)
+		return true, h.handleUndoFollowActivity(ctx, requestingActor, targetProfileID)
 	case vocab.LikeType:
 		return true, h.handleUndoLikeActivity(requestingActor, targetUserID, obj)
 	}

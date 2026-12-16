@@ -19,7 +19,7 @@ const JobDeliverActivityPub = "deliver_activitypub"
 // EnqueueAPDeliveriesForEntry queries all pending follower deliveries for the given outbox entry
 // and enqueues one job per follower. Call this immediately after creating an AP outbox entry.
 func EnqueueAPDeliveriesForEntry(ctx context.Context, client *gue.Client, deliveryRepo repository.APStatusDelivery, entryID uint64) error {
-	pending, err := deliveryRepo.ListPendingDeliveriesForEntry(entryID)
+	pending, err := deliveryRepo.ListPendingDeliveriesForEntry(ctx, entryID)
 	if err != nil {
 		return fmt.Errorf("EnqueueAPDeliveriesForEntry: list deliveries: %w", err)
 	}
