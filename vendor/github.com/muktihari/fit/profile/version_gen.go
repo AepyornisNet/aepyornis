@@ -6,7 +6,7 @@
 
 package profile
 
-// Version is the current profile version, v21.221, in uint16 representation.
+// Version is the current profile version, v21.223, in uint16 representation.
 //
-//	-> "21" + "221" = "21221" -> 21221.
-const Version uint16 = 21221
+//	-> "21" + "223" = "21223" -> 21223.
+const Version uint16 = 21223

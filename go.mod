@@ -34,7 +34,7 @@ require (
 	github.com/mailjet/mailjet-apiv3-go/v4 v4.1.0
 	github.com/mattn/go-isatty v0.0.24
 	github.com/microcosm-cc/bluemonday v1.0.27
-	github.com/muktihari/fit v0.28.7
+	github.com/muktihari/fit v0.28.8
 	github.com/nikoksr/notify v1.6.0
 	github.com/paulmach/orb v0.14.0
 	github.com/peterldowns/pgtestdb v0.1.1
