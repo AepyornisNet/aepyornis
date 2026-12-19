@@ -91,6 +91,7 @@ type inboundActivity struct {
 	CC     json.RawMessage `json:"cc"`
 }
 
+//nolint:gocyclo // ProcessActivity dispatches all supported ActivityPub inbox activity types with moderation and dedup checks.
 func (s *activityPubInboxService) ProcessActivity(ctx context.Context, senderProfile *model.Profile, recipientUser *model.User, rawBody []byte) (int, error) {
 	if senderProfile == nil || strings.TrimSpace(senderProfile.ActorURL()) == "" {
 		return http.StatusUnauthorized, errors.New("missing authenticated sender profile")
@@ -197,7 +198,7 @@ func (s *activityPubInboxService) dispatchActivity(
 	case "Delete":
 		return s.handleDelete(ctx, senderProfile, act)
 	case "Announce":
-		return s.handleAnnounce(ctx, senderProfile, act)
+		return s.handleAnnounce(ctx, act)
 	default:
 		return http.StatusAccepted, model.APInboxEventIgnored, nil
 	}
@@ -292,7 +293,7 @@ func (s *activityPubInboxService) handleAcceptOrReject(ctx context.Context, send
 
 	localUser, err := s.resolveTargetLocalUser(ctx, inner.Actor, nil)
 	if err != nil {
-		return http.StatusAccepted, model.APInboxEventIgnored, nil
+		return http.StatusAccepted, model.APInboxEventIgnored, nil //nolint:nilerr // Ignore Accept/Reject targeting unknown local users.
 	}
 
 	if accept {
@@ -307,6 +308,7 @@ func (s *activityPubInboxService) handleAcceptOrReject(ctx context.Context, send
 	return http.StatusAccepted, model.APInboxEventProcessed, nil
 }
 
+//nolint:gocyclo // handleUndo processes Undo(Follow) and Undo(Like) across workouts and route segments.
 func (s *activityPubInboxService) handleUndo(ctx context.Context, senderProfile *model.Profile, recipientUser *model.User, act *inboundActivity) (int, string, error) {
 	var inner struct {
 		Type   string `json:"type"`
@@ -314,7 +316,7 @@ func (s *activityPubInboxService) handleUndo(ctx context.Context, senderProfile 
 		Object string `json:"object"`
 	}
 	if err := json.Unmarshal(act.Object, &inner); err != nil {
-		return http.StatusAccepted, model.APInboxEventIgnored, nil
+		return http.StatusAccepted, model.APInboxEventIgnored, nil //nolint:nilerr // Ignore malformed Undo payloads.
 	}
 
 	switch inner.Type {
@@ -324,7 +326,7 @@ func (s *activityPubInboxService) handleUndo(ctx context.Context, senderProfile 
 		}
 		targetUser, err := s.resolveTargetLocalUser(ctx, inner.Object, recipientUser)
 		if err != nil {
-			return http.StatusAccepted, model.APInboxEventIgnored, nil
+			return http.StatusAccepted, model.APInboxEventIgnored, nil //nolint:nilerr // Ignore Undo(Follow) for unknown local users.
 		}
 		if err := s.followerRepo.DeleteFollower(ctx, senderProfile.ID, targetUser.Profile.ID); err != nil {
 			return http.StatusInternalServerError, model.APInboxEventFailed, err
@@ -386,6 +388,7 @@ func (s *activityPubInboxService) handleLike(ctx context.Context, senderProfile 
 	return http.StatusAccepted, model.APInboxEventIgnored, nil
 }
 
+//nolint:gocyclo // handleCreate routes incoming Create(Note) activities across trails, workouts, and replies.
 func (s *activityPubInboxService) handleCreate(ctx context.Context, senderProfile *model.Profile, act *inboundActivity, rawBody []byte) (int, string, error) {
 	if trailMeta, ok := activitypub.ParseWandererTrailNote(act.Object); ok {
 		return s.ingestRemoteTrailNote(ctx, senderProfile, act, trailMeta, rawBody)
@@ -401,7 +404,7 @@ func (s *activityPubInboxService) handleCreate(ctx context.Context, senderProfil
 		Content      string          `json:"content"`
 	}
 	if err := json.Unmarshal(act.Object, &note); err != nil || strings.TrimSpace(note.ID) == "" {
-		return http.StatusAccepted, model.APInboxEventIgnored, nil
+		return http.StatusAccepted, model.APInboxEventIgnored, nil //nolint:nilerr // Ignore non-Note or malformed Create payloads.
 	}
 
 	inReplyTo := extractIRIFromRaw(note.InReplyTo)
@@ -453,7 +456,7 @@ func (s *activityPubInboxService) handleUpdate(ctx context.Context, senderProfil
 		Content   string          `json:"content"`
 	}
 	if err := json.Unmarshal(act.Object, &note); err != nil || strings.TrimSpace(note.ID) == "" {
-		return http.StatusAccepted, model.APInboxEventIgnored, nil
+		return http.StatusAccepted, model.APInboxEventIgnored, nil //nolint:nilerr // Ignore non-Note or malformed Update payloads.
 	}
 
 	if s.outboxRepo == nil || s.workoutReplyRepo == nil {
@@ -475,7 +478,7 @@ func (s *activityPubInboxService) handleUpdate(ctx context.Context, senderProfil
 	if existing.StatusType == model.APStatusTypeReply {
 		wid, wErr := s.workoutReplyRepo.ResolveWorkoutIDByObjectIRI(ctx, strings.TrimSpace(note.ID))
 		if wErr != nil {
-			return http.StatusAccepted, model.APInboxEventIgnored, nil
+			return http.StatusAccepted, model.APInboxEventIgnored, nil //nolint:nilerr // Ignore reply updates when parent workout cannot be resolved.
 		}
 		if err := s.workoutReplyRepo.UpdateReplyByObjectIRI(ctx, wid, strings.TrimSpace(note.ID), senderProfile.ActorURL(), senderProfile.DisplayName, note.Content); err != nil {
 			return http.StatusInternalServerError, model.APInboxEventFailed, err
@@ -485,6 +488,7 @@ func (s *activityPubInboxService) handleUpdate(ctx context.Context, senderProfil
 	return http.StatusAccepted, model.APInboxEventIgnored, nil
 }
 
+//nolint:gocyclo // handleDelete verifies object ownership and removes workouts, trails, or replies.
 func (s *activityPubInboxService) handleDelete(ctx context.Context, senderProfile *model.Profile, act *inboundActivity) (int, string, error) {
 	objectIRI := extractIRIFromRaw(act.Object)
 	if objectIRI == "" || s.outboxRepo == nil {
@@ -533,14 +537,14 @@ func (s *activityPubInboxService) handleDelete(ctx context.Context, senderProfil
 	}
 }
 
-func (s *activityPubInboxService) handleAnnounce(ctx context.Context, senderProfile *model.Profile, act *inboundActivity) (int, string, error) {
+func (s *activityPubInboxService) handleAnnounce(ctx context.Context, act *inboundActivity) (int, string, error) {
 	objIRI := extractIRIFromRaw(act.Object)
 	if objIRI == "" || s.apClient == nil || !strings.Contains(objIRI, "/api/v1/trail/") {
 		return http.StatusAccepted, model.APInboxEventIgnored, nil
 	}
 	body, statusCode, _, err := s.apClient.GetJSON(ctx, objIRI, "", activitypub.DefaultMaxJSONBytes, nil)
 	if err != nil || statusCode < 200 || statusCode >= 300 {
-		return http.StatusAccepted, model.APInboxEventIgnored, nil
+		return http.StatusAccepted, model.APInboxEventIgnored, nil //nolint:nilerr // Ignore unreachable or non-2xx announced objects.
 	}
 	meta, ok := activitypub.ParseWandererTrailNote(body)
 	if !ok || !strings.EqualFold(meta.ObjectID, objIRI) || !sameHostIRIs(objIRI, meta.AttributedTo) {
@@ -574,8 +578,14 @@ func (s *activityPubInboxService) ingestRemoteTrailNote(
 		return http.StatusAccepted, model.APInboxEventIgnored, nil
 	}
 
-	toJSON, _ := json.Marshal(meta.To)
-	ccJSON, _ := json.Marshal(meta.CC)
+	toJSON, err := json.Marshal(meta.To)
+	if err != nil {
+		return http.StatusBadRequest, model.APInboxEventFailed, err
+	}
+	ccJSON, err := json.Marshal(meta.CC)
+	if err != nil {
+		return http.StatusBadRequest, model.APInboxEventFailed, err
+	}
 	var gpxURLPtr *string
 	if meta.GPXURL != "" {
 		g := meta.GPXURL
@@ -622,7 +632,10 @@ func (s *activityPubInboxService) ingestRemoteTrailNote(
 	}
 
 	if s.gueClient != nil && statusID != 0 {
-		rawArgs, _ := json.Marshal(ImportRemoteRouteSegmentArgs{APStatusID: statusID})
+		rawArgs, err := json.Marshal(ImportRemoteRouteSegmentArgs{APStatusID: statusID})
+		if err != nil {
+			return http.StatusInternalServerError, model.APInboxEventFailed, err
+		}
 		_ = s.gueClient.Enqueue(ctx, &gue.Job{
 			Type: JobImportRemoteRouteSegment,
 			Args: rawArgs,
@@ -650,8 +663,14 @@ func (s *activityPubInboxService) ingestRemoteWorkoutNote(
 		return http.StatusAccepted, model.APInboxEventIgnored, nil
 	}
 
-	toJSON, _ := json.Marshal(meta.To)
-	ccJSON, _ := json.Marshal(meta.CC)
+	toJSON, err := json.Marshal(meta.To)
+	if err != nil {
+		return http.StatusBadRequest, model.APInboxEventFailed, err
+	}
+	ccJSON, err := json.Marshal(meta.CC)
+	if err != nil {
+		return http.StatusBadRequest, model.APInboxEventFailed, err
+	}
 	var fitURLPtr *string
 	if meta.FitURL != "" {
 		f := meta.FitURL
@@ -699,7 +718,10 @@ func (s *activityPubInboxService) ingestRemoteWorkoutNote(
 	}
 
 	if s.gueClient != nil && statusID != 0 {
-		rawArgs, _ := json.Marshal(ImportRemoteWorkoutArgs{APStatusID: statusID})
+		rawArgs, err := json.Marshal(ImportRemoteWorkoutArgs{APStatusID: statusID})
+		if err != nil {
+			return http.StatusInternalServerError, model.APInboxEventFailed, err
+		}
 		_ = s.gueClient.Enqueue(ctx, &gue.Job{
 			Type: JobImportRemoteWorkout,
 			Args: rawArgs,

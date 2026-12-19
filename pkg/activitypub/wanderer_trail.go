@@ -34,6 +34,8 @@ type TrailTag struct {
 }
 
 // BuildWandererTrailNote builds a Wanderer-compatible ActivityPub Note for a RouteSegment.
+//
+//nolint:gocyclo // maps RouteSegment fields to Wanderer-compatible ActivityPub Note attachments and tags
 func BuildWandererTrailNote(cfg OriginConfig, owner *model.User, rs *model.RouteSegment, to, cc []string) map[string]any {
 	actorIRI := cfg.LocalActorIRI(owner.Profile.Username)
 	trailIRI := cfg.LocalTrailIRI(rs.PublicUUID)
@@ -179,6 +181,8 @@ type RemoteTrailMeta struct {
 }
 
 // ParseWandererTrailNote parses a Trail Note JSON payload, returning (_, false) for non-trail Notes or replies.
+//
+//nolint:gocyclo // parses Wanderer-compatible ActivityPub Note attachments, tags, and location fields
 func ParseWandererTrailNote(rawJSON []byte) (*RemoteTrailMeta, bool) {
 	var raw struct {
 		ID           string          `json:"id"`

@@ -225,15 +225,15 @@ func (ac *apOutboxController) Outbox(c *echo.Context) error {
 	return renderActivityPubResponse(c, payload)
 }
 
-func (ac *apOutboxController) loadAuthorizedEntry(c *echo.Context) (*model.User, *model.APStatus, error) {
+func (ac *apOutboxController) loadAuthorizedEntry(c *echo.Context) (*model.APStatus, error) {
 	targetUser, err := ac.targetActivityPubUser(c)
 	if err != nil {
-		return nil, nil, echo.NewHTTPError(http.StatusNotFound, err.Error())
+		return nil, echo.NewHTTPError(http.StatusNotFound, err.Error())
 	}
 
 	outboxID, err := uuid.Parse(strings.TrimSpace(c.Param("id")))
 	if err != nil {
-		return nil, nil, echo.NewHTTPError(http.StatusBadRequest, err.Error())
+		return nil, echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	}
 
 	ctx := c.Request().Context()
@@ -241,24 +241,24 @@ func (ac *apOutboxController) loadAuthorizedEntry(c *echo.Context) (*model.User,
 	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(ctx, actor, targetUser.ID, outboxID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return nil, nil, echo.NewHTTPError(http.StatusNotFound, "not found")
+			return nil, echo.NewHTTPError(http.StatusNotFound, "not found")
 		}
-		return nil, nil, echo.NewHTTPError(http.StatusInternalServerError, err.Error())
+		return nil, echo.NewHTTPError(http.StatusInternalServerError, err.Error())
 	}
 
 	allowed, authErr := ac.canViewerReadAPStatus(ctx, c, targetUser, viewerProfile, entry)
 	if authErr != nil {
-		return nil, nil, echo.NewHTTPError(http.StatusInternalServerError, authErr.Error())
+		return nil, echo.NewHTTPError(http.StatusInternalServerError, authErr.Error())
 	}
 	if !allowed {
-		return nil, nil, echo.NewHTTPError(http.StatusNotFound, "not found")
+		return nil, echo.NewHTTPError(http.StatusNotFound, "not found")
 	}
-	return targetUser, entry, nil
+	return entry, nil
 }
 
 // OutboxItem returns the ActivityPub Object (Note) for a single outbox entry.
 func (ac *apOutboxController) OutboxItem(c *echo.Context) error {
-	_, entry, err := ac.loadAuthorizedEntry(c)
+	entry, err := ac.loadAuthorizedEntry(c)
 	if err != nil {
 		return renderApiError(c, err.(*echo.HTTPError).Code, err)
 	}
@@ -313,7 +313,7 @@ func (ac *apOutboxController) OutboxItem(c *echo.Context) error {
 
 // OutboxFit downloads the FIT attachment for an ActivityPub outbox entry.
 func (ac *apOutboxController) OutboxFit(c *echo.Context) error {
-	_, entry, err := ac.loadAuthorizedEntry(c)
+	entry, err := ac.loadAuthorizedEntry(c)
 	if err != nil {
 		return renderApiError(c, err.(*echo.HTTPError).Code, err)
 	}
@@ -328,7 +328,7 @@ func (ac *apOutboxController) OutboxFit(c *echo.Context) error {
 
 // OutboxRouteImage returns the route image attachment for an outbox entry.
 func (ac *apOutboxController) OutboxRouteImage(c *echo.Context) error {
-	_, entry, err := ac.loadAuthorizedEntry(c)
+	entry, err := ac.loadAuthorizedEntry(c)
 	if err != nil {
 		return renderApiError(c, err.(*echo.HTTPError).Code, err)
 	}
@@ -365,8 +365,10 @@ func (ac *apOutboxController) OutboxRouteImage(c *echo.Context) error {
 }
 
 // OutboxReplies returns the ActivityPub replies collection for a workout note.
+//
+//nolint:gocyclo // paginates outbox replies with ActivityStreams OrderedCollection metadata
 func (ac *apOutboxController) OutboxReplies(c *echo.Context) error {
-	_, entry, err := ac.loadAuthorizedEntry(c)
+	entry, err := ac.loadAuthorizedEntry(c)
 	if err != nil {
 		return renderApiError(c, err.(*echo.HTTPError).Code, err)
 	}

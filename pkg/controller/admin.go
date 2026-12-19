@@ -262,6 +262,8 @@ func (ac *adminController) CreateUser(c *echo.Context) error {
 // @Failure      400  {object}  dto.Response[string]
 // @Failure      404  {object}  dto.Response[string]
 // @Router       /admin/users/{id} [put]
+//
+//nolint:gocyclo // validates and persists admin updates across user, profile, password, and ActivityPub keys
 func (ac *adminController) UpdateUser(c *echo.Context) error {
 	userID, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {

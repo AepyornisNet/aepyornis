@@ -28,6 +28,7 @@ func mapWorkoutFromSQLC(row sqlc.Workout) *model.Workout {
 			CreatedAt: derefTime(row.CreatedAt),
 			UpdatedAt: derefTime(row.UpdatedAt),
 		},
+		PublicUUID:        row.PublicUuid,
 		ProfileID:         int64ToUint64(row.ProfileID),
 		Date:              row.Date,
 		DateEnd:           derefTime(row.DateEnd),

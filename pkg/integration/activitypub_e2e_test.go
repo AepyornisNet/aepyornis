@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -174,7 +173,7 @@ func TestE2E_DiscoveryAndSignatures(t *testing.T) {
 
 	// WebFinger & Actor discovery
 	client := http.DefaultClient
-	prof, err := instA.profSvc.GetByHandleOrIRI(context.Background(), fmt.Sprintf("@bob@%s", instB.host))
+	prof, err := instA.profSvc.GetByHandleOrIRI(context.Background(), "@bob@"+instB.host)
 	require.NoError(t, err)
 	assert.Equal(t, "bob", prof.Username)
 	assert.NotNil(t, prof.SharedInboxURL)
@@ -221,7 +220,7 @@ func TestE2E_FollowLifecycleAndBlocks(t *testing.T) {
 	bob := createAPUser(t, instB, "bob", false, true)
 
 	// alice@A follows bob@B
-	bobRemoteOnA, err := instA.profSvc.GetByHandleOrIRI(ctx, fmt.Sprintf("@bob@%s", instB.host))
+	bobRemoteOnA, err := instA.profSvc.GetByHandleOrIRI(ctx, "@bob@"+instB.host)
 	require.NoError(t, err)
 	_, err = instA.followRepo.UpsertFollowingRequest(ctx, alice.Profile.ID, bobRemoteOnA)
 	require.NoError(t, err)
@@ -279,7 +278,7 @@ func TestE2E_WorkoutSharingFullLifecycle(t *testing.T) {
 	bob := createAPUser(t, instB, "bob", false, false)
 
 	// Establish approved follow alice@A -> bob@B
-	aliceRemoteOnB, err := instB.profSvc.GetByHandleOrIRI(ctx, fmt.Sprintf("@alice@%s", instA.host))
+	aliceRemoteOnB, err := instB.profSvc.GetByHandleOrIRI(ctx, "@alice@"+instA.host)
 	require.NoError(t, err)
 	reqRow, err := instB.followRepo.UpsertFollowerRequest(ctx, bob.Profile.ID, aliceRemoteOnB)
 	require.NoError(t, err)

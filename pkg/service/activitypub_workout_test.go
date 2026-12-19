@@ -127,7 +127,8 @@ func TestActivityPubWorkoutService_SyncAndImportRemote(t *testing.T) {
 		"to":               []string{activitypub.PublicCollectionIRI},
 		"attachment":       []map[string]any{{"type": "Document", "mediaType": activitypub.FitMIMEType, "url": fitURL}},
 	}
-	noteJ, _ := json.Marshal(noteObj)
+	noteJ, err := json.Marshal(noteObj)
+	require.NoError(t, err)
 	pid := remoteProf.ID
 	now := time.Now().UTC()
 	st := &model.APStatus{

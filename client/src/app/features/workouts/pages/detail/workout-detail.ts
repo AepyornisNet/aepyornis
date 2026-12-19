@@ -123,7 +123,7 @@ export class WorkoutDetailPage implements OnInit {
         this.coordinatorService.clearSelection();
         this.coordinatorService.selectHoverIndex(-1);
         this.dataService.clearWorkout();
-        this.dataService.loadWorkout(parseInt(id, 10));
+        this.dataService.loadWorkout(id);
       } else {
         this.dataService.error.set('Invalid workout ID');
         this.dataService.loading.set(false);
@@ -137,7 +137,7 @@ export class WorkoutDetailPage implements OnInit {
 
   public onWorkoutUpdated(workout: Workout): void {
     // Reload the workout to get the updated state
-    this.dataService.loadWorkout(workout.id);
+    this.dataService.loadWorkout(workout.public_uuid || workout.id);
   }
 
   public onWorkoutDeleted(): void {

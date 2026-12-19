@@ -27,9 +27,10 @@ INSERT INTO workouts (
     is_remote,
     remote_ap_status_id,
     remote_url,
-    remote_fit_url
+    remote_fit_url,
+    public_uuid
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, COALESCE(NULLIF(sqlc.arg(public_uuid)::uuid, '00000000-0000-0000-0000-000000000000'::uuid), gen_random_uuid())
 )
 RETURNING *;
 
@@ -68,6 +69,10 @@ RETURNING *;
 -- name: GetWorkoutByID :one
 SELECT * FROM workouts
 WHERE id = $1;
+
+-- name: GetWorkoutByPublicUUID :one
+SELECT * FROM workouts
+WHERE public_uuid = $1;
 
 -- name: GetWorkoutByRemoteAPStatusID :one
 SELECT * FROM workouts

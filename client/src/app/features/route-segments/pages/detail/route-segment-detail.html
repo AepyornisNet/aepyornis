@@ -63,7 +63,9 @@
               </span>
             }
             @if (routeSegment()!.is_remote) {
-              <span class="badge text-bg-info rounded-pill px-3 py-2">{{ 'Remote' | translate }}</span>
+              <span class="badge text-bg-info rounded-pill px-3 py-2">{{
+                'Remote' | translate
+              }}</span>
             }
             @for (tag of routeSegment()!.tags ?? []; track tag) {
               <span class="badge text-bg-secondary rounded-pill px-2 py-1">#{{ tag }}</span>
@@ -522,10 +524,17 @@
         } @else {
           <div class="d-flex flex-column gap-2 mb-3">
             @for (reply of replies(); track reply.id) {
-              <div class="border rounded p-2 d-flex justify-content-between align-items-start gap-2">
+              <div
+                class="border rounded p-2 d-flex justify-content-between align-items-start gap-2"
+              >
                 <div>
                   <div class="small fw-semibold">
-                    {{ reply.user?.name || reply.actor_name || reply.user?.username || reply.actor_iri }}
+                    {{
+                      reply.user?.name ||
+                        reply.actor_name ||
+                        reply.user?.username ||
+                        reply.actor_iri
+                    }}
                   </div>
                   <div class="small" [innerHTML]="reply.content"></div>
                 </div>
@@ -543,23 +552,25 @@
           </div>
         }
 
-        <form class="d-flex gap-2" (ngSubmit)="submitReply()">
-          <input
-            class="form-control form-control-sm"
-            name="replyContent"
-            type="text"
-            [ngModel]="replyContent()"
-            [placeholder]="'Add a comment' | translate"
-            (ngModelChange)="replyContent.set($event)"
-          />
-          <button
-            class="btn btn-sm btn-primary"
-            type="submit"
-            [disabled]="submittingReply() || !replyContent().trim()"
-          >
-            {{ 'Post' | translate }}
-          </button>
-        </form>
+        @if (isAuthenticated()) {
+          <form class="d-flex gap-2" (ngSubmit)="submitReply()">
+            <input
+              class="form-control form-control-sm"
+              name="replyContent"
+              type="text"
+              [ngModel]="replyContent()"
+              [placeholder]="'Add a comment' | translate"
+              (ngModelChange)="replyContent.set($event)"
+            />
+            <button
+              class="btn btn-sm btn-primary"
+              type="submit"
+              [disabled]="submittingReply() || !replyContent().trim()"
+            >
+              {{ 'Post' | translate }}
+            </button>
+          </form>
+        }
       </div>
     </div>
   }

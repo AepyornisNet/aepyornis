@@ -50,6 +50,7 @@ func NewActivityPubDeliveryService(injector do.Injector) (ActivityPubDeliverySer
 	}, nil
 }
 
+//nolint:gocyclo // resolves sharedInbox deduplication, domain policies, and enqueues delivery jobs
 func (s *activityPubDeliveryService) EnqueueStatusFanout(ctx context.Context, sender *model.User, status *model.APStatus, extraInboxes ...string) error {
 	if s.cfg == nil || !s.cfg.IsActivityPubEnabled() || s.cfg.Offline || sender == nil || status == nil {
 		return nil

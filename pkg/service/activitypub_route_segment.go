@@ -84,6 +84,7 @@ func (s *activityPubRouteSegmentService) originConfig() activitypub.OriginConfig
 	return activitypub.OriginConfig{Host: host, WebRoot: webRoot, FallbackScheme: "https"}
 }
 
+//nolint:gocyclo // Route segment ActivityPub sync handles visibility, cover image, and create/update fanout.
 func (s *activityPubRouteSegmentService) SyncRouteSegment(ctx context.Context, segmentID uint64) error {
 	if s.cfg == nil || !s.cfg.IsActivityPubEnabled() || segmentID == 0 {
 		return nil
@@ -99,11 +100,11 @@ func (s *activityPubRouteSegmentService) SyncRouteSegment(ctx context.Context, s
 
 	prof, err := s.profileRepo.GetByID(ctx, rs.ProfileID)
 	if err != nil || prof.UserID == nil {
-		return nil
+		return nil //nolint:nilerr // Skip sync when owner profile cannot be loaded or has no local user.
 	}
 	owner, err := s.userRepo.GetByID(ctx, *prof.UserID)
 	if err != nil || !owner.ActivityPubEnabled() {
-		return nil
+		return nil //nolint:nilerr // Skip sync when owner user cannot be loaded or has ActivityPub disabled.
 	}
 
 	if rs.Visibility != model.WorkoutVisibilityPublic && rs.Visibility != model.WorkoutVisibilityFollowers {
@@ -119,11 +120,20 @@ func (s *activityPubRouteSegmentService) SyncRouteSegment(ctx context.Context, s
 	actorIRI := oc.LocalActorIRI(owner.Profile.Username)
 	trailIRI := oc.LocalTrailIRI(rs.PublicUUID)
 	to, cc := activitypub.AudienceForWorkout(actorIRI, rs.Visibility)
-	toJSON, _ := json.Marshal(to)
-	ccJSON, _ := json.Marshal(cc)
+	toJSON, err := json.Marshal(to)
+	if err != nil {
+		return err
+	}
+	ccJSON, err := json.Marshal(cc)
+	if err != nil {
+		return err
+	}
 
 	noteDoc := activitypub.BuildWandererTrailNote(oc, owner, rs, to, cc)
-	noteJSON, _ := json.Marshal(noteDoc)
+	noteJSON, err := json.Marshal(noteDoc)
+	if err != nil {
+		return err
+	}
 	contentStr, _ := noteDoc["content"].(string)
 
 	existing, err := s.outboxRepo.GetByObjectID(ctx, trailIRI)
@@ -132,7 +142,10 @@ func (s *activityPubRouteSegmentService) SyncRouteSegment(ctx context.Context, s
 	if isNew {
 		actID := trailIRI + "#create"
 		actDoc := activitypub.NewCreateActivity(actID, actorIRI, noteDoc, to, cc)
-		actJSON, _ := json.Marshal(actDoc)
+		actJSON, err := json.Marshal(actDoc)
+		if err != nil {
+			return err
+		}
 		now := time.Now().UTC()
 		pid := owner.Profile.ID
 		rsID := rs.ID
@@ -164,7 +177,10 @@ func (s *activityPubRouteSegmentService) SyncRouteSegment(ctx context.Context, s
 
 	actID := fmt.Sprintf("%s#update-%d", trailIRI, time.Now().UTC().UnixNano())
 	actDoc := activitypub.NewUpdateActivity(actID, actorIRI, noteDoc, to, cc)
-	actJSON, _ := json.Marshal(actDoc)
+	actJSON, err := json.Marshal(actDoc)
+	if err != nil {
+		return err
+	}
 
 	existing.Activity = actJSON
 	existing.Payload = noteJSON
@@ -207,7 +223,7 @@ func (s *activityPubRouteSegmentService) UnpublishRouteSegment(ctx context.Conte
 	trailIRI := oc.LocalTrailIRI(rs.PublicUUID)
 	existing, err := s.outboxRepo.GetByObjectID(ctx, trailIRI)
 	if err != nil {
-		return nil
+		return nil //nolint:nilerr // Nothing to unpublish if outbox entry does not exist.
 	}
 
 	if s.deliverySvc != nil && s.cfg != nil && s.cfg.IsActivityPubEnabled() {
@@ -246,6 +262,7 @@ func (s *activityPubRouteSegmentService) UnpublishRouteSegment(ctx context.Conte
 	return s.outboxRepo.SoftDeleteEntry(ctx, existing.ID)
 }
 
+//nolint:gocyclo // Remote route segment import decodes trail metadata, downloads GPX/cover, and upserts the segment.
 func (s *activityPubRouteSegmentService) ImportRemoteRouteSegment(ctx context.Context, apStatusID uint64) error {
 	if s.cfg == nil || !s.cfg.IsActivityPubEnabled() || apStatusID == 0 {
 		return nil
@@ -382,7 +399,10 @@ func (s *activityPubRouteSegmentService) ImportRemoteRouteSegment(ctx context.Co
 	}
 
 	if s.gueClient != nil {
-		rawArgs, _ := json.Marshal(map[string]uint64{"id": rs.ID})
+		rawArgs, err := json.Marshal(map[string]uint64{"id": rs.ID})
+		if err != nil {
+			return err
+		}
 		_ = s.gueClient.Enqueue(ctx, &gue.Job{
 			Type: "update_route_segment",
 			Args: rawArgs,

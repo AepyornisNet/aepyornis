@@ -10,6 +10,7 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/templatehelpers"
+	"github.com/google/uuid"
 )
 
 // UserZoneMetrics carries pre-fetched physiological thresholds for workout zone calculations.
@@ -22,6 +23,7 @@ type UserZoneMetrics struct {
 // WorkoutResponse represents a workout in API v2 responses
 type WorkoutResponse struct {
 	ID                   uint64                  `json:"id"`
+	PublicUUID           uuid.UUID               `json:"public_uuid"`
 	Date                 time.Time               `json:"date"`
 	Dirty                bool                    `json:"dirty"`
 	Name                 string                  `json:"name"`
@@ -314,6 +316,7 @@ type CalendarEventResponse struct {
 func NewWorkoutResponse(w *model.Workout) WorkoutResponse {
 	wr := WorkoutResponse{
 		ID:                w.ID,
+		PublicUUID:        w.PublicUUID,
 		Date:              w.Date,
 		Dirty:             w.Dirty,
 		Name:              w.Name,

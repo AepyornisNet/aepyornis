@@ -73,7 +73,7 @@ func TestActivityPubRouteSegmentService_InboundWandererLifecycle(t *testing.T) {
 	require.NoError(t, err)
 
 	trailIRI := ts.URL + "/api/v1/trail/wanderer-1"
-	createAct, _ := json.Marshal(map[string]any{
+	createAct, err := json.Marshal(map[string]any{
 		"id":    ts.URL + "/act/trail-create-1",
 		"type":  "Create",
 		"actor": remoteActorIRI,
@@ -97,6 +97,7 @@ func TestActivityPubRouteSegmentService_InboundWandererLifecycle(t *testing.T) {
 			},
 		},
 	})
+	require.NoError(t, err)
 
 	st, err := inboxSvc.ProcessActivity(ctx, remoteProf, nil, createAct)
 	require.NoError(t, err)
@@ -117,7 +118,7 @@ func TestActivityPubRouteSegmentService_InboundWandererLifecycle(t *testing.T) {
 	assert.Equal(t, []string{"ridge"}, imported.Tags)
 
 	// Comment Create
-	commentAct, _ := json.Marshal(map[string]any{
+	commentAct, err := json.Marshal(map[string]any{
 		"id":    ts.URL + "/act/trail-comment-1",
 		"type":  "Create",
 		"actor": remoteActorIRI,
@@ -129,6 +130,7 @@ func TestActivityPubRouteSegmentService_InboundWandererLifecycle(t *testing.T) {
 			"content":      "Great views!",
 		},
 	})
+	require.NoError(t, err)
 	stC, err := inboxSvc.ProcessActivity(ctx, remoteProf, nil, commentAct)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusAccepted, stC)
@@ -137,12 +139,13 @@ func TestActivityPubRouteSegmentService_InboundWandererLifecycle(t *testing.T) {
 	assert.Equal(t, int64(1), repCount)
 
 	// Like
-	likeAct, _ := json.Marshal(map[string]any{
+	likeAct, err := json.Marshal(map[string]any{
 		"id":     ts.URL + "/act/trail-like-1",
 		"type":   "Like",
 		"actor":  remoteActorIRI,
 		"object": trailIRI,
 	})
+	require.NoError(t, err)
 	stL, err := inboxSvc.ProcessActivity(ctx, remoteProf, nil, likeAct)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusAccepted, stL)
@@ -151,12 +154,13 @@ func TestActivityPubRouteSegmentService_InboundWandererLifecycle(t *testing.T) {
 	assert.Equal(t, int64(1), likeCount)
 
 	// Delete
-	delAct, _ := json.Marshal(map[string]any{
+	delAct, err := json.Marshal(map[string]any{
 		"id":     ts.URL + "/act/trail-del-1",
 		"type":   "Delete",
 		"actor":  remoteActorIRI,
 		"object": trailIRI,
 	})
+	require.NoError(t, err)
 	stD, err := inboxSvc.ProcessActivity(ctx, remoteProf, nil, delAct)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusAccepted, stD)

@@ -46,6 +46,9 @@ export class UserProfile implements OnInit {
   public readonly loading = signal(true);
   public readonly error = signal<string | null>(null);
   public readonly successMessage = signal<string | null>(null);
+  public isAuthenticated(): boolean {
+    return this.user.isAuthenticated();
+  }
 
   public ngOnInit(): void {
     this.route.paramMap.subscribe((params) => {

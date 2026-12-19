@@ -37,6 +37,7 @@ func EnqueueAPDeliveriesForEntry(ctx context.Context, client *gue.Client, delive
 	return nil
 }
 
+//nolint:gocyclo // executes signed ActivityPub HTTP delivery with backoff retry and dead-letter handling
 func makeDeliverActivityPubHandler(
 	cfg *config.Config,
 	logger *slog.Logger,
@@ -129,12 +130,13 @@ func makeDeliverActivityPubHandler(
 		}
 
 		if gc != nil {
-			raw, _ := json.Marshal(args)
-			_ = gc.Enqueue(ctx, &gue.Job{
-				Type:  JobDeliverActivityPub,
-				Args:  raw,
-				RunAt: nextRetry,
-			})
+			if raw, mErr := json.Marshal(args); mErr == nil {
+				_ = gc.Enqueue(ctx, &gue.Job{
+					Type:  JobDeliverActivityPub,
+					Args:  raw,
+					RunAt: nextRetry,
+				})
+			}
 		}
 		return nil
 	}

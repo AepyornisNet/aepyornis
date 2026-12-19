@@ -222,7 +222,10 @@
       @if (!store.profile()?.activity_pub) {
         <div class="d-flex align-items-center justify-content-between gap-3">
           <p class="small text-muted mb-0">
-            {{ 'Enable ActivityPub federation to follow athletes and share workouts across instances.' | translate }}
+            {{
+              'Enable ActivityPub federation to follow athletes and share workouts across instances.'
+                | translate
+            }}
           </p>
           <button
             class="btn btn-primary"

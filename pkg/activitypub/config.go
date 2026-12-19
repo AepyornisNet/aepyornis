@@ -53,7 +53,7 @@ func (c OriginConfig) LocalActorIRI(username string) string {
 }
 
 func (c OriginConfig) LocalSharedInboxIRI() string {
-	return fmt.Sprintf("%s/ap/inbox", c.Origin())
+	return c.Origin() + "/ap/inbox"
 }
 
 func (c OriginConfig) LocalProfileURL(username string) string {

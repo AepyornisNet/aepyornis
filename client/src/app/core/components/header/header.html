@@ -153,7 +153,7 @@
           </div>
         }
         @if (!userName()) {
-          <div class="d-flex align-items-center">
+          <div class="d-flex align-items-center gap-2">
             <select
               class="form-select form-select-sm"
               id="languageSelect"
@@ -163,6 +163,9 @@
                 <option [value]="lang.code">{{ lang.flag }} {{ lang.nativeName }}</option>
               }
             </select>
+            <a class="btn btn-sm btn-primary text-nowrap" routerLink="/login">
+              {{ 'Sign in' | translate }}
+            </a>
           </div>
         }
       </div>

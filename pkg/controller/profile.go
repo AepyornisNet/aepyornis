@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -342,6 +343,7 @@ func (pc *profileController) EnableActivityPub(c *echo.Context) error {
 	return c.JSON(http.StatusOK, resp)
 }
 
+//nolint:gocyclo // updates ActivityPub flags, bio, keypair generation, and follower fan-out
 func (pc *profileController) UpdateActivityPubSettings(c *echo.Context) error {
 	if !pc.cfg.IsActivityPubEnabled() {
 		return renderApiError(c, http.StatusForbidden, errors.New("ActivityPub is disabled on this instance"))
@@ -388,32 +390,40 @@ func (pc *profileController) UpdateActivityPubSettings(c *echo.Context) error {
 	}
 
 	if user.ActivityPub && pc.deliverySvc != nil {
-		oc := pc.originConfig(c)
-		actorDoc := activitypub.BuildLocalActor(oc, user)
-		actorIRI := oc.LocalActorIRI(user.Profile.Username)
-		updateDoc := activitypub.NewUpdateActivity(
-			oc.Origin()+"/ap/activities/"+uuid.NewString(),
-			actorIRI,
-			actorDoc,
-			[]string{"https://www.w3.org/ns/activitystreams#Public", actorIRI + "/followers"},
-			nil,
-		)
-		if raw, err := json.Marshal(updateDoc); err == nil {
-			if followers, fErr := pc.followerRepo.ListApprovedFollowers(ctx, user.Profile.ID); fErr == nil {
-				for _, f := range followers {
-					if f.Profile == nil || f.Profile.IsLocal() || f.Profile.InboxURL == nil {
-						continue
-					}
-					pid := f.Profile.ID
-					_ = pc.deliverySvc.EnqueueDirectActivity(ctx, user, &pid, *f.Profile.InboxURL, raw)
-				}
-			}
-		}
+		pc.fanoutProfileUpdate(ctx, c, user)
 	}
 
 	return c.JSON(http.StatusOK, dto.Response[dto.UserProfileResponse]{
 		Results: dto.NewUserProfileResponse(user),
 	})
+}
+
+func (pc *profileController) fanoutProfileUpdate(ctx context.Context, c *echo.Context, user *model.User) {
+	oc := pc.originConfig(c)
+	actorDoc := activitypub.BuildLocalActor(oc, user)
+	actorIRI := oc.LocalActorIRI(user.Profile.Username)
+	updateDoc := activitypub.NewUpdateActivity(
+		oc.Origin()+"/ap/activities/"+uuid.NewString(),
+		actorIRI,
+		actorDoc,
+		[]string{"https://www.w3.org/ns/activitystreams#Public", actorIRI + "/followers"},
+		nil,
+	)
+	raw, err := json.Marshal(updateDoc)
+	if err != nil {
+		return
+	}
+	followers, fErr := pc.followerRepo.ListApprovedFollowers(ctx, user.Profile.ID)
+	if fErr != nil {
+		return
+	}
+	for _, f := range followers {
+		if f.Profile == nil || f.Profile.IsLocal() || f.Profile.InboxURL == nil {
+			continue
+		}
+		pid := f.Profile.ID
+		_ = pc.deliverySvc.EnqueueDirectActivity(ctx, user, &pid, *f.Profile.InboxURL, raw)
+	}
 }
 
 // ListFollowRequests returns pending ActivityPub follow requests for the current user
@@ -715,21 +725,9 @@ func (pc *profileController) CreateBlock(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, errors.New("block_type must be 'block' or 'mute'"))
 	}
 
-	var target *model.Profile
-	if req.ProfileID != 0 {
-		var err error
-		target, err = pc.profileRepo.GetByID(ctx, req.ProfileID)
-		if err != nil {
-			return renderApiError(c, http.StatusNotFound, err)
-		}
-	} else if strings.TrimSpace(req.Handle) != "" && pc.apProfileSvc != nil {
-		var err error
-		target, err = pc.apProfileSvc.GetByHandleOrIRI(ctx, req.Handle)
-		if err != nil {
-			return renderApiError(c, http.StatusNotFound, err)
-		}
-	} else {
-		return renderApiError(c, http.StatusBadRequest, errors.New("profile_id or handle is required"))
+	target, status, err := pc.resolveBlockTarget(ctx, req.ProfileID, req.Handle)
+	if err != nil {
+		return renderApiError(c, status, err)
 	}
 
 	block, err := pc.modRepo.UpsertUserBlock(ctx, user.Profile.ID, target.ID, req.BlockType)
@@ -788,6 +786,25 @@ func (pc *profileController) DeleteBlock(c *echo.Context) error {
 	return renderApiError(c, http.StatusNotFound, repository.ErrNotFound)
 }
 
+func (pc *profileController) resolveBlockTarget(ctx context.Context, profileID uint64, handle string) (*model.Profile, int, error) {
+	switch {
+	case profileID != 0:
+		target, err := pc.profileRepo.GetByID(ctx, profileID)
+		if err != nil {
+			return nil, http.StatusNotFound, err
+		}
+		return target, http.StatusOK, nil
+	case strings.TrimSpace(handle) != "" && pc.apProfileSvc != nil:
+		target, err := pc.apProfileSvc.GetByHandleOrIRI(ctx, handle)
+		if err != nil {
+			return nil, http.StatusNotFound, err
+		}
+		return target, http.StatusOK, nil
+	default:
+		return nil, http.StatusBadRequest, errors.New("profile_id or handle is required")
+	}
+}
+
 func (pc *profileController) originConfig(c *echo.Context) activitypub.OriginConfig {
 	return activitypub.OriginConfig{
 		Host:           pc.cfg.Host,
@@ -804,8 +821,8 @@ func parseSocialPageParams(c *echo.Context) (page, perPage, limit, offset int) {
 		if v, err := strconv.Atoi(raw); err == nil && v > 0 && v <= 200 {
 			perPage = v
 		}
-	} else if raw := strings.TrimSpace(c.QueryParam("limit")); raw != "" {
-		if v, err := strconv.Atoi(raw); err == nil && v > 0 && v <= 200 {
+	} else if rawLimit := strings.TrimSpace(c.QueryParam("limit")); rawLimit != "" {
+		if v, err := strconv.Atoi(rawLimit); err == nil && v > 0 && v <= 200 {
 			perPage = v
 		}
 	}

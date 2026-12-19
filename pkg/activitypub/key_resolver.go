@@ -48,6 +48,7 @@ func NewKeyResolver(
 	}
 }
 
+//nolint:gocyclo // resolves cached, refreshed, or fetched ActivityPub public keys with moderation checks
 func (r *keyResolver) ResolveKey(ctx context.Context, keyID string, forceRefresh bool) (crypto.PublicKey, *model.Profile, error) {
 	trimmed := strings.TrimSpace(keyID)
 	parsedKeyURL, err := url.Parse(trimmed)

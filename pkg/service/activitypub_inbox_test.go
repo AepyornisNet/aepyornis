@@ -82,12 +82,13 @@ func TestActivityPubInboxService_FollowAcceptRejectUndoAndIdempotency(t *testing
 	require.NoError(t, err)
 
 	// 1. Follow manualUser -> creates pending request + idempotent duplicate returns 202
-	followManual, _ := json.Marshal(map[string]any{
+	followManual, err := json.Marshal(map[string]any{
 		"id":     "https://remote.example/act/follow-1",
 		"type":   "Follow",
 		"actor":  remoteIRI,
 		"object": "https://local.example/ap/users/manual",
 	})
+	require.NoError(t, err)
 	st, err := inboxSvc.ProcessActivity(ctx, remoteProf, manualUser, followManual)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusAccepted, st)
@@ -102,12 +103,13 @@ func TestActivityPubInboxService_FollowAcceptRejectUndoAndIdempotency(t *testing
 	assert.Equal(t, http.StatusAccepted, stDup)
 
 	// 2. Follow autoUser -> auto-approved
-	followAuto, _ := json.Marshal(map[string]any{
+	followAuto, err := json.Marshal(map[string]any{
 		"id":     "https://remote.example/act/follow-2",
 		"type":   "Follow",
 		"actor":  remoteIRI,
 		"object": "https://local.example/ap/users/auto",
 	})
+	require.NoError(t, err)
 	stAuto, err := inboxSvc.ProcessActivity(ctx, remoteProf, autoUser, followAuto)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusAccepted, stAuto)
@@ -117,7 +119,7 @@ func TestActivityPubInboxService_FollowAcceptRejectUndoAndIdempotency(t *testing
 	assert.True(t, approved)
 
 	// 3. Spoofed Accept claiming to accept follow of a different actor -> 403
-	spoofedAccept, _ := json.Marshal(map[string]any{
+	spoofedAccept, err := json.Marshal(map[string]any{
 		"id":    "https://remote.example/act/spoof-accept",
 		"type":  "Accept",
 		"actor": remoteIRI,
@@ -127,17 +129,19 @@ func TestActivityPubInboxService_FollowAcceptRejectUndoAndIdempotency(t *testing
 			"object": "https://other.example/users/someone-else",
 		},
 	})
+	require.NoError(t, err)
 	stSpoof, err := inboxSvc.ProcessActivity(ctx, remoteProf, nil, spoofedAccept)
 	require.Error(t, err)
 	assert.Equal(t, http.StatusForbidden, stSpoof)
 
 	// 4. Unrecognized activity type -> 202 & ignored in ap_inbox_events
-	unknownAct, _ := json.Marshal(map[string]any{
+	unknownAct, err := json.Marshal(map[string]any{
 		"id":     "https://remote.example/act/move-1",
 		"type":   "Move",
 		"actor":  remoteIRI,
 		"object": remoteIRI,
 	})
+	require.NoError(t, err)
 	stUnk, err := inboxSvc.ProcessActivity(ctx, remoteProf, nil, unknownAct)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusAccepted, stUnk)
@@ -157,12 +161,13 @@ func TestActivityPubInboxService_FollowAcceptRejectUndoAndIdempotency(t *testing
 	_, err = modRepo.UpsertUserBlock(ctx, autoUser.Profile.ID, evilProf.ID, model.APUserBlockTypeBlock)
 	require.NoError(t, err)
 
-	followEvil, _ := json.Marshal(map[string]any{
+	followEvil, err := json.Marshal(map[string]any{
 		"id":     "https://remote.example/act/follow-evil",
 		"type":   "Follow",
 		"actor":  evilIRI,
 		"object": "https://local.example/ap/users/auto",
 	})
+	require.NoError(t, err)
 	stEvil, err := inboxSvc.ProcessActivity(ctx, evilProf, autoUser, followEvil)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusAccepted, stEvil)
@@ -188,7 +193,7 @@ func TestActivityPubInboxService_FollowAcceptRejectUndoAndIdempotency(t *testing
 	require.NoError(t, err)
 
 	replyObjID := "https://remote.example/notes/reply-1"
-	createReply, _ := json.Marshal(map[string]any{
+	createReply, err := json.Marshal(map[string]any{
 		"id":    "https://remote.example/act/reply-1",
 		"type":  "Create",
 		"actor": remoteIRI,
@@ -200,6 +205,7 @@ func TestActivityPubInboxService_FollowAcceptRejectUndoAndIdempotency(t *testing
 			"content":      "Nice run!",
 		},
 	})
+	require.NoError(t, err)
 	stRep, err := inboxSvc.ProcessActivity(ctx, remoteProf, nil, createReply)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusAccepted, stRep)
@@ -209,7 +215,7 @@ func TestActivityPubInboxService_FollowAcceptRejectUndoAndIdempotency(t *testing
 	assert.Equal(t, int64(1), countRep)
 
 	// Non-owner Update(Note) -> 403
-	spoofUpdate, _ := json.Marshal(map[string]any{
+	spoofUpdate, err := json.Marshal(map[string]any{
 		"id":    "https://remote.example/act/spoof-upd-1",
 		"type":  "Update",
 		"actor": evilIRI,
@@ -219,17 +225,19 @@ func TestActivityPubInboxService_FollowAcceptRejectUndoAndIdempotency(t *testing
 			"content": "Hacked!",
 		},
 	})
+	require.NoError(t, err)
 	stUpd, err := inboxSvc.ProcessActivity(ctx, evilProf, nil, spoofUpdate)
 	require.Error(t, err)
 	assert.Equal(t, http.StatusForbidden, stUpd)
 
 	// Non-owner Delete -> 403
-	spoofDel, _ := json.Marshal(map[string]any{
+	spoofDel, err := json.Marshal(map[string]any{
 		"id":     "https://remote.example/act/spoof-del-1",
 		"type":   "Delete",
 		"actor":  evilIRI,
 		"object": replyObjID,
 	})
+	require.NoError(t, err)
 	stDel, err := inboxSvc.ProcessActivity(ctx, evilProf, nil, spoofDel)
 	require.Error(t, err)
 	assert.Equal(t, http.StatusForbidden, stDel)

@@ -8,6 +8,7 @@ import { MetricPreferences, UserSummary } from './user';
 
 export type Workout = {
   id: number;
+  public_uuid: string;
   date: string;
   dirty: boolean;
   name: string;

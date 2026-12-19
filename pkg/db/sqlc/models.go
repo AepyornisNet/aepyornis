@@ -429,6 +429,7 @@ type Workout struct {
 	RemoteApStatusID  *int64
 	RemoteUrl         *string
 	RemoteFitUrl      *string
+	PublicUuid        uuid.UUID
 }
 
 type WorkoutAttachment struct {

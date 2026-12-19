@@ -253,12 +253,12 @@ export class Api {
     });
   }
 
-  public getWorkout(id: number): Observable<APIResponse<WorkoutDetail>> {
+  public getWorkout(id: number | string): Observable<APIResponse<WorkoutDetail>> {
     return this.http.get<APIResponse<WorkoutDetail>>(`${this.baseUrl}/workouts/${id}`);
   }
 
   public getWorkoutBreakdown(
-    id: number,
+    id: number | string,
     params?: { count?: number; mode?: 'auto' | 'laps' | 'unit' | string },
   ): Observable<APIResponse<WorkoutBreakdown>> {
     let httpParams = new HttpParams();
@@ -278,7 +278,7 @@ export class Api {
   }
 
   public getWorkoutRangeStats(
-    id: number,
+    id: number | string,
     params?: { start_index?: number; end_index?: number },
   ): Observable<APIResponse<WorkoutRangeStats>> {
     let httpParams = new HttpParams();
@@ -433,12 +433,12 @@ export class Api {
   public unlikeWorkout(
     id: number,
   ): Observable<APIResponse<{ workout_id: number; likes_count: number; liked: boolean }>> {
-    return this.http.delete<APIResponse<{ workout_id: number; likes_count: number; liked: boolean }>>(
-      `${this.baseUrl}/workouts/${id}/like`,
-    );
+    return this.http.delete<
+      APIResponse<{ workout_id: number; likes_count: number; liked: boolean }>
+    >(`${this.baseUrl}/workouts/${id}/like`);
   }
 
-  public getWorkoutLikes(workoutId: number): Observable<APIResponse<Like[]>> {
+  public getWorkoutLikes(workoutId: number | string): Observable<APIResponse<Like[]>> {
     return this.http.get<APIResponse<Like[]>>(`${this.baseUrl}/workouts/${workoutId}/likes`);
   }
 
@@ -465,7 +465,7 @@ export class Api {
   }
 
   public getWorkoutReplies(
-    workoutId: number,
+    workoutId: number | string,
     params?: PaginationParams,
   ): Observable<PaginatedAPIResponse<WorkoutReply>> {
     let httpParams = new HttpParams();
@@ -482,7 +482,7 @@ export class Api {
     );
   }
 
-  public downloadWorkout(id: number): Observable<HttpResponse<Blob>> {
+  public downloadWorkout(id: number | string): Observable<HttpResponse<Blob>> {
     return this.http.get(`${this.baseUrl}/workouts/${id}/download`, {
       observe: 'response',
       responseType: 'blob',
@@ -643,7 +643,7 @@ export class Api {
     });
   }
 
-  public getRouteSegment(id: number): Observable<APIResponse<RouteSegmentDetail>> {
+  public getRouteSegment(id: number | string): Observable<APIResponse<RouteSegmentDetail>> {
     return this.http.get<APIResponse<RouteSegmentDetail>>(`${this.baseUrl}/route-segments/${id}`);
   }
 
@@ -711,14 +711,14 @@ export class Api {
     );
   }
 
-  public downloadRouteSegment(id: number): Observable<Blob> {
+  public downloadRouteSegment(id: number | string): Observable<Blob> {
     return this.http.get(`${this.baseUrl}/route-segments/${id}/download`, {
       responseType: 'blob',
     });
   }
 
   public getRouteSegmentMatches(
-    id: number,
+    id: number | string,
     params?: { page?: number; per_page?: number; sort?: string },
   ): Observable<PaginatedAPIResponse<RouteSegmentMatch>> {
     let httpParams = new HttpParams();
@@ -754,16 +754,16 @@ export class Api {
     );
   }
 
-  public getRouteSegmentLikes(id: number): Observable<APIResponse<Like[]>> {
+  public getRouteSegmentLikes(id: number | string): Observable<APIResponse<Like[]>> {
     return this.http.get<APIResponse<Like[]>>(`${this.baseUrl}/route-segments/${id}/likes`);
   }
 
-  public getRouteSegmentPreviewUrl(id: number): string {
+  public getRouteSegmentPreviewUrl(id: number | string): string {
     return `${this.baseUrl}/route-segments/${id}/preview`;
   }
 
   public getRouteSegmentReplies(
-    id: number,
+    id: number | string,
     params?: PaginationParams,
   ): Observable<PaginatedAPIResponse<WorkoutReply>> {
     let httpParams = new HttpParams();
@@ -1004,9 +1004,12 @@ export class Api {
     if (params?.q) {
       httpParams = httpParams.set('q', params.q);
     }
-    return this.http.get<PaginatedAPIResponse<FollowingEntry>>(`${this.baseUrl}/profile/following`, {
-      params: httpParams,
-    });
+    return this.http.get<PaginatedAPIResponse<FollowingEntry>>(
+      `${this.baseUrl}/profile/following`,
+      {
+        params: httpParams,
+      },
+    );
   }
 
   public getBlocks(blockType?: 'block' | 'mute'): Observable<APIResponse<ProfileBlock[]>> {
@@ -1310,9 +1313,15 @@ export class Api {
     params?: PaginationParams & { q?: string },
   ): Observable<PaginatedAPIResponse<AdminFederatedInstance>> {
     let httpParams = new HttpParams();
-    if (params?.page) httpParams = httpParams.set('page', params.page.toString());
-    if (params?.per_page) httpParams = httpParams.set('per_page', params.per_page.toString());
-    if (params?.q) httpParams = httpParams.set('q', params.q);
+    if (params?.page) {
+      httpParams = httpParams.set('page', params.page.toString());
+    }
+    if (params?.per_page) {
+      httpParams = httpParams.set('per_page', params.per_page.toString());
+    }
+    if (params?.q) {
+      httpParams = httpParams.set('q', params.q);
+    }
     return this.http.get<PaginatedAPIResponse<AdminFederatedInstance>>(
       `${this.baseUrl}/admin/federation/instances`,
       { params: httpParams },
@@ -1357,10 +1366,18 @@ export class Api {
     params?: PaginationParams & { status?: string; domain?: string },
   ): Observable<PaginatedAPIResponse<AdminAPDelivery>> {
     let httpParams = new HttpParams();
-    if (params?.page) httpParams = httpParams.set('page', params.page.toString());
-    if (params?.per_page) httpParams = httpParams.set('per_page', params.per_page.toString());
-    if (params?.status) httpParams = httpParams.set('status', params.status);
-    if (params?.domain) httpParams = httpParams.set('domain', params.domain);
+    if (params?.page) {
+      httpParams = httpParams.set('page', params.page.toString());
+    }
+    if (params?.per_page) {
+      httpParams = httpParams.set('per_page', params.per_page.toString());
+    }
+    if (params?.status) {
+      httpParams = httpParams.set('status', params.status);
+    }
+    if (params?.domain) {
+      httpParams = httpParams.set('domain', params.domain);
+    }
     return this.http.get<PaginatedAPIResponse<AdminAPDelivery>>(
       `${this.baseUrl}/admin/federation/deliveries`,
       { params: httpParams },
@@ -1391,10 +1408,18 @@ export class Api {
     params?: PaginationParams & { status?: string; domain?: string },
   ): Observable<PaginatedAPIResponse<AdminInboxEvent>> {
     let httpParams = new HttpParams();
-    if (params?.page) httpParams = httpParams.set('page', params.page.toString());
-    if (params?.per_page) httpParams = httpParams.set('per_page', params.per_page.toString());
-    if (params?.status) httpParams = httpParams.set('status', params.status);
-    if (params?.domain) httpParams = httpParams.set('domain', params.domain);
+    if (params?.page) {
+      httpParams = httpParams.set('page', params.page.toString());
+    }
+    if (params?.per_page) {
+      httpParams = httpParams.set('per_page', params.per_page.toString());
+    }
+    if (params?.status) {
+      httpParams = httpParams.set('status', params.status);
+    }
+    if (params?.domain) {
+      httpParams = httpParams.set('domain', params.domain);
+    }
     return this.http.get<PaginatedAPIResponse<AdminInboxEvent>>(
       `${this.baseUrl}/admin/federation/inbox-events`,
       { params: httpParams },

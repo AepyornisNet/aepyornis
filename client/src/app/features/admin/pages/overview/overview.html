@@ -132,11 +132,14 @@
             <dd class="col-sm-8">
               {{ data.activity_pub_outbox_count }} {{ 'posts' | translate }},
               {{ data.activity_pub_pending_deliveries }} {{ 'pending deliveries' | translate }}
-              @if (data.activity_pub_failed_deliveries || data.activity_pub_dead_letter_deliveries) {
+              @if (
+                data.activity_pub_failed_deliveries || data.activity_pub_dead_letter_deliveries
+              ) {
                 ·
                 <a class="text-danger text-decoration-none" routerLink="/admin/federation">
                   {{ data.activity_pub_failed_deliveries ?? 0 }} {{ 'failed' | translate }} /
-                  {{ data.activity_pub_dead_letter_deliveries ?? 0 }} {{ 'dead-letter' | translate }}
+                  {{ data.activity_pub_dead_letter_deliveries ?? 0 }}
+                  {{ 'dead-letter' | translate }}
                 </a>
               }
             </dd>

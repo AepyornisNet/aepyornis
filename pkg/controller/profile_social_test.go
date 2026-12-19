@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -90,14 +91,14 @@ func TestProfileController_SocialLifecycle(t *testing.T) {
 	}
 
 	// Accept req1
-	c1, rec1 := newCtx(http.MethodPost, fmt.Sprintf("/api/v2/profile/follow-requests/%d/accept", req1.ID), "")
-	c1.SetPathValues(echo.PathValues{{Name: "id", Value: fmt.Sprintf("%d", req1.ID)}})
+	c1, rec1 := newCtx(http.MethodPost, "/api/v2/profile/follow-requests/"+strconv.FormatUint(req1.ID, 10)+"/accept", "")
+	c1.SetPathValues(echo.PathValues{{Name: "id", Value: strconv.FormatUint(req1.ID, 10)}})
 	require.NoError(t, pc.AcceptFollowRequest(c1))
 	assert.Equal(t, http.StatusOK, rec1.Code)
 
 	// Reject req2
-	c2, rec2 := newCtx(http.MethodPost, fmt.Sprintf("/api/v2/profile/follow-requests/%d/reject", req2.ID), "")
-	c2.SetPathValues(echo.PathValues{{Name: "id", Value: fmt.Sprintf("%d", req2.ID)}})
+	c2, rec2 := newCtx(http.MethodPost, "/api/v2/profile/follow-requests/"+strconv.FormatUint(req2.ID, 10)+"/reject", "")
+	c2.SetPathValues(echo.PathValues{{Name: "id", Value: strconv.FormatUint(req2.ID, 10)}})
 	require.NoError(t, pc.RejectFollowRequest(c2))
 	assert.Equal(t, http.StatusOK, rec2.Code)
 
@@ -112,8 +113,8 @@ func TestProfileController_SocialLifecycle(t *testing.T) {
 	assert.Len(t, listResp.Results, 1)
 
 	// Remove follower r1
-	cRem, recRem := newCtx(http.MethodDelete, fmt.Sprintf("/api/v2/profile/followers/%d", req1.ID), "")
-	cRem.SetPathValues(echo.PathValues{{Name: "id", Value: fmt.Sprintf("%d", req1.ID)}})
+	cRem, recRem := newCtx(http.MethodDelete, "/api/v2/profile/followers/"+strconv.FormatUint(req1.ID, 10), "")
+	cRem.SetPathValues(echo.PathValues{{Name: "id", Value: strconv.FormatUint(req1.ID, 10)}})
 	require.NoError(t, pc.RemoveFollower(cRem))
 	assert.Equal(t, http.StatusNoContent, recRem.Code)
 
@@ -144,8 +145,8 @@ func TestProfileController_SocialLifecycle(t *testing.T) {
 	blocks, err := modRepo.ListUserBlocks(ctx, owner.Profile.ID, "")
 	require.NoError(t, err)
 	require.NotEmpty(t, blocks)
-	cDelBlk, recDelBlk := newCtx(http.MethodDelete, fmt.Sprintf("/api/v2/profile/blocks/%d", blocks[0].ID), "")
-	cDelBlk.SetPathValues(echo.PathValues{{Name: "id", Value: fmt.Sprintf("%d", blocks[0].ID)}})
+	cDelBlk, recDelBlk := newCtx(http.MethodDelete, "/api/v2/profile/blocks/"+strconv.FormatUint(blocks[0].ID, 10), "")
+	cDelBlk.SetPathValues(echo.PathValues{{Name: "id", Value: strconv.FormatUint(blocks[0].ID, 10)}})
 	require.NoError(t, pc.DeleteBlock(cDelBlk))
 	assert.Equal(t, http.StatusOK, recDelBlk.Code)
 

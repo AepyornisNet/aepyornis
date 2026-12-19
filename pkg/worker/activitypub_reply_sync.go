@@ -16,6 +16,24 @@ import (
 	"github.com/vgarvardt/gue/v6"
 )
 
+func resolveReplyParentEntry(ctx context.Context, apOutboxRepo repository.APOutbox, workout *model.Workout) (*model.APStatus, error) {
+	switch {
+	case workout.Profile.UserID != nil:
+		entry, err := apOutboxRepo.GetEntryForWorkout(ctx, *workout.Profile.UserID, workout.ID)
+		if err != nil {
+			if errors.Is(err, repository.ErrNotFound) {
+				return nil, nil
+			}
+			return nil, err
+		}
+		return entry, nil
+	case workout.RemoteAPStatusID != nil:
+		return apOutboxRepo.GetByID(ctx, *workout.RemoteAPStatusID)
+	default:
+		return nil, nil
+	}
+}
+
 func PublishReplyToActivityPub(
 	ctx context.Context,
 	client *gue.Client,
@@ -38,24 +56,9 @@ func PublishReplyToActivityPub(
 		return nil
 	}
 
-	var parentEntry *model.APStatus
-	if workout.Profile.UserID != nil {
-		var pErr error
-		parentEntry, pErr = apOutboxRepo.GetEntryForWorkout(ctx, *workout.Profile.UserID, workout.ID)
-		if pErr != nil {
-			if errors.Is(pErr, repository.ErrNotFound) {
-				return nil
-			}
-			return pErr
-		}
-	} else if workout.RemoteAPStatusID != nil {
-		var pErr error
-		parentEntry, pErr = apOutboxRepo.GetByID(ctx, *workout.RemoteAPStatusID)
-		if pErr != nil {
-			return pErr
-		}
-	} else {
-		return nil
+	parentEntry, err := resolveReplyParentEntry(ctx, apOutboxRepo, workout)
+	if err != nil || parentEntry == nil {
+		return err
 	}
 
 	actorURL := activitypub.OriginConfig{

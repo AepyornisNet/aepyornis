@@ -52,7 +52,9 @@
   <div class="card-body">
     @if (!store.profile()?.activity_pub) {
       <div class="alert alert-secondary mb-0" role="alert">
-        {{ 'Enable ActivityPub in Privacy settings to manage followers and federation.' | translate }}
+        {{
+          'Enable ActivityPub in Privacy settings to manage followers and federation.' | translate
+        }}
       </div>
     } @else {
       @if (activeTab() === 'requests') {
@@ -63,7 +65,9 @@
         } @else {
           <div class="d-flex flex-column gap-2">
             @for (request of store.followRequests(); track request.id) {
-              <div class="d-flex align-items-center justify-content-between gap-2 border rounded p-2">
+              <div
+                class="d-flex align-items-center justify-content-between gap-2 border rounded p-2"
+              >
                 <div class="d-flex align-items-center gap-2 min-w-0">
                   @if (request.avatar_url) {
                     <img
@@ -87,7 +91,10 @@
                   <button
                     class="btn btn-sm btn-outline-primary"
                     type="button"
-                    [disabled]="store.acceptingRequestIds()[request.id] || store.rejectingRequestIds()[request.id]"
+                    [disabled]="
+                      store.acceptingRequestIds()[request.id] ||
+                      store.rejectingRequestIds()[request.id]
+                    "
                     (click)="store.acceptFollowRequest(request)"
                   >
                     {{ 'Accept' | translate }}
@@ -95,7 +102,10 @@
                   <button
                     class="btn btn-sm btn-outline-danger"
                     type="button"
-                    [disabled]="store.acceptingRequestIds()[request.id] || store.rejectingRequestIds()[request.id]"
+                    [disabled]="
+                      store.acceptingRequestIds()[request.id] ||
+                      store.rejectingRequestIds()[request.id]
+                    "
                     (click)="store.rejectFollowRequest(request)"
                   >
                     {{ 'Reject' | translate }}
@@ -114,14 +124,10 @@
             type="search"
             [ngModel]="store.followersSearch()"
             [placeholder]="'Filter followers...' | translate"
-            (ngModelChange)="store.followersSearch.set($event)"
             (keyup.enter)="store.loadFollowers()"
+            (ngModelChange)="store.followersSearch.set($event)"
           />
-          <button
-            class="btn btn-outline-secondary"
-            type="button"
-            (click)="store.loadFollowers()"
-          >
+          <button class="btn btn-outline-secondary" type="button" (click)="store.loadFollowers()">
             {{ 'Search' | translate }}
           </button>
         </div>
@@ -132,11 +138,13 @@
         } @else {
           <div class="d-flex flex-column gap-2">
             @for (follower of store.followers(); track follower.id) {
-              <div class="d-flex align-items-center justify-content-between gap-2 border rounded p-2">
+              <div
+                class="d-flex align-items-center justify-content-between gap-2 border rounded p-2"
+              >
                 <div class="min-w-0">
                   <a
                     class="fw-semibold text-decoration-none text-truncate d-block"
-                    [routerLink]="['/user-profile', follower.handle || follower.username]"
+                    [routerLink]="['/profile', follower.handle || follower.username]"
                   >
                     {{ follower.display_name || follower.username || follower.actor_iri }}
                   </a>
@@ -157,7 +165,9 @@
                     <button
                       class="btn btn-sm btn-outline-danger"
                       type="button"
-                      (click)="store.createBlock({ profile_id: follower.profile_id, block_type: 'block' })"
+                      (click)="
+                        store.createBlock({ profile_id: follower.profile_id, block_type: 'block' })
+                      "
                     >
                       {{ 'Block' | translate }}
                     </button>
@@ -176,14 +186,10 @@
             type="search"
             [ngModel]="store.followingSearch()"
             [placeholder]="'Filter following...' | translate"
-            (ngModelChange)="store.followingSearch.set($event)"
             (keyup.enter)="store.loadFollowing()"
+            (ngModelChange)="store.followingSearch.set($event)"
           />
-          <button
-            class="btn btn-outline-secondary"
-            type="button"
-            (click)="store.loadFollowing()"
-          >
+          <button class="btn btn-outline-secondary" type="button" (click)="store.loadFollowing()">
             {{ 'Search' | translate }}
           </button>
         </div>
@@ -194,20 +200,24 @@
         } @else {
           <div class="d-flex flex-column gap-2">
             @for (entry of store.following(); track entry.id) {
-              <div class="d-flex align-items-center justify-content-between gap-2 border rounded p-2">
+              <div
+                class="d-flex align-items-center justify-content-between gap-2 border rounded p-2"
+              >
                 <div class="min-w-0">
                   <div class="d-flex align-items-center gap-2">
                     <a
                       class="fw-semibold text-decoration-none text-truncate"
-                      [routerLink]="['/user-profile', entry.profile?.handle || entry.profile?.username]"
+                      [routerLink]="['/profile', entry.profile?.handle || entry.profile?.username]"
                     >
                       {{ entry.profile?.name || entry.profile?.username }}
                     </a>
                     <span
                       class="badge"
+                      [class.text-bg-secondary]="
+                        entry.state !== 'approved' && entry.state !== 'pending'
+                      "
                       [class.text-bg-success]="entry.state === 'approved'"
                       [class.text-bg-warning]="entry.state === 'pending'"
-                      [class.text-bg-secondary]="entry.state !== 'approved' && entry.state !== 'pending'"
                     >
                       {{ entry.state }}
                     </span>
@@ -268,11 +278,17 @@
         } @else {
           <div class="d-flex flex-column gap-2">
             @for (block of store.blocks(); track block.id) {
-              <div class="d-flex align-items-center justify-content-between gap-2 border rounded p-2">
+              <div
+                class="d-flex align-items-center justify-content-between gap-2 border rounded p-2"
+              >
                 <div class="min-w-0">
                   <div class="d-flex align-items-center gap-2">
                     <span class="fw-semibold text-truncate">
-                      {{ block.profile?.name || block.profile?.username || ('Profile #' + block.blocked_profile_id) }}
+                      {{
+                        block.profile?.name ||
+                          block.profile?.username ||
+                          'Profile #' + block.blocked_profile_id
+                      }}
                     </span>
                     <span class="badge text-bg-dark">{{ block.block_type }}</span>
                   </div>

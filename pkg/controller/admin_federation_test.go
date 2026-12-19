@@ -3,9 +3,9 @@ package controller
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -97,8 +97,8 @@ func TestAdminFederationController(t *testing.T) {
 	blockID := createdResp.Results.ID
 	assert.Equal(t, "bad.example", createdResp.Results.Domain)
 
-	cUpd, recUpd := newAdminCtx(http.MethodPut, fmt.Sprintf("/api/v2/admin/federation/domain-blocks/%d", blockID), `{"policy":"silence","public_comment":"muted"}`)
-	cUpd.SetPathValues(echo.PathValues{{Name: "id", Value: fmt.Sprintf("%d", blockID)}})
+	cUpd, recUpd := newAdminCtx(http.MethodPut, "/api/v2/admin/federation/domain-blocks/"+strconv.FormatUint(blockID, 10), `{"policy":"silence","public_comment":"muted"}`)
+	cUpd.SetPathValues(echo.PathValues{{Name: "id", Value: strconv.FormatUint(blockID, 10)}})
 	require.NoError(t, fc.UpdateDomainBlock(cUpd))
 	assert.Equal(t, http.StatusOK, recUpd.Code)
 
@@ -166,8 +166,8 @@ func TestAdminFederationController(t *testing.T) {
 
 	// Rotate user AP key changes fingerprint
 	oldResp := dto.NewUserProfileResponse(adminUser)
-	cRot, recRot := newAdminCtx(http.MethodPost, fmt.Sprintf("/api/v2/admin/users/%d/rotate-ap-key", adminUser.ID), "")
-	cRot.SetPathValues(echo.PathValues{{Name: "id", Value: fmt.Sprintf("%d", adminUser.ID)}})
+	cRot, recRot := newAdminCtx(http.MethodPost, "/api/v2/admin/users/"+strconv.FormatUint(adminUser.ID, 10)+"/rotate-ap-key", "")
+	cRot.SetPathValues(echo.PathValues{{Name: "id", Value: strconv.FormatUint(adminUser.ID, 10)}})
 	require.NoError(t, ac.RotateUserAPKey(cRot))
 	assert.Equal(t, http.StatusOK, recRot.Code)
 	var rotResp dto.Response[dto.UserProfileResponse]
@@ -176,8 +176,8 @@ func TestAdminFederationController(t *testing.T) {
 	assert.NotEqual(t, oldResp.PublicKeyFingerprint, rotResp.Results.PublicKeyFingerprint)
 
 	// Delete domain block
-	cDel, recDel := newAdminCtx(http.MethodDelete, fmt.Sprintf("/api/v2/admin/federation/domain-blocks/%d", blockID), "")
-	cDel.SetPathValues(echo.PathValues{{Name: "id", Value: fmt.Sprintf("%d", blockID)}})
+	cDel, recDel := newAdminCtx(http.MethodDelete, "/api/v2/admin/federation/domain-blocks/"+strconv.FormatUint(blockID, 10), "")
+	cDel.SetPathValues(echo.PathValues{{Name: "id", Value: strconv.FormatUint(blockID, 10)}})
 	require.NoError(t, fc.DeleteDomainBlock(cDel))
 	assert.Equal(t, http.StatusOK, recDel.Code)
 }

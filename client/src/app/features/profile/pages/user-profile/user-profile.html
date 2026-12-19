@@ -46,7 +46,7 @@
               <a class="btn btn-outline-primary" routerLink="/profile/settings/general">
                 {{ 'Edit profile' | translate }}
               </a>
-            } @else {
+            } @else if (isAuthenticated()) {
               <button
                 class="btn"
                 type="button"

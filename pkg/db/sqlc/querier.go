@@ -164,6 +164,7 @@ type Querier interface {
 	GetUserWorkoutTotals(ctx context.Context, arg GetUserWorkoutTotalsParams) ([]GetUserWorkoutTotalsRow, error)
 	GetWorkoutByID(ctx context.Context, id int64) (Workout, error)
 	GetWorkoutByProfileAndDate(ctx context.Context, arg GetWorkoutByProfileAndDateParams) (Workout, error)
+	GetWorkoutByPublicUUID(ctx context.Context, publicUuid uuid.UUID) (Workout, error)
 	GetWorkoutByRemoteAPStatusID(ctx context.Context, remoteApStatusID *int64) (Workout, error)
 	GetWorkoutFileByWorkoutID(ctx context.Context, workoutID int64) (WorkoutFile, error)
 	GetWorkoutFilesByWorkoutIDs(ctx context.Context, dollar_1 []int64) ([]WorkoutFile, error)

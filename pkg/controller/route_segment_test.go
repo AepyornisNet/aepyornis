@@ -254,10 +254,27 @@ func TestRouteSegmentController_Visibility_GetRouteSegment(t *testing.T) {
 	testAccess(rsFollowers.ID, userViewer, http.StatusNotFound)
 	testAccess(rsPublic.ID, userViewer, http.StatusOK)
 
-	// Anonymous viewer can only access public
+	// Anonymous viewer cannot enumerate via numeric ID (404), but can access public via PublicUUID
 	testAccess(rsPrivate.ID, nil, http.StatusNotFound)
 	testAccess(rsFollowers.ID, nil, http.StatusNotFound)
-	testAccess(rsPublic.ID, nil, http.StatusOK)
+	testAccess(rsPublic.ID, nil, http.StatusNotFound)
+
+	for _, tc := range []struct {
+		uuid   string
+		status int
+	}{
+		{rsPrivate.PublicUUID.String(), http.StatusNotFound},
+		{rsFollowers.PublicUUID.String(), http.StatusNotFound},
+		{rsPublic.PublicUUID.String(), http.StatusOK},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/route-segments/"+tc.uuid, nil)
+		rec := httptest.NewRecorder()
+		c := e.NewContext(req, rec)
+		c.SetPath("/route-segments/:id")
+		c.SetPathValues(echo.PathValues{{Name: "id", Value: tc.uuid}})
+		require.NoError(t, ctrl.GetRouteSegment(c))
+		assert.Equal(t, tc.status, rec.Code)
+	}
 }
 
 func TestRouteSegmentController_Visibility_ListRouteSegments(t *testing.T) {

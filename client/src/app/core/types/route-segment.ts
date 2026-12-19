@@ -37,6 +37,7 @@ export type RouteSegmentStats = {
 
 export type RouteSegment = {
   id: number;
+  public_uuid: string;
   profile_id: number;
   profile_name?: string;
   name: string;

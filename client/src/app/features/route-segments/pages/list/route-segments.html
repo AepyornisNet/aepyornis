@@ -262,7 +262,10 @@
         <tbody>
           @for (segment of routeSegments(); track segment.id) {
             <tr>
-              <td style="cursor: pointer" [routerLink]="['/route-segments', segment.id]">
+              <td
+                style="cursor: pointer"
+                [routerLink]="['/route-segments', segment.public_uuid || segment.id]"
+              >
                 <div class="d-flex align-items-center gap-3">
                   <div
                     class="rounded-3 p-2 bg-body-tertiary d-flex align-items-center justify-content-center flex-shrink-0"
@@ -326,7 +329,7 @@
               <td
                 class="text-end text-nowrap"
                 style="cursor: pointer"
-                [routerLink]="['/route-segments', segment.id]"
+                [routerLink]="['/route-segments', segment.public_uuid || segment.id]"
               >
                 <strong class="font-monospace">{{
                   segment.total_distance | formatDistance
@@ -335,7 +338,7 @@
               <td
                 class="text-end text-nowrap d-none d-md-table-cell"
                 style="cursor: pointer"
-                [routerLink]="['/route-segments', segment.id]"
+                [routerLink]="['/route-segments', segment.public_uuid || segment.id]"
               >
                 <span class="text-body-secondary small">+</span
                 >{{ segment.total_up | formatElevation }}
@@ -343,7 +346,7 @@
               <td
                 class="text-end d-none d-sm-table-cell"
                 style="cursor: pointer"
-                [routerLink]="['/route-segments', segment.id]"
+                [routerLink]="['/route-segments', segment.public_uuid || segment.id]"
               >
                 <span class="badge bg-primary-subtle text-primary border rounded-pill px-2">
                   {{ segment.match_count }}
@@ -352,7 +355,7 @@
               <td
                 class="text-end text-nowrap d-none d-lg-table-cell text-body-secondary small"
                 style="cursor: pointer"
-                [routerLink]="['/route-segments', segment.id]"
+                [routerLink]="['/route-segments', segment.public_uuid || segment.id]"
               >
                 {{ segment.created_at | formatDate }}
               </td>

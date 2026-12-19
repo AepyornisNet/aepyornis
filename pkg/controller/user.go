@@ -17,7 +17,6 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/notification"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/service"
-	vocab "github.com/go-ap/activitypub"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
@@ -617,6 +616,8 @@ func bindHandleParam(c *echo.Context) (string, error) {
 // @Failure      400  {object}  dto.Response[string]
 // @Failure      404  {object}  dto.Response[string]
 // @Router       /user-profile/follow [post]
+//
+//nolint:gocyclo // handles local and remote ActivityPub follow requests and response summary assembly
 func (uc *userController) FollowUserByHandle(c *echo.Context) error {
 	handle, err := bindHandleParam(c)
 	if err != nil {
@@ -984,48 +985,6 @@ func (uc *userController) unfollowRemoteUserByHandle(c *echo.Context, handle str
 
 func (uc *userController) isLocalHost(c *echo.Context, host string) bool {
 	return strings.EqualFold(strings.TrimSpace(host), strings.TrimSpace(uc.localHost(c)))
-}
-
-func itemIRIString(it vocab.Item) string {
-	if vocab.IsNil(it) {
-		return ""
-	}
-
-	if vocab.IsIRI(it) {
-		return it.GetLink().String()
-	}
-
-	var iri string
-	_ = vocab.OnLink(it, func(link *vocab.Link) error {
-		iri = link.Href.String()
-		return nil
-	})
-
-	return iri
-}
-
-func actorIconURL(actor *vocab.Actor) string {
-	if actor == nil || vocab.IsNil(actor.Icon) {
-		return ""
-	}
-
-	if vocab.IsIRI(actor.Icon) {
-		return actor.Icon.GetLink().String()
-	}
-
-	iconURL := itemIRIString(actor.Icon)
-	if iconURL != "" {
-		return iconURL
-	}
-
-	_ = vocab.OnObject(actor.Icon, func(object *vocab.Object) error {
-		if object != nil && !vocab.IsNil(object.URL) {
-			iconURL = itemIRIString(object.URL)
-		}
-		return nil
-	})
-
-	return iconURL
 }
 
 func (uc *userController) buildLocalProfileSummary(

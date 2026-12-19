@@ -29,6 +29,9 @@ export class WorkoutCommentsComponent {
 
   private api = inject(Api);
   private user = inject(User);
+  public isAuthenticated(): boolean {
+    return this.user.isAuthenticated();
+  }
 
   public readonly replies = signal<WorkoutReply[]>([]);
   public readonly commentModel = signal({

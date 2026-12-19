@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -71,7 +72,7 @@ func (wc *wellKnownController) configuredHost() string {
 // @Router       /.well-known/webfinger [get]
 func (wc *wellKnownController) WebFinger(c *echo.Context) error {
 	if !wc.cfg.IsActivityPubEnabled() {
-		return renderApiError(c, http.StatusNotFound, fmt.Errorf("activitypub disabled"))
+		return renderApiError(c, http.StatusNotFound, errors.New("activitypub disabled"))
 	}
 
 	var req dto.WebFingerRequest
@@ -149,7 +150,7 @@ func (wc *wellKnownController) WebFinger(c *echo.Context) error {
 func parseWebFingerResource(raw string) (string, string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
-		return "", "", fmt.Errorf("empty resource")
+		return "", "", errors.New("empty resource")
 	}
 
 	if strings.HasPrefix(strings.ToLower(trimmed), "acct:") {
@@ -183,11 +184,11 @@ func parseWebFingerResource(raw string) (string, string, error) {
 // @Router       /.well-known/host-meta [get]
 func (wc *wellKnownController) HostMeta(c *echo.Context) error {
 	if !wc.cfg.IsActivityPubEnabled() {
-		return renderApiError(c, http.StatusNotFound, fmt.Errorf("activitypub disabled"))
+		return renderApiError(c, http.StatusNotFound, errors.New("activitypub disabled"))
 	}
 
 	oc := wc.originConfig(c)
-	template := fmt.Sprintf("%s/.well-known/webfinger?resource={uri}", oc.Origin())
+	template := oc.Origin() + "/.well-known/webfinger?resource={uri}"
 
 	body := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <XRD xmlns="http://docs.oasis-open.org/ns/xri/xrd-1.0">
@@ -201,7 +202,7 @@ func (wc *wellKnownController) HostMeta(c *echo.Context) error {
 
 func (wc *wellKnownController) NodeInfoWellKnown(c *echo.Context) error {
 	if !wc.cfg.IsActivityPubEnabled() {
-		return renderApiError(c, http.StatusNotFound, fmt.Errorf("activitypub disabled"))
+		return renderApiError(c, http.StatusNotFound, errors.New("activitypub disabled"))
 	}
 
 	oc := wc.originConfig(c)
@@ -219,7 +220,7 @@ func (wc *wellKnownController) NodeInfoWellKnown(c *echo.Context) error {
 
 func (wc *wellKnownController) NodeInfo20(c *echo.Context) error {
 	if !wc.cfg.IsActivityPubEnabled() {
-		return renderApiError(c, http.StatusNotFound, fmt.Errorf("activitypub disabled"))
+		return renderApiError(c, http.StatusNotFound, errors.New("activitypub disabled"))
 	}
 
 	var totalUsers, activeUsers, localWorkouts int64

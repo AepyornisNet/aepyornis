@@ -87,10 +87,13 @@ export class RouteSegmentDetailPage implements OnInit {
   public readonly replyContent = signal('');
   public readonly submittingReply = signal(false);
   public readonly previewFailed = signal(false);
+  public isAuthenticated(): boolean {
+    return this.user.isAuthenticated();
+  }
 
   public ngOnInit(): void {
     this.route.params.subscribe((params) => {
-      const id = parseInt(params['id']);
+      const id = params['id'];
       if (id) {
         this.previewFailed.set(false);
         this.loadRouteSegment(id);
@@ -99,14 +102,16 @@ export class RouteSegmentDetailPage implements OnInit {
     });
   }
 
-  public previewUrl(id: number): string {
+  public previewUrl(id: string | number): string {
     return this.api.getRouteSegmentPreviewUrl(id);
   }
 
-  public async loadReplies(id: number): Promise<void> {
+  public async loadReplies(id: string | number): Promise<void> {
     this.loadingReplies.set(true);
     try {
-      const resp = await firstValueFrom(this.api.getRouteSegmentReplies(id, { page: 1, per_page: 50 }));
+      const resp = await firstValueFrom(
+        this.api.getRouteSegmentReplies(id, { page: 1, per_page: 50 }),
+      );
       this.replies.set(resp?.results ?? []);
     } catch {
       this.replies.set([]);
@@ -153,7 +158,7 @@ export class RouteSegmentDetailPage implements OnInit {
     this.replies.update((cur) => cur.filter((r) => r.id !== reply.id));
   }
 
-  public async loadRouteSegment(id: number): Promise<void> {
+  public async loadRouteSegment(id: string | number): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
 
@@ -176,7 +181,11 @@ export class RouteSegmentDetailPage implements OnInit {
     }
   }
 
-  public async loadMatches(id: number, page: number, sort: 'best' | 'newest'): Promise<void> {
+  public async loadMatches(
+    id: string | number,
+    page: number,
+    sort: 'best' | 'newest',
+  ): Promise<void> {
     this.matchesLoading.set(true);
     this.matchesPage.set(page);
 

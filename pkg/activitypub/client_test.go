@@ -42,7 +42,8 @@ func TestHTTPClient_SSRFBlocking(t *testing.T) {
 	defer ts.Close()
 
 	// Blocked on loopback when allowPrivateIPs == false
-	_, _, _, err := client.GetJSON(ctx, ts.URL+"/ok", "", DefaultMaxJSONBytes, nil)
+	_, blockedStatus, _, err := client.GetJSON(ctx, ts.URL+"/ok", "", DefaultMaxJSONBytes, nil)
+	assert.Zero(t, blockedStatus)
 	require.ErrorIs(t, err, ErrPrivateIPBlocked)
 
 	// Allowed when allowPrivateIPs == true
@@ -53,6 +54,7 @@ func TestHTTPClient_SSRFBlocking(t *testing.T) {
 	assert.JSONEq(t, `{"ok":true}`, string(body))
 
 	// Body limit rejection
-	_, _, _, err = allowClient.GetJSON(ctx, ts.URL+"/big", "", 8, nil)
+	_, bigStatus, _, err := allowClient.GetJSON(ctx, ts.URL+"/big", "", 8, nil)
+	assert.Equal(t, http.StatusOK, bigStatus)
 	require.ErrorIs(t, err, ErrBodyTooLarge)
 }

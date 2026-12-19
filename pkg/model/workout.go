@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 var (
@@ -38,8 +40,9 @@ func (v WorkoutVisibility) IsValid() bool {
 type Workout struct {
 	Model
 
-	ProfileID uint64   `gorm:"not null;index;uniqueIndex:idx_start_user" json:"profile_id"` // The ID of the user who owns the workout
-	Profile   *Profile `gorm:"foreignKey:ProfileID" json:"profile"`                         // The user who owns the workout
+	PublicUUID uuid.UUID `json:"public_uuid"`
+	ProfileID  uint64    `gorm:"not null;index;uniqueIndex:idx_start_user" json:"profile_id"` // The ID of the user who owns the workout
+	Profile    *Profile  `gorm:"foreignKey:ProfileID" json:"profile"`                         // The user who owns the workout
 
 	Date              time.Time         `gorm:"not null;uniqueIndex:idx_start_user" json:"date"` // The timestamp the workout was recorded
 	DateEnd           time.Time         `json:"date_end"`                                        // The stop time of the workout

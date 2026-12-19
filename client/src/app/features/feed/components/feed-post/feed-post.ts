@@ -277,7 +277,9 @@ export class FeedPost {
       this.workoutLikes.update((current) => {
         const exists = current.some(
           (l) =>
-            (l.user?.username && currentUser?.username && l.user.username === currentUser.username) ||
+            (l.user?.username &&
+              currentUser?.username &&
+              l.user.username === currentUser.username) ||
             (l.user_id && myLike.user_id && l.user_id === myLike.user_id),
         );
         return exists ? current : [myLike, ...current];
@@ -286,8 +288,11 @@ export class FeedPost {
       this.workoutLikes.update((current) =>
         current.filter(
           (l) =>
-            !(l.user?.username && currentUser?.username && l.user.username === currentUser.username) &&
-            !(l.user_id && myLike.user_id && l.user_id === myLike.user_id),
+            !(
+              l.user?.username &&
+              currentUser?.username &&
+              l.user.username === currentUser.username
+            ) && !(l.user_id && myLike.user_id && l.user_id === myLike.user_id),
         ),
       );
     }

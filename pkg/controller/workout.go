@@ -181,17 +181,33 @@ func (wc *workoutController) canReadWorkout(c *echo.Context, requester *model.Us
 }
 
 func (wc *workoutController) getReadableWorkout(c *echo.Context, withDetails bool) (*model.Workout, error) {
-	id, err := cast.ToUint64E(c.Param("id"))
-	if err != nil {
-		return nil, err
+	rawID := strings.TrimSpace(c.Param("id"))
+	viewer := currentUser(c)
+	ctx := c.Request().Context()
+
+	var workout *model.Workout
+	if uid, uErr := uuid.Parse(rawID); uErr == nil {
+		var err error
+		workout, err = wc.workoutRepo.GetByPublicUUIDForRead(ctx, uid, withDetails)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		// Prevent sequential numeric ID enumeration on public/anonymous requests.
+		if viewer == nil || viewer.IsAnonymous() {
+			return nil, repository.ErrNotFound
+		}
+		id, err := cast.ToUint64E(rawID)
+		if err != nil {
+			return nil, err
+		}
+		workout, err = wc.workoutRepo.GetByIDForRead(ctx, id, withDetails)
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	workout, err := wc.workoutRepo.GetByIDForRead(c.Request().Context(), id, withDetails)
-	if err != nil {
-		return nil, err
-	}
-
-	allowed, err := wc.canReadWorkout(c, currentUser(c), workout)
+	allowed, err := wc.canReadWorkout(c, viewer, workout)
 	if err != nil {
 		return nil, err
 	}
@@ -801,6 +817,7 @@ func (wc *workoutController) UpdateReply(c *echo.Context) error {
 	})
 }
 
+//nolint:gocyclo // handles reply ownership checks and remote ActivityPub tombstone delivery
 func (wc *workoutController) DeleteReply(c *echo.Context) error {
 	viewer := currentUser(c)
 	if viewer == nil || viewer.IsAnonymous() {
@@ -1010,6 +1027,8 @@ func (wc *workoutController) GetWorkoutRangeStats(c *echo.Context) error {
 // @Failure      400  {object}  dto.Response[string]
 // @Failure      500  {object}  dto.Response[string]
 // @Router       /workouts/calendar [get]
+//
+//nolint:gocyclo // resolves optional handle, timezone, date range, and formats calendar events
 func (wc *workoutController) GetWorkoutCalendar(c *echo.Context) error {
 	viewer := currentUser(c)
 	targetUser := viewer
@@ -1023,6 +1042,8 @@ func (wc *workoutController) GetWorkoutCalendar(c *echo.Context) error {
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
+	} else if viewer == nil || viewer.IsAnonymous() {
+		return renderApiError(c, http.StatusUnauthorized, dto.ErrNotAuthorized)
 	}
 
 	var params dto.CalendarQueryParams
@@ -1075,7 +1096,7 @@ func (wc *workoutController) GetWorkoutCalendar(c *echo.Context) error {
 			Title: title,
 			Start: w.GetDate().In(tz),
 			End:   w.GetEnd().In(tz),
-			URL:   "/workouts/" + strconv.FormatUint(w.ID, 10),
+			URL:   "/workouts/" + w.PublicUUID.String(),
 		}
 	}
 
@@ -1373,15 +1394,16 @@ func (wc *workoutController) GetRecentWorkouts(c *echo.Context) error {
 		}
 		var targetProfileID uint64
 		targetUser, userErr := wc.userRepo.GetByHandle(ctx, handle, host)
-		if userErr == nil && targetUser != nil {
+		switch {
+		case userErr == nil && targetUser != nil:
 			targetProfileID = targetUser.Profile.ID
-		} else if wc.apProfileService != nil {
+		case wc.apProfileService != nil:
 			remoteProfile, rErr := wc.apProfileService.GetByHandleOrIRI(ctx, handle)
 			if rErr != nil || remoteProfile == nil {
 				return renderApiError(c, http.StatusNotFound, userErr)
 			}
 			targetProfileID = remoteProfile.ID
-		} else {
+		default:
 			return renderApiError(c, http.StatusNotFound, userErr)
 		}
 		workouts, err = wc.workoutRepo.ListByProfileAndFilters(ctx, targetProfileID, &model.WorkoutFilters{}, limit, offset)
@@ -1395,6 +1417,9 @@ func (wc *workoutController) GetRecentWorkouts(c *echo.Context) error {
 			workouts = visible
 		}
 	} else {
+		if requester == nil || requester.IsAnonymous() {
+			return renderApiError(c, http.StatusUnauthorized, dto.ErrNotAuthorized)
+		}
 		scope := req.Scope
 		if scope == "" {
 			scope = "following"

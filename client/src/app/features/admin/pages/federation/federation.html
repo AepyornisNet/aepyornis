@@ -75,7 +75,9 @@
           <div class="col-6 col-md-3">
             <div class="border rounded p-2">
               <div class="small text-muted">{{ 'Deliveries (Pending/Fail)' | translate }}</div>
-              <div class="fs-5 fw-bold">{{ ov.deliveries_pending }} / {{ ov.deliveries_failed }}</div>
+              <div class="fs-5 fw-bold">
+                {{ ov.deliveries_pending }} / {{ ov.deliveries_failed }}
+              </div>
             </div>
           </div>
           <div class="col-6 col-md-3">
@@ -214,7 +216,9 @@
                 @for (b of domainBlocks(); track b.id) {
                   <tr>
                     <td>{{ b.domain }}</td>
-                    <td><span class="badge text-bg-secondary">{{ b.policy }}</span></td>
+                    <td>
+                      <span class="badge text-bg-secondary">{{ b.policy }}</span>
+                    </td>
                     <td class="small">{{ b.public_comment || '-' }}</td>
                     <td class="text-end">
                       <button
@@ -239,10 +243,14 @@
             type="search"
             [ngModel]="instancesSearch()"
             [placeholder]="'Filter domains...' | translate"
-            (ngModelChange)="instancesSearch.set($event)"
             (keyup.enter)="loadInstancesAndBlocks()"
+            (ngModelChange)="instancesSearch.set($event)"
           />
-          <button class="btn btn-outline-secondary" type="button" (click)="loadInstancesAndBlocks()">
+          <button
+            class="btn btn-outline-secondary"
+            type="button"
+            (click)="loadInstancesAndBlocks()"
+          >
             {{ 'Search' | translate }}
           </button>
         </div>
@@ -315,8 +323,8 @@
             type="search"
             [ngModel]="deliveryDomain()"
             [placeholder]="'Filter domain...' | translate"
-            (ngModelChange)="deliveryDomain.set($event)"
             (keyup.enter)="loadDeliveries()"
+            (ngModelChange)="deliveryDomain.set($event)"
           />
           <button class="btn btn-sm btn-outline-primary" type="button" (click)="retryAllFailed()">
             {{ 'Retry All Failed' | translate }}
@@ -340,9 +348,15 @@
               @for (d of deliveries(); track d.id) {
                 <tr>
                   <td>{{ d.target_domain }}</td>
-                  <td><span class="badge text-bg-secondary">{{ d.status }}</span></td>
+                  <td>
+                    <span class="badge text-bg-secondary">{{ d.status }}</span>
+                  </td>
                   <td>{{ d.attempts }}</td>
-                  <td class="text-danger text-truncate" style="max-width: 220px" [title]="d.last_error || ''">
+                  <td
+                    class="text-danger text-truncate"
+                    style="max-width: 220px"
+                    [title]="d.last_error || ''"
+                  >
                     {{ d.last_error || '-' }}
                   </td>
                   <td class="text-end">
@@ -379,10 +393,14 @@
             type="search"
             [ngModel]="inboxDomain()"
             [placeholder]="'Filter domain...' | translate"
-            (ngModelChange)="inboxDomain.set($event)"
             (keyup.enter)="loadInboxEvents()"
+            (ngModelChange)="inboxDomain.set($event)"
           />
-          <button class="btn btn-sm btn-outline-secondary" type="button" (click)="loadInboxEvents()">
+          <button
+            class="btn btn-sm btn-outline-secondary"
+            type="button"
+            (click)="loadInboxEvents()"
+          >
             {{ 'Filter' | translate }}
           </button>
         </div>
@@ -403,8 +421,14 @@
                   <td>{{ ev.created_at | date: 'short' }}</td>
                   <td>{{ ev.activity_type }}</td>
                   <td>{{ ev.actor_domain }}</td>
-                  <td><span class="badge text-bg-secondary">{{ ev.status }}</span></td>
-                  <td class="text-danger text-truncate" style="max-width: 220px" [title]="ev.error_message || ''">
+                  <td>
+                    <span class="badge text-bg-secondary">{{ ev.status }}</span>
+                  </td>
+                  <td
+                    class="text-danger text-truncate"
+                    style="max-width: 220px"
+                    [title]="ev.error_message || ''"
+                  >
                     {{ ev.error_message || '-' }}
                   </td>
                 </tr>

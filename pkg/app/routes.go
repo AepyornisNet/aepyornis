@@ -104,7 +104,9 @@ func (a *App) ConfigureWebserver() error {
 		wrapped := sessionMiddleware(next)
 		return func(c *echo.Context) error {
 			p := c.Request().URL.Path
-			if strings.HasPrefix(p, "/.well-known/") || strings.HasPrefix(p, "/nodeinfo/") || strings.Contains(p, "/ap/") || strings.HasPrefix(p, "/api/v1/trail/") || strings.HasPrefix(p, "/api/v1/activitypub/") || strings.HasPrefix(p, "/api/v1/files/trails/") {
+			if strings.HasPrefix(p, "/.well-known/") || strings.HasPrefix(p, "/nodeinfo/") ||
+				strings.Contains(p, "/ap/") || strings.HasPrefix(p, "/api/v1/trail/") ||
+				strings.HasPrefix(p, "/api/v1/activitypub/") || strings.HasPrefix(p, "/api/v1/files/trails/") {
 				return next(c)
 			}
 			return wrapped(c)
@@ -183,6 +185,22 @@ func (a *App) apiV2Routes(e *echo.Group) {
 	apiGroupPublic.GET("/legal/privacy/:lang", a.getPrivacyHandler)
 	a.registerHammerheadPublicController(apiGroupPublic)
 
+	apiGroupOptional := e.Group("/api/v2")
+	apiGroupOptional.Use(a.OptionalCookieAuthMiddleware)
+	apiGroupOptional.Use(middleware.KeyAuthWithConfig(middleware.KeyAuthConfig{
+		Validator: a.ValidateAPIKeyMiddleware,
+		KeyLookup: "query:api-key",
+		Skipper: func(ctx *echo.Context) bool {
+			return ctx.Request().URL.Query().Get("api-key") == ""
+		},
+	}))
+	apiGroupOptional.Use(middleware.KeyAuthWithConfig(middleware.KeyAuthConfig{
+		Validator: a.ValidateAPIKeyMiddleware,
+		Skipper: func(ctx *echo.Context) bool {
+			return ctx.Request().Header.Get("Authorization") == ""
+		},
+	}))
+
 	apiGroup := e.Group("/api/v2")
 	apiGroup.Use(a.ValidateCookieAuthMiddleware)
 
@@ -204,11 +222,11 @@ func (a *App) apiV2Routes(e *echo.Group) {
 
 	a.registerAuthController(apiGroupPublic, apiGroup)
 	a.registerOAuthController(e, apiGroup)
-	a.registerUserController(apiGroup)
+	a.registerUserController(apiGroupOptional, apiGroup)
 	a.registerNotificationController(apiGroup)
-	a.registerWorkoutController(apiGroup)
+	a.registerWorkoutController(apiGroupOptional, apiGroup)
 	a.registerHeatmapController(apiGroup)
-	a.registerRouteSegmentController(apiGroup)
+	a.registerRouteSegmentController(apiGroupOptional, apiGroup)
 	a.registerMeasurementController(apiGroup)
 	a.registerEquipmentController(apiGroup)
 	a.registerStatisticsController(apiGroup)

@@ -85,18 +85,33 @@ func canEditRouteSegment(user *model.User, rs *model.RouteSegment) bool {
 }
 
 func (rc *routeSegmentController) getRouteSegment(c *echo.Context) (*model.RouteSegment, error) {
-	id, err := cast.ToUint64E(c.Param("id"))
-	if err != nil {
-		return nil, err
-	}
-
-	rs, err := rc.routeSegmentRepo.GetByID(c.Request().Context(), id)
-	if err != nil {
-		return nil, err
-	}
-
+	rawID := strings.TrimSpace(c.Param("id"))
 	user := currentUser(c)
-	allowed, err := rc.routeSegmentRepo.CanRead(c.Request().Context(), user, rs.ID)
+	ctx := c.Request().Context()
+
+	var rs *model.RouteSegment
+	if uid, uErr := uuid.Parse(rawID); uErr == nil {
+		var err error
+		rs, err = rc.routeSegmentRepo.GetByPublicUUID(ctx, uid)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		// Prevent sequential numeric ID enumeration on public/anonymous requests.
+		if user == nil || user.IsAnonymous() {
+			return nil, repository.ErrNotFound
+		}
+		id, err := cast.ToUint64E(rawID)
+		if err != nil {
+			return nil, err
+		}
+		rs, err = rc.routeSegmentRepo.GetByID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	allowed, err := rc.routeSegmentRepo.CanRead(ctx, user, rs.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -1033,7 +1048,7 @@ func (rc *routeSegmentController) CreateReply(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, errors.New("reply content is required"))
 	}
 
-	objectID := fmt.Sprintf("/ap/statuses/%s", uuid.NewString())
+	objectID := "/ap/statuses/" + uuid.NewString()
 	reply, err := rc.routeSegmentRepo.CreateReply(c.Request().Context(), rs.ID, viewer.Profile.ID, content, objectID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)

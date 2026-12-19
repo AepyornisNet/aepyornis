@@ -81,11 +81,15 @@ func TestApOutboxController_AudienceAuthorizationAndRepliesPagination(t *testing
 	followersIRI := oc.LocalActorIRI("alice") + "/followers"
 
 	createEntry := func(w *model.Workout, id uuid.UUID, to, cc []string) {
-		toJ, _ := json.Marshal(to)
-		ccJ, _ := json.Marshal(cc)
+		toJ, err := json.Marshal(to)
+		require.NoError(t, err)
+		ccJ, err := json.Marshal(cc)
+		require.NoError(t, err)
 		note := activitypub.BuildWorkoutNote(oc, owner, w, id, w.Visibility, false)
-		noteJ, _ := json.Marshal(note)
-		actJ, _ := json.Marshal(activitypub.NewCreateActivity(oc.LocalOutboxItemIRI("alice", id)+"#create", oc.LocalActorIRI("alice"), note, to, cc))
+		noteJ, err := json.Marshal(note)
+		require.NoError(t, err)
+		actJ, err := json.Marshal(activitypub.NewCreateActivity(oc.LocalOutboxItemIRI("alice", id)+"#create", oc.LocalActorIRI("alice"), note, to, cc))
+		require.NoError(t, err)
 		pid := owner.Profile.ID
 		wid := w.ID
 		require.NoError(t, outboxRepo.CreateEntry(ctx, &model.APStatus{

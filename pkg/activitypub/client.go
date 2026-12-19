@@ -191,6 +191,7 @@ func (c *HTTPClient) doGet(ctx context.Context, rawURL, acceptHeader string, max
 		return nil, "", 0, nil, err
 	}
 
+	//nolint:gosec // URL validated by c.validateTargetURL SSRF-safe checks above
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
 	if err != nil {
 		return nil, "", 0, nil, err
@@ -204,6 +205,7 @@ func (c *HTTPClient) doGet(ctx context.Context, rawURL, acceptHeader string, max
 		}
 	}
 
+	//nolint:gosec // HTTP client uses SSRF-safe dialer configured on NewHTTPClient
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, "", 0, nil, err
@@ -242,6 +244,7 @@ func (c *HTTPClient) PostSignedActivity(ctx context.Context, inboxURL string, bo
 		return 0, nil, err
 	}
 
+	//nolint:gosec // HTTP client uses SSRF-safe dialer configured on NewHTTPClient
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return 0, nil, err

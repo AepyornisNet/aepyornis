@@ -87,6 +87,7 @@ func (s *activityPubWorkoutService) originConfig() activitypub.OriginConfig {
 	}
 }
 
+//nolint:gocyclo // Workout ActivityPub sync handles visibility, FIT generation, and create/update fanout.
 func (s *activityPubWorkoutService) SyncWorkout(ctx context.Context, workoutID uint64) error {
 	if s.cfg == nil || !s.cfg.IsActivityPubEnabled() || workoutID == 0 {
 		return nil
@@ -134,8 +135,14 @@ func (s *activityPubWorkoutService) SyncWorkout(ctx context.Context, workoutID u
 	oc := s.originConfig()
 	actorIRI := oc.LocalActorIRI(owner.Profile.Username)
 	to, cc := activitypub.AudienceForWorkout(actorIRI, w.Visibility)
-	toJSON, _ := json.Marshal(to)
-	ccJSON, _ := json.Marshal(cc)
+	toJSON, err := json.Marshal(to)
+	if err != nil {
+		return err
+	}
+	ccJSON, err := json.Marshal(cc)
+	if err != nil {
+		return err
+	}
 
 	isPlaceholder := existing == nil || strings.HasPrefix(existing.ObjectID, "local-workout:")
 	if isPlaceholder {
@@ -177,8 +184,14 @@ func (s *activityPubWorkoutService) publishNewWorkout(
 
 	noteDoc := activitypub.BuildWorkoutNote(oc, owner, w, publicUUID, w.Visibility, hasRouteImg)
 	actDoc := activitypub.NewCreateActivity(actIRI, actorIRI, noteDoc, to, cc)
-	noteJSON, _ := json.Marshal(noteDoc)
-	actJSON, _ := json.Marshal(actDoc)
+	noteJSON, err := json.Marshal(noteDoc)
+	if err != nil {
+		return err
+	}
+	actJSON, err := json.Marshal(actDoc)
+	if err != nil {
+		return err
+	}
 	contentStr, _ := noteDoc["content"].(string)
 	now := time.Now().UTC()
 
@@ -247,8 +260,14 @@ func (s *activityPubWorkoutService) publishUpdatedWorkout(
 	noteDoc := activitypub.BuildWorkoutNote(oc, owner, w, existing.PublicUUID, w.Visibility, hasRouteImg)
 	updateActID := fmt.Sprintf("%s#update-%d", existing.ObjectID, time.Now().UTC().UnixNano())
 	actDoc := activitypub.NewUpdateActivity(updateActID, actorIRI, noteDoc, to, cc)
-	noteJSON, _ := json.Marshal(noteDoc)
-	actJSON, _ := json.Marshal(actDoc)
+	noteJSON, err := json.Marshal(noteDoc)
+	if err != nil {
+		return err
+	}
+	actJSON, err := json.Marshal(actDoc)
+	if err != nil {
+		return err
+	}
 	contentStr, _ := noteDoc["content"].(string)
 
 	existing.Activity = actJSON
@@ -336,6 +355,7 @@ func (s *activityPubWorkoutService) UnpublishWorkout(ctx context.Context, owner 
 	return nil
 }
 
+//nolint:gocyclo // Remote workout import decodes note metadata, downloads FIT attachments, and upserts the workout.
 func (s *activityPubWorkoutService) ImportRemoteWorkout(ctx context.Context, apStatusID uint64) error {
 	if s.cfg == nil || !s.cfg.IsActivityPubEnabled() || apStatusID == 0 {
 		return nil

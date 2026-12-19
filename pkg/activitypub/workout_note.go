@@ -25,6 +25,8 @@ func AudienceForWorkout(actorIRI string, vis model.WorkoutVisibility) (to []stri
 }
 
 // BuildWorkoutNote constructs a metric-redacted ActivityPub Note representing a workout.
+//
+//nolint:gocyclo // builds redacted ActivityPub Note payload with attachments and metric metadata
 func BuildWorkoutNote(
 	cfg OriginConfig,
 	user *model.User,
