@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/AepyornisNet/aepyornis/pkg/aputil"
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
@@ -34,37 +34,56 @@ func PublishReplyToActivityPub(
 		return nil
 	}
 
-	if workout.Profile == nil || workout.Profile.UserID == nil {
+	if workout.Profile == nil {
 		return nil
 	}
 
-	parentEntry, err := apOutboxRepo.GetEntryForWorkout(ctx, *workout.Profile.UserID, workout.ID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil
+	var parentEntry *model.APStatus
+	if workout.Profile.UserID != nil {
+		var pErr error
+		parentEntry, pErr = apOutboxRepo.GetEntryForWorkout(ctx, *workout.Profile.UserID, workout.ID)
+		if pErr != nil {
+			if errors.Is(pErr, repository.ErrNotFound) {
+				return nil
+			}
+			return pErr
 		}
-
-		return err
+	} else if workout.RemoteAPStatusID != nil {
+		var pErr error
+		parentEntry, pErr = apOutboxRepo.GetByID(ctx, *workout.RemoteAPStatusID)
+		if pErr != nil {
+			return pErr
+		}
+	} else {
+		return nil
 	}
 
-	actorURL, err := localActorURL(cfg, author)
-	if err != nil {
-		return err
+	actorURL := activitypub.OriginConfig{
+		Host:           cfg.Host,
+		WebRoot:        cfg.WebRoot,
+		FallbackHost:   cfg.Host,
+		FallbackScheme: "https",
+	}.LocalActorIRI(author.Profile.Username)
+	if actorURL == "" {
+		return errors.New("could not determine local actor URL")
 	}
 
 	to, cc := parentActivityAudience(parentEntry.Activity, actorURL)
 	publishedAt := time.Now().UTC()
 
-	createUUID := uuid.New()
-	createActivityID := fmt.Sprintf("%s/outbox/%s", actorURL, createUUID.String())
-	createObjectID := createActivityID + "#object"
+	replyUUID := reply.PublicUUID
+	if replyUUID == uuid.Nil {
+		replyUUID = uuid.New()
+	}
+	createActivityID := fmt.Sprintf("%s/outbox/%s#create", actorURL, replyUUID.String())
+	createObjectID := fmt.Sprintf("%s/outbox/%s", actorURL, replyUUID.String())
 
-	note := aputil.NewWorkoutNote()
+	note := vocab.ObjectNew(vocab.NoteType)
 	note.ID = vocab.ID(createObjectID)
 	note.AttributedTo = vocab.IRI(actorURL)
 	note.Published = publishedAt
 	note.Content = vocab.DefaultNaturalLanguage(reply.Content)
-	note.SetInReplyTo(vocab.IRI(parentEntry.ObjectID))
+	note.InReplyTo = vocab.IRI(parentEntry.ObjectID)
 
 	createActivity := vocab.Activity{
 		ID:        vocab.ID(createActivityID),
@@ -76,12 +95,12 @@ func PublishReplyToActivityPub(
 		Object:    note,
 	}
 
-	createActivityJSON, err := jsonld.WithContext(aputil.WorkoutJSONLDContext()).Marshal(createActivity)
+	createActivityJSON, err := jsonld.WithContext(jsonld.IRI("https://www.w3.org/ns/activitystreams")).Marshal(createActivity)
 	if err != nil {
 		return err
 	}
 
-	noteJSON, err := jsonld.WithContext(aputil.WorkoutJSONLDContext()).Marshal(note)
+	noteJSON, err := jsonld.WithContext(jsonld.IRI("https://www.w3.org/ns/activitystreams")).Marshal(note)
 	if err != nil {
 		return err
 	}

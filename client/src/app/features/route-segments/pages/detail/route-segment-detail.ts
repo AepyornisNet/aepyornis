@@ -9,10 +9,13 @@ import {
 } from '@angular/core';
 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { FormsModule } from '@angular/forms';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { firstValueFrom } from 'rxjs';
 import { Api } from '../../../../core/services/api';
+import { User } from '../../../../core/services/user';
 import { RouteSegmentDetail, RouteSegmentMatch } from '../../../../core/types/route-segment';
+import { WorkoutReply } from '../../../../core/types/workout';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { LikesList } from '../../../../core/components/likes-list/likes-list';
 import { RouteSegmentActionsComponent } from '../../../route-segments/components/route-segment-actions/route-segment-actions';
@@ -31,6 +34,7 @@ import { Like } from '../../../../core/types/like';
 @Component({
   selector: 'app-route-segment-detail',
   imports: [
+    FormsModule,
     RouterLink,
     AppIcon,
     RouteSegmentActionsComponent,
@@ -50,6 +54,7 @@ export class RouteSegmentDetailPage implements OnInit {
   public readonly getMetricDef = getMetricDef;
   public readonly sportLabel = getSportLabel;
   private api = inject(Api);
+  private user = inject(User);
   private modalService = inject(NgbModal);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -76,13 +81,76 @@ export class RouteSegmentDetailPage implements OnInit {
   public readonly matchesTotalPages = signal(1);
   public readonly matchesSort = signal<'best' | 'newest'>('best');
 
+  // Replies state
+  public readonly replies = signal<WorkoutReply[]>([]);
+  public readonly loadingReplies = signal(false);
+  public readonly replyContent = signal('');
+  public readonly submittingReply = signal(false);
+  public readonly previewFailed = signal(false);
+
   public ngOnInit(): void {
     this.route.params.subscribe((params) => {
       const id = parseInt(params['id']);
       if (id) {
+        this.previewFailed.set(false);
         this.loadRouteSegment(id);
+        this.loadReplies(id);
       }
     });
+  }
+
+  public previewUrl(id: number): string {
+    return this.api.getRouteSegmentPreviewUrl(id);
+  }
+
+  public async loadReplies(id: number): Promise<void> {
+    this.loadingReplies.set(true);
+    try {
+      const resp = await firstValueFrom(this.api.getRouteSegmentReplies(id, { page: 1, per_page: 50 }));
+      this.replies.set(resp?.results ?? []);
+    } catch {
+      this.replies.set([]);
+    } finally {
+      this.loadingReplies.set(false);
+    }
+  }
+
+  public async submitReply(): Promise<void> {
+    const seg = this.routeSegment();
+    const content = this.replyContent().trim();
+    if (!seg || !content || this.submittingReply()) {
+      return;
+    }
+    this.submittingReply.set(true);
+    try {
+      const resp = await firstValueFrom(this.api.createRouteSegmentReply(seg.id, content));
+      if (resp?.results) {
+        this.replies.update((cur) => [resp.results, ...cur]);
+        this.replyContent.set('');
+      }
+    } finally {
+      this.submittingReply.set(false);
+    }
+  }
+
+  public canDeleteReply(reply: WorkoutReply): boolean {
+    const u = this.user.getUserInfo()();
+    if (!u) {
+      return false;
+    }
+    if (u.profile?.admin || this.routeSegment()?.can_edit) {
+      return true;
+    }
+    return Boolean(reply.user?.username && reply.user.username === u.username);
+  }
+
+  public async deleteReply(reply: WorkoutReply): Promise<void> {
+    const seg = this.routeSegment();
+    if (!seg) {
+      return;
+    }
+    await firstValueFrom(this.api.deleteRouteSegmentReply(seg.id, reply.id));
+    this.replies.update((cur) => cur.filter((r) => r.id !== reply.id));
   }
 
   public async loadRouteSegment(id: number): Promise<void> {

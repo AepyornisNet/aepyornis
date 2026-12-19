@@ -12,13 +12,15 @@ import (
 
 const countWorkoutLikesMap = `-- name: CountWorkoutLikesMap :many
 SELECT
-    ow.workout_id::bigint AS workout_id,
+    COALESCE(s.workout_id, ow.workout_id)::bigint AS workout_id,
     COUNT(*)::bigint AS like_count
 FROM ap_status_likes l
 JOIN ap_statuses s ON s.id = l.status_id
-JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
-WHERE ow.workout_id = ANY($1::bigint[])
-GROUP BY ow.workout_id
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
+WHERE COALESCE(s.workout_id, ow.workout_id) = ANY($1::bigint[])
+  AND s.status_type = 'workout'
+  AND s.deleted_at IS NULL
+GROUP BY COALESCE(s.workout_id, ow.workout_id)
 `
 
 type CountWorkoutLikesMapRow struct {
@@ -26,8 +28,8 @@ type CountWorkoutLikesMapRow struct {
 	LikeCount int64
 }
 
-func (q *Queries) CountWorkoutLikesMap(ctx context.Context, dollar_1 []int64) ([]CountWorkoutLikesMapRow, error) {
-	rows, err := q.db.Query(ctx, countWorkoutLikesMap, dollar_1)
+func (q *Queries) CountWorkoutLikesMap(ctx context.Context, workoutIds []int64) ([]CountWorkoutLikesMapRow, error) {
+	rows, err := q.db.Query(ctx, countWorkoutLikesMap, workoutIds)
 	if err != nil {
 		return nil, err
 	}
@@ -64,20 +66,92 @@ func (q *Queries) DeleteAPStatusLike(ctx context.Context, arg DeleteAPStatusLike
 	return result.RowsAffected(), nil
 }
 
+const deleteAPStatusLikeByActivityID = `-- name: DeleteAPStatusLikeByActivityID :execrows
+DELETE FROM ap_status_likes
+WHERE activity_id = $1
+`
+
+func (q *Queries) DeleteAPStatusLikeByActivityID(ctx context.Context, activityID *string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAPStatusLikeByActivityID, activityID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteAPStatusLikeByWorkoutAndProfile = `-- name: DeleteAPStatusLikeByWorkoutAndProfile :execrows
+DELETE FROM ap_status_likes l
+USING ap_statuses s
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
+WHERE l.status_id = s.id
+  AND COALESCE(s.workout_id, ow.workout_id) = $1
+  AND l.profile_id = $2
+  AND s.status_type = 'workout'
+  AND s.deleted_at IS NULL
+`
+
+type DeleteAPStatusLikeByWorkoutAndProfileParams struct {
+	WorkoutID *int64
+	ProfileID *int64
+}
+
+func (q *Queries) DeleteAPStatusLikeByWorkoutAndProfile(ctx context.Context, arg DeleteAPStatusLikeByWorkoutAndProfileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAPStatusLikeByWorkoutAndProfile, arg.WorkoutID, arg.ProfileID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getAPStatusLikeByWorkoutAndProfile = `-- name: GetAPStatusLikeByWorkoutAndProfile :one
+SELECT l.id, l.created_at, l.updated_at, l.status_id, l.profile_id, l.activity_id
+FROM ap_status_likes l
+JOIN ap_statuses s ON s.id = l.status_id
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
+WHERE COALESCE(s.workout_id, ow.workout_id) = $1
+  AND l.profile_id = $2
+  AND s.status_type = 'workout'
+  AND s.deleted_at IS NULL
+ORDER BY l.id DESC
+LIMIT 1
+`
+
+type GetAPStatusLikeByWorkoutAndProfileParams struct {
+	WorkoutID *int64
+	ProfileID *int64
+}
+
+func (q *Queries) GetAPStatusLikeByWorkoutAndProfile(ctx context.Context, arg GetAPStatusLikeByWorkoutAndProfileParams) (ApStatusLike, error) {
+	row := q.db.QueryRow(ctx, getAPStatusLikeByWorkoutAndProfile, arg.WorkoutID, arg.ProfileID)
+	var i ApStatusLike
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StatusID,
+		&i.ProfileID,
+		&i.ActivityID,
+	)
+	return i, err
+}
+
 const insertAPStatusLike = `-- name: InsertAPStatusLike :exec
 INSERT INTO ap_status_likes (
-    created_at, updated_at, status_id, profile_id
+    created_at, updated_at, status_id, profile_id, activity_id
 ) VALUES (
-    $1, $2, $3, $4
+    $1, $2, $3, $4, $5
 )
-ON CONFLICT (status_id, profile_id) DO NOTHING
+ON CONFLICT (status_id, profile_id) DO UPDATE SET
+    updated_at = EXCLUDED.updated_at,
+    activity_id = COALESCE(NULLIF(EXCLUDED.activity_id, ''), ap_status_likes.activity_id)
 `
 
 type InsertAPStatusLikeParams struct {
-	CreatedAt *time.Time
-	UpdatedAt *time.Time
-	StatusID  int64
-	ProfileID *int64
+	CreatedAt  *time.Time
+	UpdatedAt  *time.Time
+	StatusID   int64
+	ProfileID  *int64
+	ActivityID *string
 }
 
 func (q *Queries) InsertAPStatusLike(ctx context.Context, arg InsertAPStatusLikeParams) error {
@@ -86,26 +160,29 @@ func (q *Queries) InsertAPStatusLike(ctx context.Context, arg InsertAPStatusLike
 		arg.UpdatedAt,
 		arg.StatusID,
 		arg.ProfileID,
+		arg.ActivityID,
 	)
 	return err
 }
 
 const likedWorkoutMapByProfile = `-- name: LikedWorkoutMapByProfile :many
-SELECT ow.workout_id::bigint AS workout_id
+SELECT COALESCE(s.workout_id, ow.workout_id)::bigint AS workout_id
 FROM ap_status_likes l
 JOIN ap_statuses s ON s.id = l.status_id
-JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
-WHERE ow.workout_id = ANY($1::bigint[])
-  AND l.profile_id = $2
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
+WHERE COALESCE(s.workout_id, ow.workout_id) = ANY($2::bigint[])
+  AND l.profile_id = $1
+  AND s.status_type = 'workout'
+  AND s.deleted_at IS NULL
 `
 
 type LikedWorkoutMapByProfileParams struct {
-	Column1   []int64
-	ProfileID *int64
+	ProfileID  *int64
+	WorkoutIds []int64
 }
 
 func (q *Queries) LikedWorkoutMapByProfile(ctx context.Context, arg LikedWorkoutMapByProfileParams) ([]int64, error) {
-	rows, err := q.db.Query(ctx, likedWorkoutMapByProfile, arg.Column1, arg.ProfileID)
+	rows, err := q.db.Query(ctx, likedWorkoutMapByProfile, arg.ProfileID, arg.WorkoutIds)
 	if err != nil {
 		return nil, err
 	}
@@ -126,23 +203,26 @@ func (q *Queries) LikedWorkoutMapByProfile(ctx context.Context, arg LikedWorkout
 
 const listRecentWorkoutLikesByWorkoutIDs = `-- name: ListRecentWorkoutLikesByWorkoutIDs :many
 SELECT
-    ow.workout_id::bigint AS workout_id,
+    COALESCE(s.workout_id, ow.workout_id)::bigint AS workout_id,
     l.id,
     l.created_at,
     l.updated_at,
     l.status_id,
-    l.profile_id
-FROM ap_outbox_workout ow
-JOIN ap_statuses s ON s.ap_status_workout_id = ow.id
+    l.profile_id,
+    l.activity_id
+FROM ap_statuses s
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
 CROSS JOIN LATERAL (
-    SELECT l2.id, l2.created_at, l2.updated_at, l2.status_id, l2.profile_id
+    SELECT l2.id, l2.created_at, l2.updated_at, l2.status_id, l2.profile_id, l2.activity_id
     FROM ap_status_likes l2
     WHERE l2.status_id = s.id
     ORDER BY l2.created_at DESC, l2.id DESC
     LIMIT $1::int
 ) l
-WHERE ow.workout_id = ANY($2::bigint[])
-ORDER BY ow.workout_id ASC, l.created_at DESC, l.id DESC
+WHERE COALESCE(s.workout_id, ow.workout_id) = ANY($2::bigint[])
+  AND s.status_type = 'workout'
+  AND s.deleted_at IS NULL
+ORDER BY 1 ASC, l.created_at DESC, l.id DESC
 `
 
 type ListRecentWorkoutLikesByWorkoutIDsParams struct {
@@ -151,12 +231,13 @@ type ListRecentWorkoutLikesByWorkoutIDsParams struct {
 }
 
 type ListRecentWorkoutLikesByWorkoutIDsRow struct {
-	WorkoutID int64
-	ID        int64
-	CreatedAt *time.Time
-	UpdatedAt *time.Time
-	StatusID  int64
-	ProfileID *int64
+	WorkoutID  int64
+	ID         int64
+	CreatedAt  *time.Time
+	UpdatedAt  *time.Time
+	StatusID   int64
+	ProfileID  *int64
+	ActivityID *string
 }
 
 func (q *Queries) ListRecentWorkoutLikesByWorkoutIDs(ctx context.Context, arg ListRecentWorkoutLikesByWorkoutIDsParams) ([]ListRecentWorkoutLikesByWorkoutIDsRow, error) {
@@ -175,6 +256,7 @@ func (q *Queries) ListRecentWorkoutLikesByWorkoutIDs(ctx context.Context, arg Li
 			&i.UpdatedAt,
 			&i.StatusID,
 			&i.ProfileID,
+			&i.ActivityID,
 		); err != nil {
 			return nil, err
 		}
@@ -187,11 +269,13 @@ func (q *Queries) ListRecentWorkoutLikesByWorkoutIDs(ctx context.Context, arg Li
 }
 
 const listWorkoutLikesByWorkoutID = `-- name: ListWorkoutLikesByWorkoutID :many
-SELECT l.id, l.created_at, l.updated_at, l.status_id, l.profile_id
+SELECT l.id, l.created_at, l.updated_at, l.status_id, l.profile_id, l.activity_id
 FROM ap_status_likes l
 JOIN ap_statuses s ON s.id = l.status_id
-JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
-WHERE ow.workout_id = $1
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
+WHERE COALESCE(s.workout_id, ow.workout_id) = $1::bigint
+  AND s.status_type = 'workout'
+  AND s.deleted_at IS NULL
 ORDER BY l.created_at DESC, l.id DESC
 `
 
@@ -210,6 +294,7 @@ func (q *Queries) ListWorkoutLikesByWorkoutID(ctx context.Context, workoutID int
 			&i.UpdatedAt,
 			&i.StatusID,
 			&i.ProfileID,
+			&i.ActivityID,
 		); err != nil {
 			return nil, err
 		}

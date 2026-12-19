@@ -9,6 +9,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 const canReadRouteSegment = `-- name: CanReadRouteSegment :one
@@ -240,73 +242,98 @@ INSERT INTO route_segments (
     created_at, updated_at, profile_id, category, visibility, description,
     difficulty, geo_address, name, notes, address_string, filename,
     points, content, checksum, center, total_distance, min_elevation,
-    max_elevation, total_up, total_down, bidirectional, circular, dirty
+    max_elevation, total_up, total_down, bidirectional, circular, dirty,
+    public_uuid, is_remote, remote_iri, remote_url, ap_status_id,
+    subcategory, estimated_duration, tags, cover_image, cover_image_content_type
 ) VALUES (
     $1, $2, $3, $4, $5, $6,
     $7, $8, $9, $10, $11, $12,
     ST_GeomFromEWKT($13::text), $14, $15, $16, $17, $18,
-    $19, $20, $21, $22, $23, $24
+    $19, $20, $21, $22, $23, $24,
+    $25, $26, $27, $28, $29,
+    $30, $31, COALESCE($34::text[], '{}'), $32, $33
 )
 RETURNING id, created_at, updated_at, profile_id, category, visibility, description,
     difficulty, geo_address, name, notes, address_string, filename,
     ST_AsEWKT(points)::text AS points_ewkt,
     content, checksum, center, total_distance, min_elevation,
-    max_elevation, total_up, total_down, bidirectional, circular, dirty
+    max_elevation, total_up, total_down, bidirectional, circular, dirty,
+    public_uuid, is_remote, remote_iri, remote_url, ap_status_id,
+    subcategory, estimated_duration, tags, cover_image_content_type
 `
 
 type CreateRouteSegmentParams struct {
-	CreatedAt     *time.Time
-	UpdatedAt     *time.Time
-	ProfileID     int64
-	Category      *string
-	Visibility    string
-	Description   *string
-	Difficulty    *string
-	GeoAddress    json.RawMessage
-	Name          string
-	Notes         *string
-	AddressString *string
-	Filename      *string
-	Column13      string
-	Content       []byte
-	Checksum      []byte
-	Center        json.RawMessage
-	TotalDistance *float64
-	MinElevation  *float64
-	MaxElevation  *float64
-	TotalUp       *float64
-	TotalDown     *float64
-	Bidirectional *bool
-	Circular      *bool
-	Dirty         *bool
+	CreatedAt             *time.Time
+	UpdatedAt             *time.Time
+	ProfileID             int64
+	Category              *string
+	Visibility            string
+	Description           *string
+	Difficulty            *string
+	GeoAddress            json.RawMessage
+	Name                  string
+	Notes                 *string
+	AddressString         *string
+	Filename              *string
+	Column13              string
+	Content               []byte
+	Checksum              []byte
+	Center                json.RawMessage
+	TotalDistance         *float64
+	MinElevation          *float64
+	MaxElevation          *float64
+	TotalUp               *float64
+	TotalDown             *float64
+	Bidirectional         *bool
+	Circular              *bool
+	Dirty                 *bool
+	PublicUuid            uuid.UUID
+	IsRemote              bool
+	RemoteIri             *string
+	RemoteUrl             *string
+	ApStatusID            *int64
+	Subcategory           string
+	EstimatedDuration     float64
+	CoverImage            []byte
+	CoverImageContentType string
+	Tags                  []string
 }
 
 type CreateRouteSegmentRow struct {
-	ID            int64
-	CreatedAt     *time.Time
-	UpdatedAt     *time.Time
-	ProfileID     int64
-	Category      *string
-	Visibility    string
-	Description   *string
-	Difficulty    *string
-	GeoAddress    json.RawMessage
-	Name          string
-	Notes         *string
-	AddressString *string
-	Filename      *string
-	PointsEwkt    string
-	Content       []byte
-	Checksum      []byte
-	Center        json.RawMessage
-	TotalDistance *float64
-	MinElevation  *float64
-	MaxElevation  *float64
-	TotalUp       *float64
-	TotalDown     *float64
-	Bidirectional *bool
-	Circular      *bool
-	Dirty         *bool
+	ID                    int64
+	CreatedAt             *time.Time
+	UpdatedAt             *time.Time
+	ProfileID             int64
+	Category              *string
+	Visibility            string
+	Description           *string
+	Difficulty            *string
+	GeoAddress            json.RawMessage
+	Name                  string
+	Notes                 *string
+	AddressString         *string
+	Filename              *string
+	PointsEwkt            string
+	Content               []byte
+	Checksum              []byte
+	Center                json.RawMessage
+	TotalDistance         *float64
+	MinElevation          *float64
+	MaxElevation          *float64
+	TotalUp               *float64
+	TotalDown             *float64
+	Bidirectional         *bool
+	Circular              *bool
+	Dirty                 *bool
+	PublicUuid            uuid.UUID
+	IsRemote              bool
+	RemoteIri             *string
+	RemoteUrl             *string
+	ApStatusID            *int64
+	Subcategory           string
+	EstimatedDuration     float64
+	Tags                  []string
+	CoverImageContentType string
 }
 
 func (q *Queries) CreateRouteSegment(ctx context.Context, arg CreateRouteSegmentParams) (CreateRouteSegmentRow, error) {
@@ -335,6 +362,16 @@ func (q *Queries) CreateRouteSegment(ctx context.Context, arg CreateRouteSegment
 		arg.Bidirectional,
 		arg.Circular,
 		arg.Dirty,
+		arg.PublicUuid,
+		arg.IsRemote,
+		arg.RemoteIri,
+		arg.RemoteUrl,
+		arg.ApStatusID,
+		arg.Subcategory,
+		arg.EstimatedDuration,
+		arg.CoverImage,
+		arg.CoverImageContentType,
+		arg.Tags,
 	)
 	var i CreateRouteSegmentRow
 	err := row.Scan(
@@ -363,6 +400,15 @@ func (q *Queries) CreateRouteSegment(ctx context.Context, arg CreateRouteSegment
 		&i.Bidirectional,
 		&i.Circular,
 		&i.Dirty,
+		&i.PublicUuid,
+		&i.IsRemote,
+		&i.RemoteIri,
+		&i.RemoteUrl,
+		&i.ApStatusID,
+		&i.Subcategory,
+		&i.EstimatedDuration,
+		&i.Tags,
+		&i.CoverImageContentType,
 	)
 	return i, err
 }
@@ -479,37 +525,48 @@ SELECT
     difficulty, geo_address, name, notes, address_string, filename,
     ST_AsEWKT(points)::text AS points_ewkt,
     content, checksum, center, total_distance, min_elevation,
-    max_elevation, total_up, total_down, bidirectional, circular, dirty
+    max_elevation, total_up, total_down, bidirectional, circular, dirty,
+    public_uuid, is_remote, remote_iri, remote_url, ap_status_id,
+    subcategory, estimated_duration, tags, cover_image_content_type
 FROM route_segments
 WHERE id = $1
 `
 
 type GetRouteSegmentByIDRow struct {
-	ID            int64
-	CreatedAt     *time.Time
-	UpdatedAt     *time.Time
-	ProfileID     int64
-	Category      *string
-	Visibility    string
-	Description   *string
-	Difficulty    *string
-	GeoAddress    json.RawMessage
-	Name          string
-	Notes         *string
-	AddressString *string
-	Filename      *string
-	PointsEwkt    string
-	Content       []byte
-	Checksum      []byte
-	Center        json.RawMessage
-	TotalDistance *float64
-	MinElevation  *float64
-	MaxElevation  *float64
-	TotalUp       *float64
-	TotalDown     *float64
-	Bidirectional *bool
-	Circular      *bool
-	Dirty         *bool
+	ID                    int64
+	CreatedAt             *time.Time
+	UpdatedAt             *time.Time
+	ProfileID             int64
+	Category              *string
+	Visibility            string
+	Description           *string
+	Difficulty            *string
+	GeoAddress            json.RawMessage
+	Name                  string
+	Notes                 *string
+	AddressString         *string
+	Filename              *string
+	PointsEwkt            string
+	Content               []byte
+	Checksum              []byte
+	Center                json.RawMessage
+	TotalDistance         *float64
+	MinElevation          *float64
+	MaxElevation          *float64
+	TotalUp               *float64
+	TotalDown             *float64
+	Bidirectional         *bool
+	Circular              *bool
+	Dirty                 *bool
+	PublicUuid            uuid.UUID
+	IsRemote              bool
+	RemoteIri             *string
+	RemoteUrl             *string
+	ApStatusID            *int64
+	Subcategory           string
+	EstimatedDuration     float64
+	Tags                  []string
+	CoverImageContentType string
 }
 
 func (q *Queries) GetRouteSegmentByID(ctx context.Context, id int64) (GetRouteSegmentByIDRow, error) {
@@ -541,7 +598,218 @@ func (q *Queries) GetRouteSegmentByID(ctx context.Context, id int64) (GetRouteSe
 		&i.Bidirectional,
 		&i.Circular,
 		&i.Dirty,
+		&i.PublicUuid,
+		&i.IsRemote,
+		&i.RemoteIri,
+		&i.RemoteUrl,
+		&i.ApStatusID,
+		&i.Subcategory,
+		&i.EstimatedDuration,
+		&i.Tags,
+		&i.CoverImageContentType,
 	)
+	return i, err
+}
+
+const getRouteSegmentByPublicUUID = `-- name: GetRouteSegmentByPublicUUID :one
+SELECT
+    id, created_at, updated_at, profile_id, category, visibility, description,
+    difficulty, geo_address, name, notes, address_string, filename,
+    ST_AsEWKT(points)::text AS points_ewkt,
+    content, checksum, center, total_distance, min_elevation,
+    max_elevation, total_up, total_down, bidirectional, circular, dirty,
+    public_uuid, is_remote, remote_iri, remote_url, ap_status_id,
+    subcategory, estimated_duration, tags, cover_image_content_type
+FROM route_segments
+WHERE public_uuid = $1
+`
+
+type GetRouteSegmentByPublicUUIDRow struct {
+	ID                    int64
+	CreatedAt             *time.Time
+	UpdatedAt             *time.Time
+	ProfileID             int64
+	Category              *string
+	Visibility            string
+	Description           *string
+	Difficulty            *string
+	GeoAddress            json.RawMessage
+	Name                  string
+	Notes                 *string
+	AddressString         *string
+	Filename              *string
+	PointsEwkt            string
+	Content               []byte
+	Checksum              []byte
+	Center                json.RawMessage
+	TotalDistance         *float64
+	MinElevation          *float64
+	MaxElevation          *float64
+	TotalUp               *float64
+	TotalDown             *float64
+	Bidirectional         *bool
+	Circular              *bool
+	Dirty                 *bool
+	PublicUuid            uuid.UUID
+	IsRemote              bool
+	RemoteIri             *string
+	RemoteUrl             *string
+	ApStatusID            *int64
+	Subcategory           string
+	EstimatedDuration     float64
+	Tags                  []string
+	CoverImageContentType string
+}
+
+func (q *Queries) GetRouteSegmentByPublicUUID(ctx context.Context, publicUuid uuid.UUID) (GetRouteSegmentByPublicUUIDRow, error) {
+	row := q.db.QueryRow(ctx, getRouteSegmentByPublicUUID, publicUuid)
+	var i GetRouteSegmentByPublicUUIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ProfileID,
+		&i.Category,
+		&i.Visibility,
+		&i.Description,
+		&i.Difficulty,
+		&i.GeoAddress,
+		&i.Name,
+		&i.Notes,
+		&i.AddressString,
+		&i.Filename,
+		&i.PointsEwkt,
+		&i.Content,
+		&i.Checksum,
+		&i.Center,
+		&i.TotalDistance,
+		&i.MinElevation,
+		&i.MaxElevation,
+		&i.TotalUp,
+		&i.TotalDown,
+		&i.Bidirectional,
+		&i.Circular,
+		&i.Dirty,
+		&i.PublicUuid,
+		&i.IsRemote,
+		&i.RemoteIri,
+		&i.RemoteUrl,
+		&i.ApStatusID,
+		&i.Subcategory,
+		&i.EstimatedDuration,
+		&i.Tags,
+		&i.CoverImageContentType,
+	)
+	return i, err
+}
+
+const getRouteSegmentByRemoteIRI = `-- name: GetRouteSegmentByRemoteIRI :one
+SELECT
+    id, created_at, updated_at, profile_id, category, visibility, description,
+    difficulty, geo_address, name, notes, address_string, filename,
+    ST_AsEWKT(points)::text AS points_ewkt,
+    content, checksum, center, total_distance, min_elevation,
+    max_elevation, total_up, total_down, bidirectional, circular, dirty,
+    public_uuid, is_remote, remote_iri, remote_url, ap_status_id,
+    subcategory, estimated_duration, tags, cover_image_content_type
+FROM route_segments
+WHERE remote_iri = $1
+`
+
+type GetRouteSegmentByRemoteIRIRow struct {
+	ID                    int64
+	CreatedAt             *time.Time
+	UpdatedAt             *time.Time
+	ProfileID             int64
+	Category              *string
+	Visibility            string
+	Description           *string
+	Difficulty            *string
+	GeoAddress            json.RawMessage
+	Name                  string
+	Notes                 *string
+	AddressString         *string
+	Filename              *string
+	PointsEwkt            string
+	Content               []byte
+	Checksum              []byte
+	Center                json.RawMessage
+	TotalDistance         *float64
+	MinElevation          *float64
+	MaxElevation          *float64
+	TotalUp               *float64
+	TotalDown             *float64
+	Bidirectional         *bool
+	Circular              *bool
+	Dirty                 *bool
+	PublicUuid            uuid.UUID
+	IsRemote              bool
+	RemoteIri             *string
+	RemoteUrl             *string
+	ApStatusID            *int64
+	Subcategory           string
+	EstimatedDuration     float64
+	Tags                  []string
+	CoverImageContentType string
+}
+
+func (q *Queries) GetRouteSegmentByRemoteIRI(ctx context.Context, remoteIri *string) (GetRouteSegmentByRemoteIRIRow, error) {
+	row := q.db.QueryRow(ctx, getRouteSegmentByRemoteIRI, remoteIri)
+	var i GetRouteSegmentByRemoteIRIRow
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ProfileID,
+		&i.Category,
+		&i.Visibility,
+		&i.Description,
+		&i.Difficulty,
+		&i.GeoAddress,
+		&i.Name,
+		&i.Notes,
+		&i.AddressString,
+		&i.Filename,
+		&i.PointsEwkt,
+		&i.Content,
+		&i.Checksum,
+		&i.Center,
+		&i.TotalDistance,
+		&i.MinElevation,
+		&i.MaxElevation,
+		&i.TotalUp,
+		&i.TotalDown,
+		&i.Bidirectional,
+		&i.Circular,
+		&i.Dirty,
+		&i.PublicUuid,
+		&i.IsRemote,
+		&i.RemoteIri,
+		&i.RemoteUrl,
+		&i.ApStatusID,
+		&i.Subcategory,
+		&i.EstimatedDuration,
+		&i.Tags,
+		&i.CoverImageContentType,
+	)
+	return i, err
+}
+
+const getRouteSegmentCoverImageByID = `-- name: GetRouteSegmentCoverImageByID :one
+SELECT cover_image, cover_image_content_type
+FROM route_segments
+WHERE id = $1
+`
+
+type GetRouteSegmentCoverImageByIDRow struct {
+	CoverImage            []byte
+	CoverImageContentType string
+}
+
+func (q *Queries) GetRouteSegmentCoverImageByID(ctx context.Context, id int64) (GetRouteSegmentCoverImageByIDRow, error) {
+	row := q.db.QueryRow(ctx, getRouteSegmentCoverImageByID, id)
+	var i GetRouteSegmentCoverImageByIDRow
+	err := row.Scan(&i.CoverImage, &i.CoverImageContentType)
 	return i, err
 }
 
@@ -627,7 +895,7 @@ func (q *Queries) GetRouteSegmentStatsVisible(ctx context.Context, arg GetRouteS
 }
 
 const getRouteSegmentStatusBySegmentID = `-- name: GetRouteSegmentStatusBySegmentID :one
-SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at FROM ap_statuses
+SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at, workout_id, deleted_at, remote_attachment_url FROM ap_statuses
 WHERE route_segment_id = $1 AND status_type = 'route_segment'
 LIMIT 1
 `
@@ -656,6 +924,9 @@ func (q *Queries) GetRouteSegmentStatusBySegmentID(ctx context.Context, routeSeg
 		&i.Cc,
 		&i.Bcc,
 		&i.PublishedAt,
+		&i.WorkoutID,
+		&i.DeletedAt,
+		&i.RemoteAttachmentUrl,
 	)
 	return i, err
 }
@@ -721,7 +992,7 @@ func (q *Queries) InsertRouteSegmentMatch(ctx context.Context, arg InsertRouteSe
 }
 
 const listRouteSegmentLikes = `-- name: ListRouteSegmentLikes :many
-SELECT l.id, l.created_at, l.updated_at, l.status_id, l.profile_id
+SELECT l.id, l.created_at, l.updated_at, l.status_id, l.profile_id, l.activity_id
 FROM ap_status_likes l
 JOIN ap_statuses s ON s.id = l.status_id
 WHERE s.route_segment_id = $1
@@ -743,6 +1014,7 @@ func (q *Queries) ListRouteSegmentLikes(ctx context.Context, routeSegmentID *int
 			&i.UpdatedAt,
 			&i.StatusID,
 			&i.ProfileID,
+			&i.ActivityID,
 		); err != nil {
 			return nil, err
 		}
@@ -918,7 +1190,9 @@ SELECT
     rs.id, rs.created_at, rs.updated_at, rs.profile_id, rs.category, rs.visibility,
     rs.description, rs.difficulty, rs.geo_address, rs.name, rs.notes, rs.address_string,
     rs.filename, rs.checksum, rs.center, rs.total_distance, rs.min_elevation,
-    rs.max_elevation, rs.total_up, rs.total_down, rs.bidirectional, rs.circular, rs.dirty
+    rs.max_elevation, rs.total_up, rs.total_down, rs.bidirectional, rs.circular, rs.dirty,
+    rs.public_uuid, rs.is_remote, rs.remote_iri, rs.remote_url, rs.ap_status_id,
+    rs.subcategory, rs.estimated_duration, rs.tags, rs.cover_image_content_type
 FROM route_segments rs
 WHERE (
       rs.profile_id = $1::bigint
@@ -957,29 +1231,38 @@ type ListRouteSegmentsParams struct {
 }
 
 type ListRouteSegmentsRow struct {
-	ID            int64
-	CreatedAt     *time.Time
-	UpdatedAt     *time.Time
-	ProfileID     int64
-	Category      *string
-	Visibility    string
-	Description   *string
-	Difficulty    *string
-	GeoAddress    json.RawMessage
-	Name          string
-	Notes         *string
-	AddressString *string
-	Filename      *string
-	Checksum      []byte
-	Center        json.RawMessage
-	TotalDistance *float64
-	MinElevation  *float64
-	MaxElevation  *float64
-	TotalUp       *float64
-	TotalDown     *float64
-	Bidirectional *bool
-	Circular      *bool
-	Dirty         *bool
+	ID                    int64
+	CreatedAt             *time.Time
+	UpdatedAt             *time.Time
+	ProfileID             int64
+	Category              *string
+	Visibility            string
+	Description           *string
+	Difficulty            *string
+	GeoAddress            json.RawMessage
+	Name                  string
+	Notes                 *string
+	AddressString         *string
+	Filename              *string
+	Checksum              []byte
+	Center                json.RawMessage
+	TotalDistance         *float64
+	MinElevation          *float64
+	MaxElevation          *float64
+	TotalUp               *float64
+	TotalDown             *float64
+	Bidirectional         *bool
+	Circular              *bool
+	Dirty                 *bool
+	PublicUuid            uuid.UUID
+	IsRemote              bool
+	RemoteIri             *string
+	RemoteUrl             *string
+	ApStatusID            *int64
+	Subcategory           string
+	EstimatedDuration     float64
+	Tags                  []string
+	CoverImageContentType string
 }
 
 func (q *Queries) ListRouteSegments(ctx context.Context, arg ListRouteSegmentsParams) ([]ListRouteSegmentsRow, error) {
@@ -1025,6 +1308,15 @@ func (q *Queries) ListRouteSegments(ctx context.Context, arg ListRouteSegmentsPa
 			&i.Bidirectional,
 			&i.Circular,
 			&i.Dirty,
+			&i.PublicUuid,
+			&i.IsRemote,
+			&i.RemoteIri,
+			&i.RemoteUrl,
+			&i.ApStatusID,
+			&i.Subcategory,
+			&i.EstimatedDuration,
+			&i.Tags,
+			&i.CoverImageContentType,
 		); err != nil {
 			return nil, err
 		}
@@ -1380,67 +1672,96 @@ SET
     total_down = $20,
     bidirectional = $21,
     circular = $22,
-    dirty = $23
+    dirty = $23,
+    is_remote = $24,
+    remote_iri = $25,
+    remote_url = $26,
+    ap_status_id = $27,
+    subcategory = $28,
+    estimated_duration = $29,
+    tags = $30,
+    cover_image = COALESCE($31, cover_image),
+    cover_image_content_type = CASE WHEN $31 IS NOT NULL THEN $32 ELSE cover_image_content_type END
 WHERE id = $1
 RETURNING id, created_at, updated_at, profile_id, category, visibility, description,
     difficulty, geo_address, name, notes, address_string, filename,
     ST_AsEWKT(points)::text AS points_ewkt,
     content, checksum, center, total_distance, min_elevation,
-    max_elevation, total_up, total_down, bidirectional, circular, dirty
+    max_elevation, total_up, total_down, bidirectional, circular, dirty,
+    public_uuid, is_remote, remote_iri, remote_url, ap_status_id,
+    subcategory, estimated_duration, tags, cover_image_content_type
 `
 
 type UpdateRouteSegmentParams struct {
-	ID            int64
-	UpdatedAt     *time.Time
-	Category      *string
-	Visibility    string
-	Description   *string
-	Difficulty    *string
-	GeoAddress    json.RawMessage
-	Name          string
-	Notes         *string
-	AddressString *string
-	Filename      *string
-	Column12      string
-	Content       []byte
-	Checksum      []byte
-	Center        json.RawMessage
-	TotalDistance *float64
-	MinElevation  *float64
-	MaxElevation  *float64
-	TotalUp       *float64
-	TotalDown     *float64
-	Bidirectional *bool
-	Circular      *bool
-	Dirty         *bool
+	ID                    int64
+	UpdatedAt             *time.Time
+	Category              *string
+	Visibility            string
+	Description           *string
+	Difficulty            *string
+	GeoAddress            json.RawMessage
+	Name                  string
+	Notes                 *string
+	AddressString         *string
+	Filename              *string
+	Column12              string
+	Content               []byte
+	Checksum              []byte
+	Center                json.RawMessage
+	TotalDistance         *float64
+	MinElevation          *float64
+	MaxElevation          *float64
+	TotalUp               *float64
+	TotalDown             *float64
+	Bidirectional         *bool
+	Circular              *bool
+	Dirty                 *bool
+	IsRemote              bool
+	RemoteIri             *string
+	RemoteUrl             *string
+	ApStatusID            *int64
+	Subcategory           string
+	EstimatedDuration     float64
+	Tags                  []string
+	CoverImage            []byte
+	CoverImageContentType string
 }
 
 type UpdateRouteSegmentRow struct {
-	ID            int64
-	CreatedAt     *time.Time
-	UpdatedAt     *time.Time
-	ProfileID     int64
-	Category      *string
-	Visibility    string
-	Description   *string
-	Difficulty    *string
-	GeoAddress    json.RawMessage
-	Name          string
-	Notes         *string
-	AddressString *string
-	Filename      *string
-	PointsEwkt    string
-	Content       []byte
-	Checksum      []byte
-	Center        json.RawMessage
-	TotalDistance *float64
-	MinElevation  *float64
-	MaxElevation  *float64
-	TotalUp       *float64
-	TotalDown     *float64
-	Bidirectional *bool
-	Circular      *bool
-	Dirty         *bool
+	ID                    int64
+	CreatedAt             *time.Time
+	UpdatedAt             *time.Time
+	ProfileID             int64
+	Category              *string
+	Visibility            string
+	Description           *string
+	Difficulty            *string
+	GeoAddress            json.RawMessage
+	Name                  string
+	Notes                 *string
+	AddressString         *string
+	Filename              *string
+	PointsEwkt            string
+	Content               []byte
+	Checksum              []byte
+	Center                json.RawMessage
+	TotalDistance         *float64
+	MinElevation          *float64
+	MaxElevation          *float64
+	TotalUp               *float64
+	TotalDown             *float64
+	Bidirectional         *bool
+	Circular              *bool
+	Dirty                 *bool
+	PublicUuid            uuid.UUID
+	IsRemote              bool
+	RemoteIri             *string
+	RemoteUrl             *string
+	ApStatusID            *int64
+	Subcategory           string
+	EstimatedDuration     float64
+	Tags                  []string
+	CoverImageContentType string
 }
 
 func (q *Queries) UpdateRouteSegment(ctx context.Context, arg UpdateRouteSegmentParams) (UpdateRouteSegmentRow, error) {
@@ -1468,6 +1789,15 @@ func (q *Queries) UpdateRouteSegment(ctx context.Context, arg UpdateRouteSegment
 		arg.Bidirectional,
 		arg.Circular,
 		arg.Dirty,
+		arg.IsRemote,
+		arg.RemoteIri,
+		arg.RemoteUrl,
+		arg.ApStatusID,
+		arg.Subcategory,
+		arg.EstimatedDuration,
+		arg.Tags,
+		arg.CoverImage,
+		arg.CoverImageContentType,
 	)
 	var i UpdateRouteSegmentRow
 	err := row.Scan(
@@ -1496,6 +1826,15 @@ func (q *Queries) UpdateRouteSegment(ctx context.Context, arg UpdateRouteSegment
 		&i.Bidirectional,
 		&i.Circular,
 		&i.Dirty,
+		&i.PublicUuid,
+		&i.IsRemote,
+		&i.RemoteIri,
+		&i.RemoteUrl,
+		&i.ApStatusID,
+		&i.Subcategory,
+		&i.EstimatedDuration,
+		&i.Tags,
+		&i.CoverImageContentType,
 	)
 	return i, err
 }

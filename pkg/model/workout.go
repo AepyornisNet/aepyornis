@@ -73,6 +73,10 @@ type Workout struct {
 	Climbs              []WorkoutClimb       `gorm:"constraint:OnDelete:CASCADE" json:"climbs"`           // Auto-detected climbs
 	Locked              bool                 `json:"locked"`                                              // Whether the workout's main attributes should be auto-updated
 	Dirty               bool                 `json:"dirty"`                                               // Whether the workout has been modified and the details should be re-rendered
+	IsRemote            bool                 `json:"is_remote"`                                           // Whether this workout was ingested from a remote federated instance
+	RemoteAPStatusID    *uint64              `json:"remote_ap_status_id,omitempty"`                       // Source ap_statuses row for federated workouts
+	RemoteURL           string               `json:"remote_url,omitempty"`                                // Canonical remote web/object URL
+	RemoteFitURL        string               `json:"remote_fit_url,omitempty"`                            // Remote FIT enclosure URL
 }
 
 func (w *Workout) HasCustomType() bool {

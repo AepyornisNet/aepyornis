@@ -250,6 +250,13 @@ export const routes: Routes = [
               ),
           },
           {
+            path: 'federation',
+            loadComponent: () =>
+              import('./features/admin/pages/federation/federation').then(
+                (m) => m.AdminFederationPage,
+              ),
+          },
+          {
             path: 'security',
             loadComponent: () =>
               import('./features/admin/pages/security/security').then((m) => m.AdminSecurityPage),

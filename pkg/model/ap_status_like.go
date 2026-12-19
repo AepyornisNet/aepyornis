@@ -3,11 +3,11 @@ package model
 type APStatusLike struct {
 	Model
 
-	StatusID uint64    `gorm:"index:idx_ap_status_like_status_profile,unique;not null" json:"status_id"`
-	Status   *APStatus `gorm:"foreignKey:StatusID;references:ID;constraint:OnDelete:CASCADE" json:"-"`
-
-	ProfileID *uint64  `gorm:"index:idx_ap_status_like_status_profile,unique" json:"profile_id,omitempty"`
-	Profile   *Profile `gorm:"foreignKey:ProfileID;constraint:OnDelete:CASCADE" json:"-"`
+	StatusID   uint64    `json:"status_id"`
+	Status     *APStatus `json:"-"`
+	ProfileID  *uint64   `json:"profile_id,omitempty"`
+	Profile    *Profile  `json:"-"`
+	ActivityID string    `json:"activity_id,omitempty"`
 }
 
 func (APStatusLike) TableName() string {

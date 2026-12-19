@@ -18,6 +18,8 @@ type RouteSegmentFilters struct {
 	Bidirectional    *bool                  `query:"bidirectional"`
 	Circular         *bool                  `query:"circular"`
 	Owner            string                 `query:"owner"`
+	OwnerProfileID   *uint64                `query:"-"`
+	Handle           string                 `query:"handle"`
 	OrderBy          string                 `query:"order_by"`
 	OrderDir         string                 `query:"order_dir"`
 	MinLat           *float64               `query:"min_lat"`

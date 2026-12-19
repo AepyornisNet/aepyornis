@@ -13,11 +13,28 @@ import (
 	"github.com/google/uuid"
 )
 
+const countRepliesByRouteSegmentID = `-- name: CountRepliesByRouteSegmentID :one
+SELECT COUNT(*)::bigint
+FROM ap_statuses s
+WHERE s.route_segment_id = $1
+  AND s.status_type = 'reply'
+  AND s.deleted_at IS NULL
+`
+
+func (q *Queries) CountRepliesByRouteSegmentID(ctx context.Context, routeSegmentID *int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countRepliesByRouteSegmentID, routeSegmentID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countRepliesByWorkoutID = `-- name: CountRepliesByWorkoutID :one
 SELECT COUNT(*)::bigint
 FROM ap_statuses s
-JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
-WHERE ow.workout_id = $1 AND s.status_type = 'reply'
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
+WHERE COALESCE(s.workout_id, ow.workout_id) = $1::bigint
+  AND s.status_type = 'reply'
+  AND s.deleted_at IS NULL
 `
 
 func (q *Queries) CountRepliesByWorkoutID(ctx context.Context, workoutID int64) (int64, error) {
@@ -29,13 +46,14 @@ func (q *Queries) CountRepliesByWorkoutID(ctx context.Context, workoutID int64) 
 
 const countRepliesMapByWorkoutIDs = `-- name: CountRepliesMapByWorkoutIDs :many
 SELECT
-    ow.workout_id::bigint AS workout_id,
+    COALESCE(s.workout_id, ow.workout_id)::bigint AS workout_id,
     COUNT(*)::bigint AS reply_count
 FROM ap_statuses s
-JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
-WHERE ow.workout_id = ANY($1::bigint[])
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
+WHERE COALESCE(s.workout_id, ow.workout_id) = ANY($1::bigint[])
   AND s.status_type = 'reply'
-GROUP BY ow.workout_id
+  AND s.deleted_at IS NULL
+GROUP BY COALESCE(s.workout_id, ow.workout_id)
 `
 
 type CountRepliesMapByWorkoutIDsRow struct {
@@ -43,8 +61,8 @@ type CountRepliesMapByWorkoutIDsRow struct {
 	ReplyCount int64
 }
 
-func (q *Queries) CountRepliesMapByWorkoutIDs(ctx context.Context, dollar_1 []int64) ([]CountRepliesMapByWorkoutIDsRow, error) {
-	rows, err := q.db.Query(ctx, countRepliesMapByWorkoutIDs, dollar_1)
+func (q *Queries) CountRepliesMapByWorkoutIDs(ctx context.Context, workoutIds []int64) ([]CountRepliesMapByWorkoutIDsRow, error) {
+	rows, err := q.db.Query(ctx, countRepliesMapByWorkoutIDs, workoutIds)
 	if err != nil {
 		return nil, err
 	}
@@ -65,39 +83,41 @@ func (q *Queries) CountRepliesMapByWorkoutIDs(ctx context.Context, dollar_1 []in
 
 const createAPStatus = `-- name: CreateAPStatus :one
 INSERT INTO ap_statuses (
-    created_at, updated_at, public_uuid, profile_id, ap_status_workout_id,
+    created_at, updated_at, public_uuid, profile_id, workout_id, ap_status_workout_id,
     route_segment_id, status_type, origin, activity_id, object_id,
     in_reply_to_object_id, activity, payload, content, summary,
-    "to", cc, bcc, published_at
+    "to", cc, bcc, published_at, remote_attachment_url
 ) VALUES (
-    $1, $2, $3, $4, $5,
-    $6, $7, $8, $9, $10,
-    $11, $12, $13, $14, $15,
-    $16, $17, $18, $19
+    $1, $2, $3, $4, $5, $6,
+    $7, $8, $9, $10, $11,
+    $12, $13, $14, $15, $16,
+    $17, $18, $19, $20, $21
 )
-RETURNING id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at
+RETURNING id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at, workout_id, deleted_at, remote_attachment_url
 `
 
 type CreateAPStatusParams struct {
-	CreatedAt         *time.Time
-	UpdatedAt         *time.Time
-	PublicUuid        uuid.UUID
-	ProfileID         *int64
-	ApStatusWorkoutID *int64
-	RouteSegmentID    *int64
-	StatusType        string
-	Origin            string
-	ActivityID        string
-	ObjectID          string
-	InReplyToObjectID *string
-	Activity          json.RawMessage
-	Payload           json.RawMessage
-	Content           *string
-	Summary           *string
-	To                json.RawMessage
-	Cc                json.RawMessage
-	Bcc               json.RawMessage
-	PublishedAt       *time.Time
+	CreatedAt           *time.Time
+	UpdatedAt           *time.Time
+	PublicUuid          uuid.UUID
+	ProfileID           *int64
+	WorkoutID           *int64
+	ApStatusWorkoutID   *int64
+	RouteSegmentID      *int64
+	StatusType          string
+	Origin              string
+	ActivityID          string
+	ObjectID            string
+	InReplyToObjectID   *string
+	Activity            json.RawMessage
+	Payload             json.RawMessage
+	Content             *string
+	Summary             *string
+	To                  json.RawMessage
+	Cc                  json.RawMessage
+	Bcc                 json.RawMessage
+	PublishedAt         *time.Time
+	RemoteAttachmentUrl *string
 }
 
 func (q *Queries) CreateAPStatus(ctx context.Context, arg CreateAPStatusParams) (ApStatus, error) {
@@ -106,6 +126,7 @@ func (q *Queries) CreateAPStatus(ctx context.Context, arg CreateAPStatusParams) 
 		arg.UpdatedAt,
 		arg.PublicUuid,
 		arg.ProfileID,
+		arg.WorkoutID,
 		arg.ApStatusWorkoutID,
 		arg.RouteSegmentID,
 		arg.StatusType,
@@ -121,6 +142,7 @@ func (q *Queries) CreateAPStatus(ctx context.Context, arg CreateAPStatusParams) 
 		arg.Cc,
 		arg.Bcc,
 		arg.PublishedAt,
+		arg.RemoteAttachmentUrl,
 	)
 	var i ApStatus
 	err := row.Scan(
@@ -144,6 +166,9 @@ func (q *Queries) CreateAPStatus(ctx context.Context, arg CreateAPStatusParams) 
 		&i.Cc,
 		&i.Bcc,
 		&i.PublishedAt,
+		&i.WorkoutID,
+		&i.DeletedAt,
+		&i.RemoteAttachmentUrl,
 	)
 	return i, err
 }
@@ -162,7 +187,7 @@ func (q *Queries) DeleteAPStatusByObjectID(ctx context.Context, objectID string)
 }
 
 const getAPStatusByActivityID = `-- name: GetAPStatusByActivityID :one
-SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at FROM ap_statuses
+SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at, workout_id, deleted_at, remote_attachment_url FROM ap_statuses
 WHERE activity_id = $1
 `
 
@@ -190,12 +215,15 @@ func (q *Queries) GetAPStatusByActivityID(ctx context.Context, activityID string
 		&i.Cc,
 		&i.Bcc,
 		&i.PublishedAt,
+		&i.WorkoutID,
+		&i.DeletedAt,
+		&i.RemoteAttachmentUrl,
 	)
 	return i, err
 }
 
 const getAPStatusByID = `-- name: GetAPStatusByID :one
-SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at FROM ap_statuses
+SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at, workout_id, deleted_at, remote_attachment_url FROM ap_statuses
 WHERE id = $1
 `
 
@@ -223,12 +251,56 @@ func (q *Queries) GetAPStatusByID(ctx context.Context, id int64) (ApStatus, erro
 		&i.Cc,
 		&i.Bcc,
 		&i.PublishedAt,
+		&i.WorkoutID,
+		&i.DeletedAt,
+		&i.RemoteAttachmentUrl,
+	)
+	return i, err
+}
+
+const getAPStatusByIDAndProfile = `-- name: GetAPStatusByIDAndProfile :one
+SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at, workout_id, deleted_at, remote_attachment_url FROM ap_statuses
+WHERE id = $1 AND profile_id = $2 AND deleted_at IS NULL
+`
+
+type GetAPStatusByIDAndProfileParams struct {
+	ID        int64
+	ProfileID *int64
+}
+
+func (q *Queries) GetAPStatusByIDAndProfile(ctx context.Context, arg GetAPStatusByIDAndProfileParams) (ApStatus, error) {
+	row := q.db.QueryRow(ctx, getAPStatusByIDAndProfile, arg.ID, arg.ProfileID)
+	var i ApStatus
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PublicUuid,
+		&i.ProfileID,
+		&i.ApStatusWorkoutID,
+		&i.RouteSegmentID,
+		&i.StatusType,
+		&i.Origin,
+		&i.ActivityID,
+		&i.ObjectID,
+		&i.InReplyToObjectID,
+		&i.Activity,
+		&i.Payload,
+		&i.Content,
+		&i.Summary,
+		&i.To,
+		&i.Cc,
+		&i.Bcc,
+		&i.PublishedAt,
+		&i.WorkoutID,
+		&i.DeletedAt,
+		&i.RemoteAttachmentUrl,
 	)
 	return i, err
 }
 
 const getAPStatusByObjectID = `-- name: GetAPStatusByObjectID :one
-SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at FROM ap_statuses
+SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at, workout_id, deleted_at, remote_attachment_url FROM ap_statuses
 WHERE object_id = $1
 `
 
@@ -256,15 +328,20 @@ func (q *Queries) GetAPStatusByObjectID(ctx context.Context, objectID string) (A
 		&i.Cc,
 		&i.Bcc,
 		&i.PublishedAt,
+		&i.WorkoutID,
+		&i.DeletedAt,
+		&i.RemoteAttachmentUrl,
 	)
 	return i, err
 }
 
 const getAPStatusByWorkoutID = `-- name: GetAPStatusByWorkoutID :one
-SELECT s.id, s.created_at, s.updated_at, s.public_uuid, s.profile_id, s.ap_status_workout_id, s.route_segment_id, s.status_type, s.origin, s.activity_id, s.object_id, s.in_reply_to_object_id, s.activity, s.payload, s.content, s.summary, s."to", s.cc, s.bcc, s.published_at
+SELECT s.id, s.created_at, s.updated_at, s.public_uuid, s.profile_id, s.ap_status_workout_id, s.route_segment_id, s.status_type, s.origin, s.activity_id, s.object_id, s.in_reply_to_object_id, s.activity, s.payload, s.content, s.summary, s."to", s.cc, s.bcc, s.published_at, s.workout_id, s.deleted_at, s.remote_attachment_url
 FROM ap_statuses s
-JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
-WHERE ow.workout_id = $1
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
+WHERE COALESCE(s.workout_id, ow.workout_id) = $1::bigint
+  AND s.status_type = 'workout'
+  AND s.deleted_at IS NULL
 ORDER BY s.id ASC
 LIMIT 1
 `
@@ -293,28 +370,31 @@ func (q *Queries) GetAPStatusByWorkoutID(ctx context.Context, workoutID int64) (
 		&i.Cc,
 		&i.Bcc,
 		&i.PublishedAt,
+		&i.WorkoutID,
+		&i.DeletedAt,
+		&i.RemoteAttachmentUrl,
 	)
 	return i, err
 }
 
-const listRepliesByWorkoutID = `-- name: ListRepliesByWorkoutID :many
-SELECT s.id, s.created_at, s.updated_at, s.public_uuid, s.profile_id, s.ap_status_workout_id, s.route_segment_id, s.status_type, s.origin, s.activity_id, s.object_id, s.in_reply_to_object_id, s.activity, s.payload, s.content, s.summary, s."to", s.cc, s.bcc, s.published_at
+const listRepliesByRouteSegmentID = `-- name: ListRepliesByRouteSegmentID :many
+SELECT s.id, s.created_at, s.updated_at, s.public_uuid, s.profile_id, s.ap_status_workout_id, s.route_segment_id, s.status_type, s.origin, s.activity_id, s.object_id, s.in_reply_to_object_id, s.activity, s.payload, s.content, s.summary, s."to", s.cc, s.bcc, s.published_at, s.workout_id, s.deleted_at, s.remote_attachment_url
 FROM ap_statuses s
-JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
-WHERE ow.workout_id = $1
+WHERE s.route_segment_id = $1
   AND s.status_type = 'reply'
+  AND s.deleted_at IS NULL
 ORDER BY s.published_at ASC NULLS LAST, s.id ASC
 LIMIT $2 OFFSET $3
 `
 
-type ListRepliesByWorkoutIDParams struct {
-	WorkoutID int64
-	Limit     int32
-	Offset    int32
+type ListRepliesByRouteSegmentIDParams struct {
+	RouteSegmentID *int64
+	Limit          int32
+	Offset         int32
 }
 
-func (q *Queries) ListRepliesByWorkoutID(ctx context.Context, arg ListRepliesByWorkoutIDParams) ([]ApStatus, error) {
-	rows, err := q.db.Query(ctx, listRepliesByWorkoutID, arg.WorkoutID, arg.Limit, arg.Offset)
+func (q *Queries) ListRepliesByRouteSegmentID(ctx context.Context, arg ListRepliesByRouteSegmentIDParams) ([]ApStatus, error) {
+	rows, err := q.db.Query(ctx, listRepliesByRouteSegmentID, arg.RouteSegmentID, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}
@@ -343,6 +423,70 @@ func (q *Queries) ListRepliesByWorkoutID(ctx context.Context, arg ListRepliesByW
 			&i.Cc,
 			&i.Bcc,
 			&i.PublishedAt,
+			&i.WorkoutID,
+			&i.DeletedAt,
+			&i.RemoteAttachmentUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRepliesByWorkoutID = `-- name: ListRepliesByWorkoutID :many
+SELECT s.id, s.created_at, s.updated_at, s.public_uuid, s.profile_id, s.ap_status_workout_id, s.route_segment_id, s.status_type, s.origin, s.activity_id, s.object_id, s.in_reply_to_object_id, s.activity, s.payload, s.content, s.summary, s."to", s.cc, s.bcc, s.published_at, s.workout_id, s.deleted_at, s.remote_attachment_url
+FROM ap_statuses s
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
+WHERE COALESCE(s.workout_id, ow.workout_id) = $3::bigint
+  AND s.status_type = 'reply'
+  AND s.deleted_at IS NULL
+ORDER BY s.published_at ASC NULLS LAST, s.id ASC
+LIMIT $1 OFFSET $2
+`
+
+type ListRepliesByWorkoutIDParams struct {
+	Limit     int32
+	Offset    int32
+	WorkoutID int64
+}
+
+func (q *Queries) ListRepliesByWorkoutID(ctx context.Context, arg ListRepliesByWorkoutIDParams) ([]ApStatus, error) {
+	rows, err := q.db.Query(ctx, listRepliesByWorkoutID, arg.Limit, arg.Offset, arg.WorkoutID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ApStatus{}
+	for rows.Next() {
+		var i ApStatus
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.PublicUuid,
+			&i.ProfileID,
+			&i.ApStatusWorkoutID,
+			&i.RouteSegmentID,
+			&i.StatusType,
+			&i.Origin,
+			&i.ActivityID,
+			&i.ObjectID,
+			&i.InReplyToObjectID,
+			&i.Activity,
+			&i.Payload,
+			&i.Content,
+			&i.Summary,
+			&i.To,
+			&i.Cc,
+			&i.Bcc,
+			&i.PublishedAt,
+			&i.WorkoutID,
+			&i.DeletedAt,
+			&i.RemoteAttachmentUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -357,24 +501,30 @@ func (q *Queries) ListRepliesByWorkoutID(ctx context.Context, arg ListRepliesByW
 const publishAPStatusReply = `-- name: PublishAPStatusReply :exec
 UPDATE ap_statuses
 SET
-    activity_id = $2,
-    object_id = $3,
-    activity = $4,
-    payload = $5,
-    published_at = $6,
+    public_uuid = $2,
+    activity_id = $3,
+    object_id = $4,
+    activity = $5,
+    payload = $6,
+    "to" = $7,
+    cc = $8,
+    published_at = $9,
     origin = 'local',
     status_type = 'reply',
-    profile_id = $7,
-    updated_at = $6
+    profile_id = $10,
+    updated_at = $9
 WHERE id = $1
 `
 
 type PublishAPStatusReplyParams struct {
 	ID          int64
+	PublicUuid  uuid.UUID
 	ActivityID  string
 	ObjectID    string
 	Activity    json.RawMessage
 	Payload     json.RawMessage
+	To          json.RawMessage
+	Cc          json.RawMessage
 	PublishedAt *time.Time
 	ProfileID   *int64
 }
@@ -382,10 +532,13 @@ type PublishAPStatusReplyParams struct {
 func (q *Queries) PublishAPStatusReply(ctx context.Context, arg PublishAPStatusReplyParams) error {
 	_, err := q.db.Exec(ctx, publishAPStatusReply,
 		arg.ID,
+		arg.PublicUuid,
 		arg.ActivityID,
 		arg.ObjectID,
 		arg.Activity,
 		arg.Payload,
+		arg.To,
+		arg.Cc,
 		arg.PublishedAt,
 		arg.ProfileID,
 	)
@@ -393,10 +546,11 @@ func (q *Queries) PublishAPStatusReply(ctx context.Context, arg PublishAPStatusR
 }
 
 const resolveWorkoutIDByObjectOrActivityID = `-- name: ResolveWorkoutIDByObjectOrActivityID :one
-SELECT ow.workout_id::bigint AS workout_id
+SELECT COALESCE(s.workout_id, ow.workout_id)::bigint AS workout_id
 FROM ap_statuses s
-JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
-WHERE s.object_id = $1 OR s.activity_id = $1
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
+WHERE (s.object_id = $1 OR s.activity_id = $1)
+  AND s.deleted_at IS NULL
 LIMIT 1
 `
 
@@ -409,19 +563,20 @@ func (q *Queries) ResolveWorkoutIDByObjectOrActivityID(ctx context.Context, obje
 
 const resolveWorkoutIDFromReplyObjectID = `-- name: ResolveWorkoutIDFromReplyObjectID :one
 WITH RECURSIVE chain AS (
-    SELECT s.id, s.ap_status_workout_id, s.in_reply_to_object_id, 0 AS depth
+    SELECT s.id, s.workout_id, s.ap_status_workout_id, s.in_reply_to_object_id, 0 AS depth
     FROM ap_statuses s
-    WHERE s.object_id = $1 OR s.activity_id = $1
+    WHERE (s.object_id = $1 OR s.activity_id = $1)
+      AND s.deleted_at IS NULL
     UNION ALL
-    SELECT p.id, p.ap_status_workout_id, p.in_reply_to_object_id, c.depth + 1
+    SELECT p.id, p.workout_id, p.ap_status_workout_id, p.in_reply_to_object_id, c.depth + 1
     FROM ap_statuses p
     JOIN chain c ON p.object_id = c.in_reply_to_object_id
-    WHERE c.ap_status_workout_id IS NULL AND c.depth < 10
+    WHERE c.workout_id IS NULL AND c.ap_status_workout_id IS NULL AND c.depth < 10 AND p.deleted_at IS NULL
 )
-SELECT ow.workout_id::bigint AS workout_id
+SELECT COALESCE(c.workout_id, ow.workout_id)::bigint AS workout_id
 FROM chain c
-JOIN ap_outbox_workout ow ON ow.id = c.ap_status_workout_id
-WHERE c.ap_status_workout_id IS NOT NULL
+LEFT JOIN ap_outbox_workout ow ON ow.id = c.ap_status_workout_id
+WHERE COALESCE(c.workout_id, ow.workout_id) IS NOT NULL
 LIMIT 1
 `
 
@@ -430,6 +585,22 @@ func (q *Queries) ResolveWorkoutIDFromReplyObjectID(ctx context.Context, objectI
 	var workout_id int64
 	err := row.Scan(&workout_id)
 	return workout_id, err
+}
+
+const softDeleteAPStatusByID = `-- name: SoftDeleteAPStatusByID :exec
+UPDATE ap_statuses
+SET deleted_at = $2, updated_at = $2
+WHERE id = $1
+`
+
+type SoftDeleteAPStatusByIDParams struct {
+	ID        int64
+	DeletedAt *time.Time
+}
+
+func (q *Queries) SoftDeleteAPStatusByID(ctx context.Context, arg SoftDeleteAPStatusByIDParams) error {
+	_, err := q.db.Exec(ctx, softDeleteAPStatusByID, arg.ID, arg.DeletedAt)
+	return err
 }
 
 const updateAPStatusActivityJSON = `-- name: UpdateAPStatusActivityJSON :exec
@@ -455,32 +626,163 @@ func (q *Queries) UpdateAPStatusActivityJSON(ctx context.Context, arg UpdateAPSt
 	return err
 }
 
+const updateAPStatusFull = `-- name: UpdateAPStatusFull :exec
+UPDATE ap_statuses
+SET
+    activity = $2,
+    payload = $3,
+    content = $4,
+    summary = $5,
+    "to" = $6,
+    cc = $7,
+    updated_at = $8
+WHERE id = $1
+`
+
+type UpdateAPStatusFullParams struct {
+	ID        int64
+	Activity  json.RawMessage
+	Payload   json.RawMessage
+	Content   *string
+	Summary   *string
+	To        json.RawMessage
+	Cc        json.RawMessage
+	UpdatedAt *time.Time
+}
+
+func (q *Queries) UpdateAPStatusFull(ctx context.Context, arg UpdateAPStatusFullParams) error {
+	_, err := q.db.Exec(ctx, updateAPStatusFull,
+		arg.ID,
+		arg.Activity,
+		arg.Payload,
+		arg.Content,
+		arg.Summary,
+		arg.To,
+		arg.Cc,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const updateAPStatusRouteSegmentLink = `-- name: UpdateAPStatusRouteSegmentLink :exec
+UPDATE ap_statuses
+SET route_segment_id = $2,
+    updated_at = $3
+WHERE id = $1
+`
+
+type UpdateAPStatusRouteSegmentLinkParams struct {
+	ID             int64
+	RouteSegmentID *int64
+	UpdatedAt      *time.Time
+}
+
+func (q *Queries) UpdateAPStatusRouteSegmentLink(ctx context.Context, arg UpdateAPStatusRouteSegmentLinkParams) error {
+	_, err := q.db.Exec(ctx, updateAPStatusRouteSegmentLink, arg.ID, arg.RouteSegmentID, arg.UpdatedAt)
+	return err
+}
+
+const updateAPStatusWorkoutLink = `-- name: UpdateAPStatusWorkoutLink :exec
+UPDATE ap_statuses
+SET workout_id = $2,
+    updated_at = $3
+WHERE id = $1
+`
+
+type UpdateAPStatusWorkoutLinkParams struct {
+	ID        int64
+	WorkoutID *int64
+	UpdatedAt *time.Time
+}
+
+func (q *Queries) UpdateAPStatusWorkoutLink(ctx context.Context, arg UpdateAPStatusWorkoutLinkParams) error {
+	_, err := q.db.Exec(ctx, updateAPStatusWorkoutLink, arg.ID, arg.WorkoutID, arg.UpdatedAt)
+	return err
+}
+
 const updateReplyContentByObjectID = `-- name: UpdateReplyContentByObjectID :execrows
 UPDATE ap_statuses
-SET content = $2, summary = $3, payload = $4, activity = $5, updated_at = $6
+SET
+    content = $2,
+    summary = COALESCE($4, summary),
+    payload = COALESCE($5, payload),
+    activity = COALESCE($6, activity),
+    updated_at = $3
 WHERE object_id = $1
+  AND profile_id = $7
+  AND deleted_at IS NULL
 `
 
 type UpdateReplyContentByObjectIDParams struct {
 	ObjectID  string
 	Content   *string
+	UpdatedAt *time.Time
 	Summary   *string
 	Payload   json.RawMessage
 	Activity  json.RawMessage
-	UpdatedAt *time.Time
+	ProfileID *int64
 }
 
 func (q *Queries) UpdateReplyContentByObjectID(ctx context.Context, arg UpdateReplyContentByObjectIDParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateReplyContentByObjectID,
 		arg.ObjectID,
 		arg.Content,
+		arg.UpdatedAt,
 		arg.Summary,
 		arg.Payload,
 		arg.Activity,
-		arg.UpdatedAt,
+		arg.ProfileID,
 	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upgradeLocalWorkoutStatus = `-- name: UpgradeLocalWorkoutStatus :exec
+UPDATE ap_statuses
+SET
+    public_uuid = $2,
+    ap_status_workout_id = $3,
+    activity_id = $4,
+    object_id = $5,
+    activity = $6,
+    payload = $7,
+    content = $8,
+    "to" = $9,
+    cc = $10,
+    published_at = $11,
+    updated_at = $11
+WHERE id = $1
+`
+
+type UpgradeLocalWorkoutStatusParams struct {
+	ID                int64
+	PublicUuid        uuid.UUID
+	ApStatusWorkoutID *int64
+	ActivityID        string
+	ObjectID          string
+	Activity          json.RawMessage
+	Payload           json.RawMessage
+	Content           *string
+	To                json.RawMessage
+	Cc                json.RawMessage
+	PublishedAt       *time.Time
+}
+
+func (q *Queries) UpgradeLocalWorkoutStatus(ctx context.Context, arg UpgradeLocalWorkoutStatusParams) error {
+	_, err := q.db.Exec(ctx, upgradeLocalWorkoutStatus,
+		arg.ID,
+		arg.PublicUuid,
+		arg.ApStatusWorkoutID,
+		arg.ActivityID,
+		arg.ObjectID,
+		arg.Activity,
+		arg.Payload,
+		arg.Content,
+		arg.To,
+		arg.Cc,
+		arg.PublishedAt,
+	)
+	return err
 }

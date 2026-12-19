@@ -51,3 +51,65 @@ func TestProfileRepository_UpsertRemoteAndGet(t *testing.T) {
 	assert.Equal(t, p.ID, updated.ID)
 	assert.Equal(t, "Carol Updated", updated.DisplayName)
 }
+
+func TestProfileRepository_UpsertRemotePersistsKeyAndSharedInbox(t *testing.T) {
+	pool := dbpkg.TestPool(t)
+	injector := do.New(Package)
+	dbpkg.Provide(injector, pool)
+	repo := do.MustInvoke[Profile](injector)
+	ctx := context.Background()
+
+	actorURL := "https://wanderer.example/api/v1/user/alice"
+	domain := "wanderer.example"
+	inbox := "https://wanderer.example/api/v1/user/alice/inbox"
+	initial, err := repo.UpsertRemote(ctx, &model.Profile{
+		Username:    "alice",
+		DisplayName: "Alice",
+		Domain:      &domain,
+		URL:         &actorURL,
+		InboxURL:    &inbox,
+	})
+	require.NoError(t, err)
+
+	sharedInbox := "https://wanderer.example/inbox"
+	keyID := actorURL + "#main-key"
+	updated, err := repo.UpsertRemote(ctx, &model.Profile{
+		Model:          model.Model{ID: initial.ID}, // even if caller passes existing ID, remote fields must update
+		Username:       "alice",
+		DisplayName:    "Alice Updated",
+		Domain:         &domain,
+		URL:            &actorURL,
+		InboxURL:       &inbox,
+		SharedInboxURL: &sharedInbox,
+		PublicKey:      "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A\n-----END PUBLIC KEY-----",
+		KeyID:          &keyID,
+		Summary:        "Trail runner",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, initial.ID, updated.ID)
+	require.NotNil(t, updated.SharedInboxURL)
+	assert.Equal(t, sharedInbox, *updated.SharedInboxURL)
+	assert.Contains(t, updated.PublicKey, "BEGIN PUBLIC KEY")
+	require.NotNil(t, updated.KeyID)
+	assert.Equal(t, keyID, *updated.KeyID)
+	assert.Equal(t, "Trail runner", updated.Summary)
+}
+
+func TestProfileRepository_NoEmptyUsernameCollision(t *testing.T) {
+	pool := dbpkg.TestPool(t)
+	injector := do.New(Package)
+	dbpkg.Provide(injector, pool)
+	repo := do.MustInvoke[Profile](injector)
+	ctx := context.Background()
+
+	u1 := "https://fed.example/users/one"
+	u2 := "https://fed.example/users/two"
+	p1, err := repo.UpsertRemote(ctx, &model.Profile{URL: &u1})
+	require.NoError(t, err)
+	p2, err := repo.UpsertRemote(ctx, &model.Profile{URL: &u2})
+	require.NoError(t, err)
+
+	assert.NotEqual(t, p1.ID, p2.ID)
+	assert.Equal(t, "one", p1.Username)
+	assert.Equal(t, "two", p2.Username)
+}

@@ -5,6 +5,13 @@ import (
 	"time"
 )
 
+const (
+	APDeliveryStatusPending    = "pending"
+	APDeliveryStatusDelivered  = "delivered"
+	APDeliveryStatusFailed     = "failed"
+	APDeliveryStatusDeadLetter = "dead_letter"
+)
+
 type APStatusDelivery struct {
 	Model
 
@@ -14,12 +21,24 @@ type APStatusDelivery struct {
 	ProfileID *uint64  `json:"profile_id"`
 	Profile   *Profile `json:"-"`
 
-	DeliveredAt time.Time `json:"delivered_at"`
+	TargetInboxURL string     `json:"target_inbox_url"`
+	TargetDomain   string     `json:"target_domain"`
+	Status         string     `json:"status"`
+	Attempts       int        `json:"attempts"`
+	HTTPStatus     *int       `json:"http_status,omitempty"`
+	LastError      *string    `json:"last_error,omitempty"`
+	LastAttemptAt  *time.Time `json:"last_attempt_at,omitempty"`
+	NextRetryAt    *time.Time `json:"next_retry_at,omitempty"`
+	DeliveredAt    *time.Time `json:"delivered_at,omitempty"`
 }
 
 func (d *APStatusDelivery) PrepareForCreate() {
-	if d.DeliveredAt.IsZero() {
-		d.DeliveredAt = time.Now().UTC()
+	if d.Status == "" {
+		d.Status = APDeliveryStatusPending
+	}
+	if d.DeliveredAt == nil && d.Status == APDeliveryStatusDelivered {
+		now := time.Now().UTC()
+		d.DeliveredAt = &now
 	}
 }
 

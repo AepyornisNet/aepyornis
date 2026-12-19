@@ -7,12 +7,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/AepyornisNet/aepyornis/pkg/aputil"
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/fsouza/slognil"
-	vocab "github.com/go-ap/activitypub"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
@@ -66,13 +65,13 @@ func TestApInbox_AcceptFollowActivity(t *testing.T) {
 
 	e := echo.New()
 	req := httptest.NewRequest(http.MethodPost, "/ap/users/admin/inbox", bytes.NewReader(payload))
-	req.Header.Set(echo.HeaderContentType, aputil.ContentType)
+	req.Header.Set(echo.HeaderContentType, "application/activity+json")
 
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 	c.SetPath("/ap/users/:username/inbox")
 	c.SetPathValues(echo.PathValues{{Name: "username", Value: "admin"}})
-	c.Set(aputil.RequestingActorContextKey, &aputil.RequestActor{Actor: vocab.Actor{ID: vocab.ID(remoteActorIRI)}})
+	c.Set(activitypub.ActorContextKey, &activitypub.AuthenticatedActor{ActorIRI: remoteActorIRI, Profile: remoteProfile})
 
 	err = ctrl.Inbox(c)
 	require.NoError(t, err)
@@ -107,6 +106,13 @@ func TestApInbox_CreateRemoteWorkoutActivity(t *testing.T) {
 	createTestUser(t, injector, localUser)
 
 	remoteActorIRI := "https://wt-ap2.test/ap/users/admin"
+	remoteDomain := "wt-ap2.test"
+	remoteProfile, pErr := do.MustInvoke[repository.Profile](injector).UpsertRemote(context.Background(), &model.Profile{
+		Username: "admin",
+		Domain:   &remoteDomain,
+		URL:      &remoteActorIRI,
+	})
+	require.NoError(t, pErr)
 	payload := []byte(`{
 		"@context":"https://www.w3.org/ns/activitystreams",
 		"id":"https://wt-ap2.test/ap/users/admin#create-workout-1",
@@ -122,13 +128,13 @@ func TestApInbox_CreateRemoteWorkoutActivity(t *testing.T) {
 
 	e := echo.New()
 	req := httptest.NewRequest(http.MethodPost, "/ap/users/admin/inbox", bytes.NewReader(payload))
-	req.Header.Set(echo.HeaderContentType, aputil.ContentType)
+	req.Header.Set(echo.HeaderContentType, "application/activity+json")
 
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 	c.SetPath("/ap/users/:username/inbox")
 	c.SetPathValues(echo.PathValues{{Name: "username", Value: "admin"}})
-	c.Set(aputil.RequestingActorContextKey, &aputil.RequestActor{Actor: vocab.Actor{ID: vocab.ID(remoteActorIRI)}})
+	c.Set(activitypub.ActorContextKey, &activitypub.AuthenticatedActor{ActorIRI: remoteActorIRI, Profile: remoteProfile})
 
 	err := ctrl.Inbox(c)
 	require.NoError(t, err)

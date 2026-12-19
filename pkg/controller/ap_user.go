@@ -1,11 +1,13 @@
 package controller
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
-	"github.com/AepyornisNet/aepyornis/pkg/aputil"
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
@@ -55,40 +57,27 @@ func (ac *apUserController) GetUser(c *echo.Context) error {
 		return renderApiError(c, http.StatusNotFound, errors.New("username not found"))
 	}
 
+	oc := activitypub.OriginConfig{
+		Host:           ac.cfg.Host,
+		WebRoot:        ac.cfg.WebRoot,
+		FallbackHost:   c.Request().Host,
+		FallbackScheme: "https",
+	}
+
+	accept := strings.ToLower(c.Request().Header.Get("Accept"))
+	if strings.Contains(accept, "text/html") &&
+		!strings.Contains(accept, "application/activity+json") &&
+		!strings.Contains(accept, "application/ld+json") {
+		return c.Redirect(http.StatusFound, oc.LocalProfileURL(username))
+	}
+
 	user, err := ac.userRepo.GetByUsername(c.Request().Context(), username)
 	if err != nil || !user.ActivityPubEnabled() {
 		return renderApiError(c, http.StatusNotFound, errors.New("resource not found"))
 	}
 
-	actorURL, err := ac.actorService.ActorURL(&user.Profile)
-	if err != nil {
-		return renderApiError(c, http.StatusInternalServerError, fmt.Errorf("failed to resolve actor URL: %w", err))
-	}
-
-	person := vocab.Person{
-		Type:              vocab.PersonType,
-		ID:                vocab.ID(actorURL),
-		Name:              vocab.DefaultNaturalLanguage(user.Profile.DisplayName),
-		PreferredUsername: vocab.DefaultNaturalLanguage(user.Profile.Username),
-		Published:         user.CreatedAt.UTC(),
-		Inbox:             vocab.IRI(actorURL + "/inbox"),
-		Outbox:            vocab.IRI(actorURL + "/outbox"),
-		Following:         vocab.IRI(actorURL + "/following"),
-		Followers:         vocab.IRI(actorURL + "/followers"),
-	}
-
-	if user.Profile.PublicKey != "" {
-		person.PublicKey = vocab.PublicKey{
-			ID:           vocab.ID(actorURL + "#main-key"),
-			Owner:        vocab.IRI(actorURL),
-			PublicKeyPem: user.Profile.PublicKey,
-		}
-	}
-
-	resp, err := jsonld.WithContext(
-		jsonld.IRI(vocab.ActivityBaseURI),
-		jsonld.IRI(vocab.SecurityContextURI),
-	).Marshal(person)
+	actorDoc := activitypub.BuildLocalActor(oc, user)
+	resp, err := json.Marshal(actorDoc)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, fmt.Errorf("failed to marshal profile: %w", err))
 	}
@@ -134,29 +123,21 @@ func (ac *apUserController) Following(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, errors.New("invalid page"))
 	}
 	page := query.Page
+	ctx := c.Request().Context()
 
-	following, err := ac.followerRepo.ListApprovedFollowing(c.Request().Context(), targetUser.Profile.ID)
+	totalCount, err := ac.followerRepo.CountApprovedFollowing(ctx, targetUser.Profile.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
+	totalItems := int(totalCount)
 
-	items := make(vocab.ItemCollection, 0, len(following))
-	for _, entry := range following {
-		actorURL, actorErr := ac.actorService.ActorURL(entry.FollowingProfile)
-		if actorErr != nil || actorURL == "" {
-			continue
-		}
-		items = append(items, vocab.IRI(actorURL))
-	}
-
-	followingURL := aputil.LocalActorURL(aputil.LocalActorURLConfig{
+	followingURL := activitypub.OriginConfig{
 		Host:           ac.cfg.Host,
 		WebRoot:        ac.cfg.WebRoot,
 		FallbackHost:   c.Request().Host,
 		FallbackScheme: "https",
-	}, targetUser.Profile.Username) + "/following"
+	}.LocalActorIRI(targetUser.Profile.Username) + "/following"
 
-	totalItems := len(items)
 	collection := vocab.OrderedCollectionNew(vocab.ID(followingURL))
 	collection.TotalItems = uint(totalItems)
 	collection.First = vocab.IRI(followingURL + "?page=1")
@@ -176,16 +157,27 @@ func (ac *apUserController) Following(c *echo.Context) error {
 		return renderActivityPubResponse(c, resp)
 	}
 
-	start := min((page-1)*followersPageSize, totalItems)
-	end := min(start+followersPageSize, totalItems)
+	offset := (page - 1) * followersPageSize
+	following, err := ac.followerRepo.ListApprovedFollowingPaginated(ctx, targetUser.Profile.ID, followersPageSize, offset)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
 
-	pageItems := items[start:end]
+	pageItems := make(vocab.ItemCollection, 0, len(following))
+	for _, entry := range following {
+		actorURL, actorErr := ac.actorService.ActorURL(entry.FollowingProfile)
+		if actorErr != nil || actorURL == "" {
+			continue
+		}
+		pageItems = append(pageItems, vocab.IRI(actorURL))
+	}
+
 	totalPages := (totalItems + followersPageSize - 1) / followersPageSize
 
 	collectionPage := vocab.OrderedCollectionPageNew(collection)
 	collectionPage.ID = vocab.ID(fmt.Sprintf("%s?page=%d", followingURL, page))
 	collectionPage.OrderedItems = pageItems
-	collectionPage.StartIndex = uint(start)
+	collectionPage.StartIndex = uint(min(offset, totalItems))
 
 	if page > 1 {
 		collectionPage.Prev = vocab.IRI(fmt.Sprintf("%s?page=%d", followingURL, page-1))
@@ -228,29 +220,21 @@ func (ac *apUserController) Followers(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, errors.New("invalid page"))
 	}
 	page := query.Page
+	ctx := c.Request().Context()
 
-	followers, err := ac.followerRepo.ListApprovedFollowers(c.Request().Context(), targetUser.Profile.ID)
+	totalCount, err := ac.followerRepo.CountApprovedFollowers(ctx, targetUser.Profile.ID)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
+	totalItems := int(totalCount)
 
-	items := make(vocab.ItemCollection, 0, len(followers))
-	for _, follower := range followers {
-		actorURL, actorErr := ac.actorService.ActorURL(follower.Profile)
-		if actorErr != nil || actorURL == "" {
-			continue
-		}
-		items = append(items, vocab.IRI(actorURL))
-	}
-
-	followersURL := aputil.LocalActorURL(aputil.LocalActorURLConfig{
+	followersURL := activitypub.OriginConfig{
 		Host:           ac.cfg.Host,
 		WebRoot:        ac.cfg.WebRoot,
 		FallbackHost:   c.Request().Host,
 		FallbackScheme: "https",
-	}, targetUser.Profile.Username) + "/followers"
+	}.LocalActorIRI(targetUser.Profile.Username) + "/followers"
 
-	totalItems := len(items)
 	collection := vocab.OrderedCollectionNew(vocab.ID(followersURL))
 	collection.TotalItems = uint(totalItems)
 	collection.First = vocab.IRI(followersURL + "?page=1")
@@ -270,16 +254,27 @@ func (ac *apUserController) Followers(c *echo.Context) error {
 		return renderActivityPubResponse(c, resp)
 	}
 
-	start := min((page-1)*followersPageSize, totalItems)
-	end := min(start+followersPageSize, totalItems)
+	offset := (page - 1) * followersPageSize
+	followers, err := ac.followerRepo.ListApprovedFollowersPaginated(ctx, targetUser.Profile.ID, followersPageSize, offset)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
 
-	pageItems := items[start:end]
+	pageItems := make(vocab.ItemCollection, 0, len(followers))
+	for _, follower := range followers {
+		actorURL, actorErr := ac.actorService.ActorURL(follower.Profile)
+		if actorErr != nil || actorURL == "" {
+			continue
+		}
+		pageItems = append(pageItems, vocab.IRI(actorURL))
+	}
+
 	totalPages := (totalItems + followersPageSize - 1) / followersPageSize
 
 	collectionPage := vocab.OrderedCollectionPageNew(collection)
 	collectionPage.ID = vocab.ID(fmt.Sprintf("%s?page=%d", followersURL, page))
 	collectionPage.OrderedItems = pageItems
-	collectionPage.StartIndex = uint(start)
+	collectionPage.StartIndex = uint(min(offset, totalItems))
 
 	if page > 1 {
 		collectionPage.Prev = vocab.IRI(fmt.Sprintf("%s?page=%d", followersURL, page-1))

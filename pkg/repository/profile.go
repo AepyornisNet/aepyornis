@@ -19,6 +19,8 @@ type Profile interface {
 	GetByUsername(ctx context.Context, username, domain string) (*model.Profile, error)
 	Save(ctx context.Context, profile *model.Profile) error
 	UpsertRemote(ctx context.Context, profile *model.Profile) (*model.Profile, error)
+	ListRemoteByDomain(ctx context.Context, domain string, limit, offset int) ([]model.Profile, error)
+	UpdatePublicKey(ctx context.Context, profileID uint64, publicKey, keyID string, fetchedAt time.Time) error
 	MarkWorkoutsDirty(ctx context.Context, profileID uint64) error
 }
 
@@ -100,7 +102,7 @@ func (r *profileRepository) Save(ctx context.Context, profile *model.Profile) er
 }
 
 func (r *profileRepository) UpsertRemote(ctx context.Context, profile *model.Profile) (*model.Profile, error) {
-	if profile != nil && (profile.ID != 0 || profile.IsLocal()) {
+	if profile != nil && profile.IsLocal() {
 		return profile, nil
 	}
 	if err := profile.ValidateRemoteUpsert(); err != nil {
@@ -155,64 +157,119 @@ func (r *profileRepository) MarkWorkoutsDirty(ctx context.Context, profileID uin
 	}))
 }
 
+func (r *profileRepository) ListRemoteByDomain(ctx context.Context, domain string, limit, offset int) ([]model.Profile, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	d := strings.TrimSpace(domain)
+	rows, err := r.queries.ListRemoteProfilesByDomain(ctx, sqlc.ListRemoteProfilesByDomainParams{
+		Domain: &d,
+		Limit:  int32(limit),
+		Offset: int32(offset),
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	out := make([]model.Profile, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, *mapProfileFromSQLC(row))
+	}
+	return out, nil
+}
+
+func (r *profileRepository) UpdatePublicKey(ctx context.Context, profileID uint64, publicKey, keyID string, fetchedAt time.Time) error {
+	if profileID == 0 || strings.TrimSpace(publicKey) == "" {
+		return ErrInvalidInput
+	}
+	return mapDBError(r.queries.UpdateProfilePublicKey(ctx, sqlc.UpdateProfilePublicKeyParams{
+		ID:                 uint64ToInt64(profileID),
+		PublicKey:          ptrString(publicKey),
+		Column3:            keyID,
+		PublicKeyFetchedAt: &fetchedAt,
+	}))
+}
+
 func findExistingRemoteProfileSQLC(ctx context.Context, q *sqlc.Queries, p *model.Profile) (*model.Profile, error) {
 	if p.URL != nil && strings.TrimSpace(*p.URL) != "" {
 		u := strings.TrimSpace(*p.URL)
 		row, err := q.GetProfileByURL(ctx, &u)
+		if err == nil {
+			return mapProfileFromSQLC(row), nil
+		}
+		if !errors.Is(mapDBError(err), ErrNotFound) {
+			return nil, mapDBError(err)
+		}
+	}
+
+	if strings.TrimSpace(p.Username) != "" && p.Domain != nil && strings.TrimSpace(*p.Domain) != "" {
+		d := strings.TrimSpace(*p.Domain)
+		row, err := q.GetProfileByUsernameAndDomain(ctx, sqlc.GetProfileByUsernameAndDomainParams{
+			Username: strings.TrimSpace(p.Username),
+			Domain:   &d,
+		})
 		if err != nil {
 			return nil, mapDBError(err)
 		}
 		return mapProfileFromSQLC(row), nil
 	}
 
-	d := strings.TrimSpace(derefString(p.Domain))
-	row, err := q.GetProfileByUsernameAndDomain(ctx, sqlc.GetProfileByUsernameAndDomainParams{
-		Username: strings.TrimSpace(p.Username),
-		Domain:   &d,
-	})
-	if err != nil {
-		return nil, mapDBError(err)
-	}
-	return mapProfileFromSQLC(row), nil
+	return nil, ErrNotFound
 }
 
 func profileCreateParams(p *model.Profile, now time.Time) sqlc.CreateProfileParams {
 	return sqlc.CreateProfileParams{
-		CreatedAt:       &now,
-		UpdatedAt:       &now,
-		UserID:          uint64PtrToInt64Ptr(p.UserID),
-		Local:           ptrBool(p.Local),
-		Username:        p.Username,
-		Domain:          p.Domain,
-		DisplayName:     p.DisplayName,
-		Birthdate:       modelDatePtrToTimePtr(p.Birthdate),
-		Url:             p.URL,
-		InboxUrl:        p.InboxURL,
-		OutboxUrl:       p.OutboxURL,
-		FollowersUrl:    p.FollowersURL,
-		AvatarRemoteUrl: p.AvatarRemoteURL,
-		PublicKey:       ptrString(p.PublicKey),
-		PrivateKey:      ptrString(p.PrivateKey),
+		CreatedAt:                 &now,
+		UpdatedAt:                 &now,
+		UserID:                    uint64PtrToInt64Ptr(p.UserID),
+		Local:                     ptrBool(p.Local),
+		Username:                  p.Username,
+		Domain:                    p.Domain,
+		DisplayName:               p.DisplayName,
+		Birthdate:                 modelDatePtrToTimePtr(p.Birthdate),
+		Url:                       p.URL,
+		InboxUrl:                  p.InboxURL,
+		OutboxUrl:                 p.OutboxURL,
+		FollowersUrl:              p.FollowersURL,
+		SharedInboxUrl:            p.SharedInboxURL,
+		FollowingUrl:              p.FollowingURL,
+		Summary:                   p.Summary,
+		AvatarRemoteUrl:           p.AvatarRemoteURL,
+		PublicKey:                 ptrString(p.PublicKey),
+		PrivateKey:                ptrString(p.PrivateKey),
+		KeyID:                     p.KeyID,
+		ManuallyApprovesFollowers: p.ManuallyApprovesFollowers,
+		LastFetchedAt:             p.LastFetchedAt,
+		PublicKeyFetchedAt:        p.PublicKeyFetchedAt,
 	}
 }
 
 func profileUpdateParams(p *model.Profile, now time.Time) sqlc.UpdateProfileParams {
 	return sqlc.UpdateProfileParams{
-		ID:              uint64ToInt64(p.ID),
-		UpdatedAt:       &now,
-		UserID:          uint64PtrToInt64Ptr(p.UserID),
-		Local:           ptrBool(p.Local),
-		Username:        p.Username,
-		Domain:          p.Domain,
-		DisplayName:     p.DisplayName,
-		Birthdate:       modelDatePtrToTimePtr(p.Birthdate),
-		Url:             p.URL,
-		InboxUrl:        p.InboxURL,
-		OutboxUrl:       p.OutboxURL,
-		FollowersUrl:    p.FollowersURL,
-		AvatarRemoteUrl: p.AvatarRemoteURL,
-		PublicKey:       ptrString(p.PublicKey),
-		PrivateKey:      ptrString(p.PrivateKey),
+		ID:                        uint64ToInt64(p.ID),
+		UpdatedAt:                 &now,
+		UserID:                    uint64PtrToInt64Ptr(p.UserID),
+		Local:                     ptrBool(p.Local),
+		Username:                  p.Username,
+		Domain:                    p.Domain,
+		DisplayName:               p.DisplayName,
+		Birthdate:                 modelDatePtrToTimePtr(p.Birthdate),
+		Url:                       p.URL,
+		InboxUrl:                  p.InboxURL,
+		OutboxUrl:                 p.OutboxURL,
+		FollowersUrl:              p.FollowersURL,
+		SharedInboxUrl:            p.SharedInboxURL,
+		FollowingUrl:              p.FollowingURL,
+		Summary:                   p.Summary,
+		AvatarRemoteUrl:           p.AvatarRemoteURL,
+		PublicKey:                 ptrString(p.PublicKey),
+		PrivateKey:                ptrString(p.PrivateKey),
+		KeyID:                     p.KeyID,
+		ManuallyApprovesFollowers: p.ManuallyApprovesFollowers,
+		LastFetchedAt:             p.LastFetchedAt,
+		PublicKeyFetchedAt:        p.PublicKeyFetchedAt,
 	}
 }
 
@@ -223,18 +280,25 @@ func mapProfileFromSQLC(row sqlc.Profile) *model.Profile {
 			CreatedAt: derefTime(row.CreatedAt),
 			UpdatedAt: derefTime(row.UpdatedAt),
 		},
-		UserID:          int64PtrToUint64Ptr(row.UserID),
-		Local:           derefBool(row.Local),
-		Username:        row.Username,
-		Domain:          row.Domain,
-		DisplayName:     row.DisplayName,
-		Birthdate:       timePtrToModelDatePtr(row.Birthdate),
-		URL:             row.Url,
-		InboxURL:        row.InboxUrl,
-		OutboxURL:       row.OutboxUrl,
-		FollowersURL:    row.FollowersUrl,
-		AvatarRemoteURL: row.AvatarRemoteUrl,
-		PublicKey:       derefString(row.PublicKey),
-		PrivateKey:      derefString(row.PrivateKey),
+		UserID:                    int64PtrToUint64Ptr(row.UserID),
+		Local:                     derefBool(row.Local),
+		Username:                  row.Username,
+		Domain:                    row.Domain,
+		DisplayName:               row.DisplayName,
+		Birthdate:                 timePtrToModelDatePtr(row.Birthdate),
+		URL:                       row.Url,
+		InboxURL:                  row.InboxUrl,
+		OutboxURL:                 row.OutboxUrl,
+		FollowersURL:              row.FollowersUrl,
+		SharedInboxURL:            row.SharedInboxUrl,
+		FollowingURL:              row.FollowingUrl,
+		Summary:                   row.Summary,
+		AvatarRemoteURL:           row.AvatarRemoteUrl,
+		PublicKey:                 derefString(row.PublicKey),
+		PrivateKey:                derefString(row.PrivateKey),
+		KeyID:                     row.KeyID,
+		ManuallyApprovesFollowers: row.ManuallyApprovesFollowers,
+		LastFetchedAt:             row.LastFetchedAt,
+		PublicKeyFetchedAt:        row.PublicKeyFetchedAt,
 	}
 }

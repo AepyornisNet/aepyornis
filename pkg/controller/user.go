@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -9,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AepyornisNet/aepyornis/pkg/aputil"
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
@@ -17,6 +18,7 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	vocab "github.com/go-ap/activitypub"
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cast"
@@ -39,21 +41,27 @@ type userController struct {
 	cfg          *config.Config
 	apProfileSvc service.ActivityPubProfileService
 	actorService service.ActivityPubActorService
+	deliverySvc  service.ActivityPubDeliveryService
 	logger       *slog.Logger
 	notify       service.NotificationService
 	followerRepo repository.Follower
+	modRepo      repository.APModeration
 	statsRepo    repository.Statistics
 	userRepo     repository.User
 }
 
 func NewUserController(injector do.Injector) UserController {
+	deliverySvc, _ := do.Invoke[service.ActivityPubDeliveryService](injector)
+	modRepo, _ := do.Invoke[repository.APModeration](injector)
 	return &userController{
 		cfg:          do.MustInvoke[*config.Config](injector),
 		logger:       do.MustInvoke[*slog.Logger](injector),
 		apProfileSvc: do.MustInvoke[service.ActivityPubProfileService](injector),
 		actorService: do.MustInvoke[service.ActivityPubActorService](injector),
+		deliverySvc:  deliverySvc,
 		notify:       do.MustInvoke[service.NotificationService](injector),
 		followerRepo: do.MustInvoke[repository.Follower](injector),
+		modRepo:      modRepo,
 		statsRepo:    do.MustInvoke[repository.Statistics](injector),
 		userRepo:     do.MustInvoke[repository.User](injector),
 	}
@@ -635,12 +643,23 @@ func (uc *userController) FollowUserByHandle(c *echo.Context) error {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
+	followStatus := model.FollowerStatePending
+	if !targetUser.ManuallyApprovesFollowers && !following.Approved {
+		if approved, aErr := uc.followerRepo.ApproveFollowerRequest(c.Request().Context(), targetUser.Profile.ID, following.ID); aErr == nil && approved != nil {
+			following = approved
+		}
+	}
+	if following.Approved {
+		followStatus = model.FollowerStateApproved
+	}
+
 	summary, err := uc.buildFollowSummaryResponse(c, targetUser, following.Approved)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
+	summary.FollowStatus = followStatus
 
-	if targetUser != nil {
+	if targetUser != nil && !following.Approved {
 		if err := uc.notify.Send(c.Request().Context(), targetUser, notification.NewFollowRequest(viewer.Profile.DisplayName)); err != nil {
 			uc.logger.Error("Failed to send notification", "error", err)
 		}
@@ -725,7 +744,7 @@ func (uc *userController) UnfollowUserByHandle(c *echo.Context) error {
 }
 
 func (uc *userController) parseHandleWithHost(c *echo.Context, handle string) (string, string, bool, error) {
-	username, host, err := aputil.ParseActorHandle(handle)
+	username, host, err := activitypub.ParseActorHandle(handle)
 	if err != nil {
 		return "", "", false, repository.ErrNotFound
 	}
@@ -751,67 +770,77 @@ func (uc *userController) buildRemoteProfileSummary(
 	viewer *model.User,
 	username, host string,
 ) (dto.ActivityPubProfileSummaryResponse, int, error) {
-	actorIRI, err := aputil.ResolveActorIRIFromWebFinger(c.Request().Context(), username, host)
-	if err != nil {
+	ctx := c.Request().Context()
+	remoteProfile, err := uc.apProfileSvc.GetByHandleOrIRI(ctx, fmt.Sprintf("@%s@%s", username, host))
+	if err != nil || remoteProfile == nil {
 		return dto.ActivityPubProfileSummaryResponse{}, http.StatusNotFound, err
 	}
 
-	actor, err := aputil.LoadRemoteActor(c.Request().Context(), actorIRI)
-	if err != nil {
-		return dto.ActivityPubProfileSummaryResponse{}, http.StatusNotFound, err
+	actorURL := remoteProfile.ActorURL()
+	var viewerProfileID uint64
+	viewerIsAdmin := false
+	if viewer != nil {
+		viewerProfileID = viewer.Profile.ID
+		viewerIsAdmin = viewer.Admin
 	}
+	postsCount, _ := uc.statsRepo.CountVisibleWorkouts(ctx, remoteProfile.ID, viewerProfileID, viewerIsAdmin)
+	followersCount, _ := uc.followerRepo.CountApprovedFollowers(ctx, remoteProfile.ID)
+	followingCount, _ := uc.followerRepo.CountApprovedFollowing(ctx, remoteProfile.ID)
 
-	actorURL := actorIRI
-	if actor != nil && actor.ID != "" {
-		actorURL = actor.ID.String()
+	name := strings.TrimSpace(remoteProfile.DisplayName)
+	if name == "" {
+		name = username
 	}
-
-	remoteProfile, err := uc.apProfileSvc.GetByActorIRI(c.Request().Context(), actorURL)
-	if err != nil {
-		return dto.ActivityPubProfileSummaryResponse{}, http.StatusNotFound, err
-	}
-
-	followersCount, _ := aputil.LoadCollectionTotalItems(c.Request().Context(), itemIRIString(actor.Followers))
-	followingCount, _ := aputil.LoadCollectionTotalItems(c.Request().Context(), itemIRIString(actor.Following))
-	postsCount, _ := aputil.LoadCollectionTotalItems(c.Request().Context(), itemIRIString(actor.Outbox))
-
-	name := username
-	if actor != nil && actor.Name.String() != "" {
-		name = actor.Name.String()
-	}
-
-	memberSince := time.Time{}
-	if actor != nil {
-		memberSince = actor.Published
-	}
-
-	iconURL := actorIconURL(actor)
-	if iconURL == "" && remoteProfile.AvatarRemoteURL != nil {
+	memberSince := remoteProfile.CreatedAt
+	iconURL := ""
+	if remoteProfile.AvatarRemoteURL != nil {
 		iconURL = *remoteProfile.AvatarRemoteURL
 	}
 
 	isFollowing := false
+	followStatus := "none"
 	if viewer != nil && !viewer.IsAnonymous() {
-		isFollowing, err = uc.followerRepo.IsFollowingActive(c.Request().Context(), viewer.Profile.ID, remoteProfile.ID)
-		if err != nil {
-			return dto.ActivityPubProfileSummaryResponse{}, http.StatusInternalServerError, err
+		approved, aErr := uc.followerRepo.IsFollowingApproved(ctx, viewer.Profile.ID, remoteProfile.ID)
+		if aErr != nil {
+			return dto.ActivityPubProfileSummaryResponse{}, http.StatusInternalServerError, aErr
+		}
+		if approved {
+			isFollowing = true
+			followStatus = model.FollowerStateApproved
+		} else if active, actErr := uc.followerRepo.IsFollowingActive(ctx, viewer.Profile.ID, remoteProfile.ID); actErr == nil && active {
+			isFollowing = true
+			followStatus = model.FollowerStatePending
 		}
 	}
 
+	bio := remoteProfile.Summary
+	remoteURL := actorURL
+	if remoteProfile.URL != nil && *remoteProfile.URL != "" {
+		remoteURL = *remoteProfile.URL
+	}
+	isBlocked, isMuted := uc.viewerBlockStatus(ctx, viewer, remoteProfile.ID)
+
 	return dto.ActivityPubProfileSummaryResponse{
-		ID:             0,
-		Username:       username,
-		Name:           name,
-		Handle:         fmt.Sprintf("@%s@%s", username, host),
-		ActorURL:       actorURL,
-		IconURL:        iconURL,
-		IsExternal:     true,
-		IsOwn:          false,
-		IsFollowing:    isFollowing,
-		PostsCount:     postsCount,
-		FollowersCount: followersCount,
-		FollowingCount: followingCount,
-		MemberSince:    memberSince,
+		ID:                        remoteProfile.ID,
+		Username:                  username,
+		Name:                      name,
+		Handle:                    fmt.Sprintf("@%s@%s", username, host),
+		ActorURL:                  actorURL,
+		ActorIRI:                  actorURL,
+		RemoteURL:                 remoteURL,
+		Bio:                       bio,
+		IconURL:                   iconURL,
+		IsExternal:                true,
+		IsOwn:                     false,
+		IsFollowing:               isFollowing,
+		FollowStatus:              followStatus,
+		IsBlocked:                 isBlocked,
+		IsMuted:                   isMuted,
+		ManuallyApprovesFollowers: remoteProfile.ManuallyApprovesFollowers,
+		PostsCount:                postsCount,
+		FollowersCount:            followersCount,
+		FollowingCount:            followingCount,
+		MemberSince:               memberSince,
 	}, http.StatusOK, nil
 }
 
@@ -825,79 +854,66 @@ func (uc *userController) followRemoteUserByHandle(c *echo.Context, handle strin
 		return renderApiError(c, http.StatusBadRequest, errors.New("activitypub must be enabled to follow users"))
 	}
 
-	username, host, _, err := uc.parseHandleWithHost(c, handle)
+	ctx := c.Request().Context()
+	remoteProfile, err := uc.apProfileSvc.GetByHandleOrIRI(ctx, handle)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
-	actorIRI, err := aputil.ResolveActorIRIFromWebFinger(c.Request().Context(), username, host)
-	if err != nil {
-		return renderApiError(c, http.StatusNotFound, err)
-	}
-
-	actor, err := aputil.LoadRemoteActor(c.Request().Context(), actorIRI)
-	if err != nil {
-		return renderApiError(c, http.StatusNotFound, err)
-	}
-
-	inbox := itemIRIString(actor.Inbox)
-	if inbox == "" {
+	actorIRI := remoteProfile.ActorURL()
+	if actorIRI == "" || remoteProfile.InboxURL == nil || strings.TrimSpace(*remoteProfile.InboxURL) == "" {
 		return renderApiError(c, http.StatusBadRequest, errors.New("remote actor inbox not found"))
 	}
 
-	viewerActorIRI := uc.localActorIRI(c, viewer)
-	if actorIRI == viewerActorIRI {
+	oc := activitypub.OriginConfig{
+		Host:           uc.cfg.Host,
+		WebRoot:        uc.cfg.WebRoot,
+		FallbackHost:   c.Request().Host,
+		FallbackScheme: "https",
+	}
+	viewerActorIRI := oc.LocalActorIRI(viewer.Profile.Username)
+	if strings.EqualFold(actorIRI, viewerActorIRI) {
 		return renderApiError(c, http.StatusBadRequest, errors.New("cannot follow yourself"))
 	}
 
-	remoteProfile, err := uc.apProfileSvc.GetByActorIRI(c.Request().Context(), actorIRI)
-	if err != nil {
-		return renderApiError(c, http.StatusNotFound, err)
-	}
-
-	if _, err := uc.followerRepo.UpsertFollowingRequest(c.Request().Context(), viewer.Profile.ID, remoteProfile); err != nil {
+	followActivityID := oc.Origin() + "/ap/activities/" + uuid.NewString()
+	if _, err := uc.followerRepo.UpsertFollowingRequestWithActivity(ctx, viewer.Profile.ID, remoteProfile, followActivityID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	if err := uc.actorService.SendFollow(c.Request().Context(), &viewer.Profile, inbox, actorIRI); err != nil {
-		return renderApiError(c, http.StatusBadGateway, err)
+	if uc.deliverySvc != nil {
+		followDoc := activitypub.NewFollowActivity(followActivityID, viewerActorIRI, actorIRI)
+		if raw, mErr := json.Marshal(followDoc); mErr == nil {
+			pid := remoteProfile.ID
+			if err := uc.deliverySvc.EnqueueDirectActivity(ctx, viewer, &pid, *remoteProfile.InboxURL, raw); err != nil {
+				return renderApiError(c, http.StatusInternalServerError, err)
+			}
+		}
 	}
 
-	followersCount, _ := aputil.LoadCollectionTotalItems(c.Request().Context(), itemIRIString(actor.Followers))
-	followingCount, _ := aputil.LoadCollectionTotalItems(c.Request().Context(), itemIRIString(actor.Following))
-	postsCount, _ := aputil.LoadCollectionTotalItems(c.Request().Context(), itemIRIString(actor.Outbox))
-
-	name := username
-	if actor != nil && actor.Name.String() != "" {
-		name = actor.Name.String()
+	domain := ""
+	if remoteProfile.Domain != nil {
+		domain = *remoteProfile.Domain
+	}
+	iconURL := ""
+	if remoteProfile.AvatarRemoteURL != nil {
+		iconURL = *remoteProfile.AvatarRemoteURL
 	}
 
-	memberSince := time.Time{}
-	if actor != nil {
-		memberSince = actor.Published
-	}
-
-	iconURL := actorIconURL(actor)
-
-	resp := dto.Response[dto.ActivityPubProfileSummaryResponse]{
+	return c.JSON(http.StatusOK, dto.Response[dto.ActivityPubProfileSummaryResponse]{
 		Results: dto.ActivityPubProfileSummaryResponse{
-			ID:             0,
-			Username:       username,
-			Name:           name,
-			Handle:         fmt.Sprintf("@%s@%s", username, host),
-			ActorURL:       actorIRI,
-			IconURL:        iconURL,
-			IsExternal:     true,
-			IsOwn:          false,
-			IsFollowing:    true,
-			PostsCount:     postsCount,
-			FollowersCount: followersCount,
-			FollowingCount: followingCount,
-			MemberSince:    memberSince,
+			ID:           remoteProfile.ID,
+			Username:     remoteProfile.Username,
+			Name:         remoteProfile.DisplayName,
+			Handle:       fmt.Sprintf("@%s@%s", remoteProfile.Username, domain),
+			ActorURL:     actorIRI,
+			IconURL:      iconURL,
+			IsExternal:   true,
+			IsOwn:        false,
+			IsFollowing:  true,
+			FollowStatus: model.FollowerStatePending,
 		},
-	}
-
-	return c.JSON(http.StatusOK, resp)
+	})
 }
 
 func (uc *userController) unfollowRemoteUserByHandle(c *echo.Context, handle string) error {
@@ -910,74 +926,60 @@ func (uc *userController) unfollowRemoteUserByHandle(c *echo.Context, handle str
 		return renderApiError(c, http.StatusBadRequest, errors.New("activitypub must be enabled to unfollow users"))
 	}
 
-	username, host, _, err := uc.parseHandleWithHost(c, handle)
+	ctx := c.Request().Context()
+	remoteProfile, err := uc.apProfileSvc.GetByHandleOrIRI(ctx, handle)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
-	actorIRI, err := aputil.ResolveActorIRIFromWebFinger(c.Request().Context(), username, host)
-	if err != nil {
-		return renderApiError(c, http.StatusNotFound, err)
-	}
-
-	actor, err := aputil.LoadRemoteActor(c.Request().Context(), actorIRI)
-	if err != nil {
-		return renderApiError(c, http.StatusNotFound, err)
-	}
-
-	inbox := itemIRIString(actor.Inbox)
-	if inbox == "" {
-		return renderApiError(c, http.StatusBadRequest, errors.New("remote actor inbox not found"))
-	}
-
-	if err := uc.actorService.SendUndoFollow(c.Request().Context(), &viewer.Profile, inbox, actorIRI); err != nil {
-		return renderApiError(c, http.StatusBadGateway, err)
-	}
-
-	remoteProfile, err := uc.apProfileSvc.GetByActorIRI(c.Request().Context(), actorIRI)
-	if err != nil {
-		return renderApiError(c, http.StatusNotFound, err)
-	}
-
-	if err := uc.followerRepo.DeleteFollowing(c.Request().Context(), viewer.Profile.ID, remoteProfile.ID); err != nil {
+	// Delete local follow row first so dead/unreachable servers can always be unfollowed.
+	if err := uc.followerRepo.DeleteFollowing(ctx, viewer.Profile.ID, remoteProfile.ID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	followersCount, _ := aputil.LoadCollectionTotalItems(c.Request().Context(), itemIRIString(actor.Followers))
-	followingCount, _ := aputil.LoadCollectionTotalItems(c.Request().Context(), itemIRIString(actor.Following))
-	postsCount, _ := aputil.LoadCollectionTotalItems(c.Request().Context(), itemIRIString(actor.Outbox))
-
-	name := username
-	if actor != nil && actor.Name.String() != "" {
-		name = actor.Name.String()
+	if uc.deliverySvc != nil && remoteProfile.InboxURL != nil && strings.TrimSpace(*remoteProfile.InboxURL) != "" {
+		oc := activitypub.OriginConfig{
+			Host:           uc.cfg.Host,
+			WebRoot:        uc.cfg.WebRoot,
+			FallbackHost:   c.Request().Host,
+			FallbackScheme: "https",
+		}
+		viewerActorIRI := oc.LocalActorIRI(viewer.Profile.Username)
+		undoDoc := activitypub.NewUndoFollowActivity(
+			oc.Origin()+"/ap/activities/"+uuid.NewString(),
+			viewerActorIRI,
+			"",
+			remoteProfile.ActorURL(),
+		)
+		if raw, mErr := json.Marshal(undoDoc); mErr == nil {
+			pid := remoteProfile.ID
+			_ = uc.deliverySvc.EnqueueDirectActivity(ctx, viewer, &pid, *remoteProfile.InboxURL, raw)
+		}
 	}
 
-	memberSince := time.Time{}
-	if actor != nil {
-		memberSince = actor.Published
+	domain := ""
+	if remoteProfile.Domain != nil {
+		domain = *remoteProfile.Domain
+	}
+	iconURL := ""
+	if remoteProfile.AvatarRemoteURL != nil {
+		iconURL = *remoteProfile.AvatarRemoteURL
 	}
 
-	iconURL := actorIconURL(actor)
-
-	resp := dto.Response[dto.ActivityPubProfileSummaryResponse]{
+	return c.JSON(http.StatusOK, dto.Response[dto.ActivityPubProfileSummaryResponse]{
 		Results: dto.ActivityPubProfileSummaryResponse{
-			ID:             0,
-			Username:       username,
-			Name:           name,
-			Handle:         fmt.Sprintf("@%s@%s", username, host),
-			ActorURL:       actorIRI,
-			IconURL:        iconURL,
-			IsExternal:     true,
-			IsOwn:          false,
-			IsFollowing:    false,
-			PostsCount:     postsCount,
-			FollowersCount: followersCount,
-			FollowingCount: followingCount,
-			MemberSince:    memberSince,
+			ID:           remoteProfile.ID,
+			Username:     remoteProfile.Username,
+			Name:         remoteProfile.DisplayName,
+			Handle:       fmt.Sprintf("@%s@%s", remoteProfile.Username, domain),
+			ActorURL:     remoteProfile.ActorURL(),
+			IconURL:      iconURL,
+			IsExternal:   true,
+			IsOwn:        false,
+			IsFollowing:  false,
+			FollowStatus: "none",
 		},
-	}
-
-	return c.JSON(http.StatusOK, resp)
+	})
 }
 
 func (uc *userController) isLocalHost(c *echo.Context, host string) bool {
@@ -1047,28 +1049,67 @@ func (uc *userController) buildLocalProfileSummary(
 	}
 
 	isFollowing := false
+	followStatus := "none"
 	if viewer.ID != targetUser.ID {
 		isFollowing, err = uc.followerRepo.IsFollowingApproved(c.Request().Context(), viewer.Profile.ID, targetUser.Profile.ID)
 		if err != nil {
 			return dto.ActivityPubProfileSummaryResponse{}, err
 		}
+		if isFollowing {
+			followStatus = model.FollowerStateApproved
+		} else if active, actErr := uc.followerRepo.IsFollowingActive(c.Request().Context(), viewer.Profile.ID, targetUser.Profile.ID); actErr == nil && active {
+			isFollowing = true
+			followStatus = model.FollowerStatePending
+		}
+	}
+	isBlocked, isMuted := uc.viewerBlockStatus(c.Request().Context(), viewer, targetUser.Profile.ID)
+	bio := targetUser.Bio
+	if bio == "" {
+		bio = targetUser.Profile.Summary
 	}
 
 	return dto.ActivityPubProfileSummaryResponse{
-		ID:             targetUser.ID,
-		Username:       targetUser.Profile.Username,
-		Name:           targetUser.Profile.DisplayName,
-		Handle:         uc.renderHandle(c, targetUser.Profile.Username),
-		ActorURL:       targetActorIRI,
-		IconURL:        "",
-		IsExternal:     false,
-		IsOwn:          viewer.ID == targetUser.ID,
-		IsFollowing:    isFollowing,
-		PostsCount:     postsCount,
-		FollowersCount: followersCount,
-		FollowingCount: followingCount,
-		MemberSince:    targetUser.CreatedAt.UTC(),
+		ID:                        targetUser.ID,
+		Username:                  targetUser.Profile.Username,
+		Name:                      targetUser.Profile.DisplayName,
+		Handle:                    uc.renderHandle(c, targetUser.Profile.Username),
+		ActorURL:                  targetActorIRI,
+		ActorIRI:                  targetActorIRI,
+		Bio:                       bio,
+		IconURL:                   "",
+		IsExternal:                false,
+		IsOwn:                     viewer.ID == targetUser.ID,
+		IsFollowing:               isFollowing,
+		FollowStatus:              followStatus,
+		IsBlocked:                 isBlocked,
+		IsMuted:                   isMuted,
+		ManuallyApprovesFollowers: targetUser.ManuallyApprovesFollowers,
+		PostsCount:                postsCount,
+		FollowersCount:            followersCount,
+		FollowingCount:            followingCount,
+		MemberSince:               targetUser.CreatedAt.UTC(),
 	}, nil
+}
+
+func (uc *userController) viewerBlockStatus(ctx context.Context, viewer *model.User, targetProfileID uint64) (isBlocked, isMuted bool) {
+	if uc.modRepo == nil || viewer == nil || viewer.IsAnonymous() || viewer.Profile.ID == 0 || targetProfileID == 0 {
+		return false, false
+	}
+	blocks, err := uc.modRepo.ListUserBlocks(ctx, viewer.Profile.ID, "")
+	if err != nil {
+		return false, false
+	}
+	for _, b := range blocks {
+		if b.BlockedProfileID != targetProfileID {
+			continue
+		}
+		if b.BlockType == model.APUserBlockTypeMute {
+			isMuted = true
+		} else {
+			isBlocked = true
+		}
+	}
+	return isBlocked, isMuted
 }
 
 func appendUniqueProfileSummary(
@@ -1090,12 +1131,12 @@ func (uc *userController) localActorIRI(c *echo.Context, user *model.User) strin
 		return ""
 	}
 
-	return aputil.LocalActorURL(aputil.LocalActorURLConfig{
+	return activitypub.OriginConfig{
 		Host:           uc.cfg.Host,
 		WebRoot:        uc.cfg.WebRoot,
 		FallbackHost:   c.Request().Host,
 		FallbackScheme: c.Scheme(),
-	}, user.Profile.Username)
+	}.LocalActorIRI(user.Profile.Username)
 }
 
 func (uc *userController) renderHandle(c *echo.Context, username string) string {

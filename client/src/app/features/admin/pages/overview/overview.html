@@ -132,6 +132,13 @@
             <dd class="col-sm-8">
               {{ data.activity_pub_outbox_count }} {{ 'posts' | translate }},
               {{ data.activity_pub_pending_deliveries }} {{ 'pending deliveries' | translate }}
+              @if (data.activity_pub_failed_deliveries || data.activity_pub_dead_letter_deliveries) {
+                ·
+                <a class="text-danger text-decoration-none" routerLink="/admin/federation">
+                  {{ data.activity_pub_failed_deliveries ?? 0 }} {{ 'failed' | translate }} /
+                  {{ data.activity_pub_dead_letter_deliveries ?? 0 }} {{ 'dead-letter' | translate }}
+                </a>
+              }
             </dd>
           }
         </dl>
@@ -143,14 +150,24 @@
       <div class="card shadow-sm border-danger">
         <div class="card-header text-danger d-flex align-items-center justify-content-between">
           <h3 class="h6 mb-0">{{ 'Failed background jobs' | translate }}</h3>
-          <button
-            class="btn btn-sm btn-outline-danger"
-            type="button"
-            [disabled]="cleaningJobs()"
-            (click)="cleanupFailedJobs()"
-          >
-            {{ 'Clear failed jobs' | translate }}
-          </button>
+          <div class="d-flex gap-2">
+            <button
+              class="btn btn-sm btn-outline-primary"
+              type="button"
+              [disabled]="requeuingJobs() || cleaningJobs()"
+              (click)="requeueFailedJobs()"
+            >
+              {{ 'Requeue failed jobs' | translate }}
+            </button>
+            <button
+              class="btn btn-sm btn-outline-danger"
+              type="button"
+              [disabled]="cleaningJobs() || requeuingJobs()"
+              (click)="cleanupFailedJobs()"
+            >
+              {{ 'Clear failed jobs' | translate }}
+            </button>
+          </div>
         </div>
         <div class="card-body p-0">
           <div class="table-responsive">

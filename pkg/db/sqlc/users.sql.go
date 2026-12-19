@@ -49,42 +49,43 @@ INSERT INTO users (
     created_at, updated_at, last_version, preferred_units, language, theme, map_style,
     totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
     default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
+    manually_approves_followers, bio,
     email, password, salt, api_key
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10, $11, $12,
     $13, $14, $15, $16, $17, $18,
-    $19, $20, $21, $22
+    $19, $20,
+    $21, $22, $23, $24
 )
-RETURNING id, created_at, updated_at, last_version, preferred_units, language, theme, map_style,
-          totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
-          default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
-          email, password, salt, api_key
+RETURNING id, created_at, updated_at, last_version, preferred_units, language, theme, map_style, totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file, default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin, email, password, salt, api_key, manually_approves_followers, bio
 `
 
 type CreateUserParams struct {
-	CreatedAt                *time.Time
-	UpdatedAt                *time.Time
-	LastVersion              *string
-	PreferredUnits           json.RawMessage
-	Language                 *string
-	Theme                    *string
-	MapStyle                 *string
-	TotalsShow               *string
-	Tz                       *string
-	AutoImportDirectory      *string
-	DefaultWorkoutVisibility *string
-	StoreOriginalFile        *bool
-	DefaultMetricPreferences json.RawMessage
-	PreferFullDate           *bool
-	ApiActive                *bool
-	ActivityPub              *bool
-	Active                   *bool
-	Admin                    *bool
-	Email                    *string
-	Password                 *string
-	Salt                     string
-	ApiKey                   *string
+	CreatedAt                 *time.Time
+	UpdatedAt                 *time.Time
+	LastVersion               *string
+	PreferredUnits            json.RawMessage
+	Language                  *string
+	Theme                     *string
+	MapStyle                  *string
+	TotalsShow                *string
+	Tz                        *string
+	AutoImportDirectory       *string
+	DefaultWorkoutVisibility  *string
+	StoreOriginalFile         *bool
+	DefaultMetricPreferences  json.RawMessage
+	PreferFullDate            *bool
+	ApiActive                 *bool
+	ActivityPub               *bool
+	Active                    *bool
+	Admin                     *bool
+	ManuallyApprovesFollowers bool
+	Bio                       string
+	Email                     *string
+	Password                  *string
+	Salt                      string
+	ApiKey                    *string
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
@@ -107,6 +108,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		arg.ActivityPub,
 		arg.Active,
 		arg.Admin,
+		arg.ManuallyApprovesFollowers,
+		arg.Bio,
 		arg.Email,
 		arg.Password,
 		arg.Salt,
@@ -137,6 +140,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Password,
 		&i.Salt,
 		&i.ApiKey,
+		&i.ManuallyApprovesFollowers,
+		&i.Bio,
 	)
 	return i, err
 }
@@ -152,11 +157,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id int64) error {
 }
 
 const getUserByAPIKey = `-- name: GetUserByAPIKey :one
-SELECT id, created_at, updated_at, last_version, preferred_units, language, theme, map_style,
-       totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
-       default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
-       email, password, salt, api_key
-FROM users
+SELECT id, created_at, updated_at, last_version, preferred_units, language, theme, map_style, totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file, default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin, email, password, salt, api_key, manually_approves_followers, bio FROM users
 WHERE api_key = $1
 LIMIT 1
 `
@@ -188,16 +189,14 @@ func (q *Queries) GetUserByAPIKey(ctx context.Context, apiKey *string) (User, er
 		&i.Password,
 		&i.Salt,
 		&i.ApiKey,
+		&i.ManuallyApprovesFollowers,
+		&i.Bio,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, created_at, updated_at, last_version, preferred_units, language, theme, map_style,
-       totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
-       default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
-       email, password, salt, api_key
-FROM users
+SELECT id, created_at, updated_at, last_version, preferred_units, language, theme, map_style, totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file, default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin, email, password, salt, api_key, manually_approves_followers, bio FROM users
 WHERE email = $1
 LIMIT 1
 `
@@ -229,16 +228,14 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email *string) (User, erro
 		&i.Password,
 		&i.Salt,
 		&i.ApiKey,
+		&i.ManuallyApprovesFollowers,
+		&i.Bio,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, created_at, updated_at, last_version, preferred_units, language, theme, map_style,
-       totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
-       default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
-       email, password, salt, api_key
-FROM users
+SELECT id, created_at, updated_at, last_version, preferred_units, language, theme, map_style, totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file, default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin, email, password, salt, api_key, manually_approves_followers, bio FROM users
 WHERE id = $1
 LIMIT 1
 `
@@ -270,15 +267,14 @@ func (q *Queries) GetUserByID(ctx context.Context, id int64) (User, error) {
 		&i.Password,
 		&i.Salt,
 		&i.ApiKey,
+		&i.ManuallyApprovesFollowers,
+		&i.Bio,
 	)
 	return i, err
 }
 
 const getUserByIdentity = `-- name: GetUserByIdentity :one
-SELECT u.id, u.created_at, u.updated_at, u.last_version, u.preferred_units, u.language, u.theme, u.map_style,
-       u.totals_show, u.tz, u.auto_import_directory, u.default_workout_visibility, u.store_original_file,
-       u.default_metric_preferences, u.prefer_full_date, u.api_active, u.activity_pub, u.active, u.admin,
-       u.email, u.password, u.salt, u.api_key
+SELECT u.id, u.created_at, u.updated_at, u.last_version, u.preferred_units, u.language, u.theme, u.map_style, u.totals_show, u.tz, u.auto_import_directory, u.default_workout_visibility, u.store_original_file, u.default_metric_preferences, u.prefer_full_date, u.api_active, u.activity_pub, u.active, u.admin, u.email, u.password, u.salt, u.api_key, u.manually_approves_followers, u.bio
 FROM users u
 JOIN user_identities ui ON ui.user_id = u.id
 WHERE ui.provider = $1
@@ -320,15 +316,14 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 		&i.Password,
 		&i.Salt,
 		&i.ApiKey,
+		&i.ManuallyApprovesFollowers,
+		&i.Bio,
 	)
 	return i, err
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-SELECT u.id, u.created_at, u.updated_at, u.last_version, u.preferred_units, u.language, u.theme, u.map_style,
-       u.totals_show, u.tz, u.auto_import_directory, u.default_workout_visibility, u.store_original_file,
-       u.default_metric_preferences, u.prefer_full_date, u.api_active, u.activity_pub, u.active, u.admin,
-       u.email, u.password, u.salt, u.api_key
+SELECT u.id, u.created_at, u.updated_at, u.last_version, u.preferred_units, u.language, u.theme, u.map_style, u.totals_show, u.tz, u.auto_import_directory, u.default_workout_visibility, u.store_original_file, u.default_metric_preferences, u.prefer_full_date, u.api_active, u.activity_pub, u.active, u.admin, u.email, u.password, u.salt, u.api_key, u.manually_approves_followers, u.bio
 FROM users u
 JOIN profiles p ON p.user_id = u.id
 WHERE p.username = $1
@@ -363,6 +358,8 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (User,
 		&i.Password,
 		&i.Salt,
 		&i.ApiKey,
+		&i.ManuallyApprovesFollowers,
+		&i.Bio,
 	)
 	return i, err
 }
@@ -435,11 +432,7 @@ func (q *Queries) ListAllUserIDs(ctx context.Context) ([]int64, error) {
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, created_at, updated_at, last_version, preferred_units, language, theme, map_style,
-       totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
-       default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
-       email, password, salt, api_key
-FROM users
+SELECT id, created_at, updated_at, last_version, preferred_units, language, theme, map_style, totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file, default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin, email, password, salt, api_key, manually_approves_followers, bio FROM users
 ORDER BY id ASC
 `
 
@@ -476,6 +469,8 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.Password,
 			&i.Salt,
 			&i.ApiKey,
+			&i.ManuallyApprovesFollowers,
+			&i.Bio,
 		); err != nil {
 			return nil, err
 		}
@@ -521,10 +516,7 @@ func (q *Queries) ListUsersWithoutAPIKey(ctx context.Context) ([]ListUsersWithou
 }
 
 const searchActiveAPUsers = `-- name: SearchActiveAPUsers :many
-SELECT u.id, u.created_at, u.updated_at, u.last_version, u.preferred_units, u.language, u.theme, u.map_style,
-       u.totals_show, u.tz, u.auto_import_directory, u.default_workout_visibility, u.store_original_file,
-       u.default_metric_preferences, u.prefer_full_date, u.api_active, u.activity_pub, u.active, u.admin,
-       u.email, u.password, u.salt, u.api_key
+SELECT u.id, u.created_at, u.updated_at, u.last_version, u.preferred_units, u.language, u.theme, u.map_style, u.totals_show, u.tz, u.auto_import_directory, u.default_workout_visibility, u.store_original_file, u.default_metric_preferences, u.prefer_full_date, u.api_active, u.activity_pub, u.active, u.admin, u.email, u.password, u.salt, u.api_key, u.manually_approves_followers, u.bio
 FROM users u
 JOIN profiles p ON p.user_id = u.id
 WHERE u.active = true
@@ -567,6 +559,8 @@ func (q *Queries) SearchActiveAPUsers(ctx context.Context, username string) ([]U
 			&i.Password,
 			&i.Salt,
 			&i.ApiKey,
+			&i.ManuallyApprovesFollowers,
+			&i.Bio,
 		); err != nil {
 			return nil, err
 		}
@@ -615,40 +609,41 @@ SET updated_at = $2,
     activity_pub = $16,
     active = $17,
     admin = $18,
-    email = $19,
-    password = $20,
-    salt = $21,
-    api_key = $22
+    manually_approves_followers = $19,
+    bio = $20,
+    email = $21,
+    password = $22,
+    salt = $23,
+    api_key = $24
 WHERE id = $1
-RETURNING id, created_at, updated_at, last_version, preferred_units, language, theme, map_style,
-          totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
-          default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
-          email, password, salt, api_key
+RETURNING id, created_at, updated_at, last_version, preferred_units, language, theme, map_style, totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file, default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin, email, password, salt, api_key, manually_approves_followers, bio
 `
 
 type UpdateUserParams struct {
-	ID                       int64
-	UpdatedAt                *time.Time
-	LastVersion              *string
-	PreferredUnits           json.RawMessage
-	Language                 *string
-	Theme                    *string
-	MapStyle                 *string
-	TotalsShow               *string
-	Tz                       *string
-	AutoImportDirectory      *string
-	DefaultWorkoutVisibility *string
-	StoreOriginalFile        *bool
-	DefaultMetricPreferences json.RawMessage
-	PreferFullDate           *bool
-	ApiActive                *bool
-	ActivityPub              *bool
-	Active                   *bool
-	Admin                    *bool
-	Email                    *string
-	Password                 *string
-	Salt                     string
-	ApiKey                   *string
+	ID                        int64
+	UpdatedAt                 *time.Time
+	LastVersion               *string
+	PreferredUnits            json.RawMessage
+	Language                  *string
+	Theme                     *string
+	MapStyle                  *string
+	TotalsShow                *string
+	Tz                        *string
+	AutoImportDirectory       *string
+	DefaultWorkoutVisibility  *string
+	StoreOriginalFile         *bool
+	DefaultMetricPreferences  json.RawMessage
+	PreferFullDate            *bool
+	ApiActive                 *bool
+	ActivityPub               *bool
+	Active                    *bool
+	Admin                     *bool
+	ManuallyApprovesFollowers bool
+	Bio                       string
+	Email                     *string
+	Password                  *string
+	Salt                      string
+	ApiKey                    *string
 }
 
 func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error) {
@@ -671,6 +666,8 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		arg.ActivityPub,
 		arg.Active,
 		arg.Admin,
+		arg.ManuallyApprovesFollowers,
+		arg.Bio,
 		arg.Email,
 		arg.Password,
 		arg.Salt,
@@ -701,6 +698,8 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.Password,
 		&i.Salt,
 		&i.ApiKey,
+		&i.ManuallyApprovesFollowers,
+		&i.Bio,
 	)
 	return i, err
 }

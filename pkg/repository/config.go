@@ -45,12 +45,17 @@ func (r *configRepository) Save(ctx context.Context, cfg *model.Config) error {
 
 	if err != nil {
 		row, insertErr := r.queries.InsertConfig(ctx, sqlc.InsertConfigParams{
-			CreatedAt:             &now,
-			UpdatedAt:             &now,
-			RegistrationDisabled:  ptrBool(cfg.RegistrationDisabled),
-			SocialsDisabled:       ptrBool(cfg.SocialsDisabled),
-			FediverseLoginEnabled: ptrBool(cfg.FediverseLoginEnabled),
-			AutoActivateUsers:     ptrBool(cfg.AutoActivateUsers),
+			CreatedAt:                  &now,
+			UpdatedAt:                  &now,
+			RegistrationDisabled:       ptrBool(cfg.RegistrationDisabled),
+			SocialsDisabled:            ptrBool(cfg.SocialsDisabled),
+			FediverseLoginEnabled:      ptrBool(cfg.FediverseLoginEnabled),
+			AutoActivateUsers:          ptrBool(cfg.AutoActivateUsers),
+			ActivityPubEnabled:         cfg.ActivityPubEnabled,
+			ActivityPubAuthorizedFetch: cfg.ActivityPubAuthorizedFetch,
+			ActivityPubAllowlistMode:   cfg.ActivityPubAllowlistMode,
+			InstanceName:               cfg.InstanceName,
+			InstanceDescription:        cfg.InstanceDescription,
 		})
 		if insertErr != nil {
 			return mapDBError(insertErr)
@@ -63,12 +68,17 @@ func (r *configRepository) Save(ctx context.Context, cfg *model.Config) error {
 	}
 
 	row, updateErr := r.queries.UpdateConfig(ctx, sqlc.UpdateConfigParams{
-		ID:                    existing.ID,
-		UpdatedAt:             &now,
-		RegistrationDisabled:  ptrBool(cfg.RegistrationDisabled),
-		SocialsDisabled:       ptrBool(cfg.SocialsDisabled),
-		FediverseLoginEnabled: ptrBool(cfg.FediverseLoginEnabled),
-		AutoActivateUsers:     ptrBool(cfg.AutoActivateUsers),
+		ID:                         existing.ID,
+		UpdatedAt:                  &now,
+		RegistrationDisabled:       ptrBool(cfg.RegistrationDisabled),
+		SocialsDisabled:            ptrBool(cfg.SocialsDisabled),
+		FediverseLoginEnabled:      ptrBool(cfg.FediverseLoginEnabled),
+		AutoActivateUsers:          ptrBool(cfg.AutoActivateUsers),
+		ActivityPubEnabled:         cfg.ActivityPubEnabled,
+		ActivityPubAuthorizedFetch: cfg.ActivityPubAuthorizedFetch,
+		ActivityPubAllowlistMode:   cfg.ActivityPubAllowlistMode,
+		InstanceName:               cfg.InstanceName,
+		InstanceDescription:        cfg.InstanceDescription,
 	})
 	if updateErr != nil {
 		return mapDBError(updateErr)
@@ -88,10 +98,15 @@ func mapConfigFromSQLC(row sqlc.Config) *model.Config {
 			UpdatedAt: derefTime(row.UpdatedAt),
 		},
 		UserConfig: model.UserConfig{
-			RegistrationDisabled:  derefBool(row.RegistrationDisabled),
-			SocialsDisabled:       derefBool(row.SocialsDisabled),
-			FediverseLoginEnabled: derefBool(row.FediverseLoginEnabled),
-			AutoActivateUsers:     derefBool(row.AutoActivateUsers),
+			RegistrationDisabled:       derefBool(row.RegistrationDisabled),
+			SocialsDisabled:            derefBool(row.SocialsDisabled),
+			FediverseLoginEnabled:      derefBool(row.FediverseLoginEnabled),
+			AutoActivateUsers:          derefBool(row.AutoActivateUsers),
+			ActivityPubEnabled:         row.ActivityPubEnabled,
+			ActivityPubAuthorizedFetch: row.ActivityPubAuthorizedFetch,
+			ActivityPubAllowlistMode:   row.ActivityPubAllowlistMode,
+			InstanceName:               row.InstanceName,
+			InstanceDescription:        row.InstanceDescription,
 		},
 	}
 }

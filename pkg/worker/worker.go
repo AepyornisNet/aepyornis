@@ -9,6 +9,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/service"
@@ -54,18 +55,53 @@ func New(injector do.Injector) (*Worker, error) {
 
 	wm := gue.WorkMap{
 		JobUpdateWorkout: makeUpdateWorkoutHandler(
-			cfg,
 			gc,
 			logger,
-			do.MustInvoke[repository.APOutbox](injector),
-			do.MustInvoke[repository.APStatusDelivery](injector),
-			userRepo,
 			workoutRepo,
 			workoutSvc,
+			func() service.ActivityPubWorkoutService {
+				s, _ := do.Invoke[service.ActivityPubWorkoutService](injector)
+				return s
+			}(),
 		),
-		JobUpdateRouteSegment: makeUpdateRouteSegmentHandler(logger, do.MustInvoke[repository.RouteSegment](injector)),
-		JobAutoImport:         makeAutoImportHandler(cfg, gc, logger, userRepo, workoutSvc),
-		JobDeliverActivityPub: makeDeliverActivityPubHandler(cfg, logger, do.MustInvoke[repository.APStatusDelivery](injector), userRepo, do.MustInvoke[service.ActivityPubActorService](injector)),
+		JobImportRemoteWorkout: makeImportRemoteWorkoutHandler(
+			logger,
+			func() service.ActivityPubWorkoutService {
+				s, _ := do.Invoke[service.ActivityPubWorkoutService](injector)
+				return s
+			}(),
+		),
+		JobUpdateRouteSegment: makeUpdateRouteSegmentHandler(
+			logger,
+			do.MustInvoke[repository.RouteSegment](injector),
+			func() service.ActivityPubRouteSegmentService {
+				s, _ := do.Invoke[service.ActivityPubRouteSegmentService](injector)
+				return s
+			}(),
+		),
+		JobImportRemoteRouteSegment: makeImportRemoteRouteSegmentHandler(
+			logger,
+			func() service.ActivityPubRouteSegmentService {
+				s, _ := do.Invoke[service.ActivityPubRouteSegmentService](injector)
+				return s
+			}(),
+		),
+		JobAutoImport: makeAutoImportHandler(cfg, gc, logger, userRepo, workoutSvc),
+		JobDeliverActivityPub: makeDeliverActivityPubHandler(
+			cfg,
+			logger,
+			gc,
+			func() *activitypub.HTTPClient {
+				if c, err := do.Invoke[*activitypub.HTTPClient](injector); err == nil && c != nil {
+					return c
+				}
+				return activitypub.NewHTTPClient(cfg.ActivityPubAllowPrivateIPs, "Aepyornis/1.0")
+			}(),
+			do.MustInvoke[repository.APStatusDelivery](injector),
+			do.MustInvoke[repository.APOutbox](injector),
+			userRepo,
+			do.MustInvoke[repository.APModeration](injector),
+		),
 	}
 
 	geoWM := gue.WorkMap{

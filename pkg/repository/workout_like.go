@@ -13,7 +13,10 @@ import (
 
 type WorkoutLike interface {
 	LikeByProfile(ctx context.Context, workoutID uint64, profileID uint64) error
+	LikeByProfileWithActivity(ctx context.Context, workoutID uint64, profileID uint64, activityID string) error
+	UnlikeByProfile(ctx context.Context, workoutID uint64, profileID uint64) (string, error)
 	LikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error
+	LikeByActorIRIWithActivity(ctx context.Context, workoutID uint64, actorIRI, activityID string) error
 	UnlikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error
 	ListByWorkoutID(ctx context.Context, workoutID uint64) ([]model.APStatusLike, error)
 	CountMapByWorkoutIDs(ctx context.Context, workoutIDs []uint64) (map[uint64]int64, error)
@@ -34,6 +37,10 @@ func NewWorkoutLike(injector do.Injector) (WorkoutLike, error) {
 }
 
 func (r *workoutLikeRepository) LikeByProfile(ctx context.Context, workoutID uint64, profileID uint64) error {
+	return r.LikeByProfileWithActivity(ctx, workoutID, profileID, "")
+}
+
+func (r *workoutLikeRepository) LikeByProfileWithActivity(ctx context.Context, workoutID uint64, profileID uint64, activityID string) error {
 	if workoutID == 0 || profileID == 0 {
 		return errors.New("workout id and profile id are required")
 	}
@@ -45,15 +52,46 @@ func (r *workoutLikeRepository) LikeByProfile(ctx context.Context, workoutID uin
 
 	now := time.Now().UTC()
 	profID := uint64ToInt64(profileID)
+	var actPtr *string
+	if strings.TrimSpace(activityID) != "" {
+		a := strings.TrimSpace(activityID)
+		actPtr = &a
+	}
 	return mapDBError(r.queries.InsertAPStatusLike(ctx, sqlc.InsertAPStatusLikeParams{
-		CreatedAt: &now,
-		UpdatedAt: &now,
-		StatusID:  status.ID,
-		ProfileID: &profID,
+		CreatedAt:  &now,
+		UpdatedAt:  &now,
+		StatusID:   status.ID,
+		ProfileID:  &profID,
+		ActivityID: actPtr,
 	}))
 }
 
+func (r *workoutLikeRepository) UnlikeByProfile(ctx context.Context, workoutID uint64, profileID uint64) (string, error) {
+	if workoutID == 0 || profileID == 0 {
+		return "", nil
+	}
+	profID := uint64ToInt64(profileID)
+	wid := uint64ToInt64(workoutID)
+	existing, err := r.queries.GetAPStatusLikeByWorkoutAndProfile(ctx, sqlc.GetAPStatusLikeByWorkoutAndProfileParams{
+		WorkoutID: &wid,
+		ProfileID: &profID,
+	})
+	var actID string
+	if err == nil {
+		actID = derefString(existing.ActivityID)
+	}
+	_, delErr := r.queries.DeleteAPStatusLikeByWorkoutAndProfile(ctx, sqlc.DeleteAPStatusLikeByWorkoutAndProfileParams{
+		WorkoutID: &wid,
+		ProfileID: &profID,
+	})
+	return actID, mapDBError(delErr)
+}
+
 func (r *workoutLikeRepository) LikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error {
+	return r.LikeByActorIRIWithActivity(ctx, workoutID, actorIRI, "")
+}
+
+func (r *workoutLikeRepository) LikeByActorIRIWithActivity(ctx context.Context, workoutID uint64, actorIRI, activityID string) error {
 	if workoutID == 0 || strings.TrimSpace(actorIRI) == "" {
 		return errors.New("workout id and actor iri are required")
 	}
@@ -64,7 +102,7 @@ func (r *workoutLikeRepository) LikeByActorIRI(ctx context.Context, workoutID ui
 		return err
 	}
 
-	return r.LikeByProfile(ctx, workoutID, profile.ID)
+	return r.LikeByProfileWithActivity(ctx, workoutID, profile.ID, activityID)
 }
 
 func (r *workoutLikeRepository) UnlikeByActorIRI(ctx context.Context, workoutID uint64, actorIRI string) error {
@@ -114,8 +152,9 @@ func (r *workoutLikeRepository) ListByWorkoutID(ctx context.Context, workoutID u
 				CreatedAt: derefTime(row.CreatedAt),
 				UpdatedAt: derefTime(row.UpdatedAt),
 			},
-			StatusID:  int64ToUint64(row.StatusID),
-			ProfileID: int64PtrToUint64Ptr(row.ProfileID),
+			StatusID:   int64ToUint64(row.StatusID),
+			ProfileID:  int64PtrToUint64Ptr(row.ProfileID),
+			ActivityID: derefString(row.ActivityID),
 		}
 		if like.ProfileID != nil {
 			if p, pErr := r.profileRepo.GetByID(ctx, *like.ProfileID); pErr == nil {
@@ -151,8 +190,8 @@ func (r *workoutLikeRepository) LikedMapByProfile(ctx context.Context, workoutID
 
 	profID := uint64ToInt64(profileID)
 	ids, err := r.queries.LikedWorkoutMapByProfile(ctx, sqlc.LikedWorkoutMapByProfileParams{
-		Column1:   uint64SliceToInt64(workoutIDs),
-		ProfileID: &profID,
+		WorkoutIds: uint64SliceToInt64(workoutIDs),
+		ProfileID:  &profID,
 	})
 	if err != nil {
 		return nil, mapDBError(err)
@@ -186,8 +225,9 @@ func (r *workoutLikeRepository) RecentLikesMapByWorkoutIDs(ctx context.Context, 
 				CreatedAt: derefTime(row.CreatedAt),
 				UpdatedAt: derefTime(row.UpdatedAt),
 			},
-			StatusID:  int64ToUint64(row.StatusID),
-			ProfileID: int64PtrToUint64Ptr(row.ProfileID),
+			StatusID:   int64ToUint64(row.StatusID),
+			ProfileID:  int64PtrToUint64Ptr(row.ProfileID),
+			ActivityID: derefString(row.ActivityID),
 		}
 		if like.ProfileID != nil {
 			pid := *like.ProfileID

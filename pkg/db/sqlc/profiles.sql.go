@@ -13,31 +13,41 @@ import (
 const createProfile = `-- name: CreateProfile :one
 INSERT INTO profiles (
     created_at, updated_at, user_id, local, username, domain, display_name, birthdate,
-    url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key
+    url, inbox_url, outbox_url, followers_url, shared_inbox_url, following_url, summary,
+    avatar_remote_url, public_key, private_key, key_id, manually_approves_followers,
+    last_fetched_at, public_key_fetched_at
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8,
-    $9, $10, $11, $12, $13, $14, $15
+    $9, $10, $11, $12, $13, $14, $15,
+    $16, $17, $18, $19, $20,
+    $21, $22
 )
-RETURNING id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate,
-          url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key
+RETURNING id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate, url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key, shared_inbox_url, following_url, summary, key_id, manually_approves_followers, last_fetched_at, public_key_fetched_at
 `
 
 type CreateProfileParams struct {
-	CreatedAt       *time.Time
-	UpdatedAt       *time.Time
-	UserID          *int64
-	Local           *bool
-	Username        string
-	Domain          *string
-	DisplayName     string
-	Birthdate       *time.Time
-	Url             *string
-	InboxUrl        *string
-	OutboxUrl       *string
-	FollowersUrl    *string
-	AvatarRemoteUrl *string
-	PublicKey       *string
-	PrivateKey      *string
+	CreatedAt                 *time.Time
+	UpdatedAt                 *time.Time
+	UserID                    *int64
+	Local                     *bool
+	Username                  string
+	Domain                    *string
+	DisplayName               string
+	Birthdate                 *time.Time
+	Url                       *string
+	InboxUrl                  *string
+	OutboxUrl                 *string
+	FollowersUrl              *string
+	SharedInboxUrl            *string
+	FollowingUrl              *string
+	Summary                   string
+	AvatarRemoteUrl           *string
+	PublicKey                 *string
+	PrivateKey                *string
+	KeyID                     *string
+	ManuallyApprovesFollowers bool
+	LastFetchedAt             *time.Time
+	PublicKeyFetchedAt        *time.Time
 }
 
 func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) (Profile, error) {
@@ -54,9 +64,16 @@ func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) (P
 		arg.InboxUrl,
 		arg.OutboxUrl,
 		arg.FollowersUrl,
+		arg.SharedInboxUrl,
+		arg.FollowingUrl,
+		arg.Summary,
 		arg.AvatarRemoteUrl,
 		arg.PublicKey,
 		arg.PrivateKey,
+		arg.KeyID,
+		arg.ManuallyApprovesFollowers,
+		arg.LastFetchedAt,
+		arg.PublicKeyFetchedAt,
 	)
 	var i Profile
 	err := row.Scan(
@@ -76,14 +93,19 @@ func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) (P
 		&i.AvatarRemoteUrl,
 		&i.PublicKey,
 		&i.PrivateKey,
+		&i.SharedInboxUrl,
+		&i.FollowingUrl,
+		&i.Summary,
+		&i.KeyID,
+		&i.ManuallyApprovesFollowers,
+		&i.LastFetchedAt,
+		&i.PublicKeyFetchedAt,
 	)
 	return i, err
 }
 
 const getFirstProfile = `-- name: GetFirstProfile :one
-SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate,
-       url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key
-FROM profiles
+SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate, url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key, shared_inbox_url, following_url, summary, key_id, manually_approves_followers, last_fetched_at, public_key_fetched_at FROM profiles
 ORDER BY id ASC
 LIMIT 1
 `
@@ -108,14 +130,19 @@ func (q *Queries) GetFirstProfile(ctx context.Context) (Profile, error) {
 		&i.AvatarRemoteUrl,
 		&i.PublicKey,
 		&i.PrivateKey,
+		&i.SharedInboxUrl,
+		&i.FollowingUrl,
+		&i.Summary,
+		&i.KeyID,
+		&i.ManuallyApprovesFollowers,
+		&i.LastFetchedAt,
+		&i.PublicKeyFetchedAt,
 	)
 	return i, err
 }
 
 const getProfileByID = `-- name: GetProfileByID :one
-SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate,
-       url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key
-FROM profiles
+SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate, url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key, shared_inbox_url, following_url, summary, key_id, manually_approves_followers, last_fetched_at, public_key_fetched_at FROM profiles
 WHERE id = $1
 LIMIT 1
 `
@@ -140,14 +167,19 @@ func (q *Queries) GetProfileByID(ctx context.Context, id int64) (Profile, error)
 		&i.AvatarRemoteUrl,
 		&i.PublicKey,
 		&i.PrivateKey,
+		&i.SharedInboxUrl,
+		&i.FollowingUrl,
+		&i.Summary,
+		&i.KeyID,
+		&i.ManuallyApprovesFollowers,
+		&i.LastFetchedAt,
+		&i.PublicKeyFetchedAt,
 	)
 	return i, err
 }
 
 const getProfileByURL = `-- name: GetProfileByURL :one
-SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate,
-       url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key
-FROM profiles
+SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate, url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key, shared_inbox_url, following_url, summary, key_id, manually_approves_followers, last_fetched_at, public_key_fetched_at FROM profiles
 WHERE url = $1
 LIMIT 1
 `
@@ -172,14 +204,19 @@ func (q *Queries) GetProfileByURL(ctx context.Context, url *string) (Profile, er
 		&i.AvatarRemoteUrl,
 		&i.PublicKey,
 		&i.PrivateKey,
+		&i.SharedInboxUrl,
+		&i.FollowingUrl,
+		&i.Summary,
+		&i.KeyID,
+		&i.ManuallyApprovesFollowers,
+		&i.LastFetchedAt,
+		&i.PublicKeyFetchedAt,
 	)
 	return i, err
 }
 
 const getProfileByUserID = `-- name: GetProfileByUserID :one
-SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate,
-       url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key
-FROM profiles
+SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate, url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key, shared_inbox_url, following_url, summary, key_id, manually_approves_followers, last_fetched_at, public_key_fetched_at FROM profiles
 WHERE user_id = $1
 LIMIT 1
 `
@@ -204,14 +241,19 @@ func (q *Queries) GetProfileByUserID(ctx context.Context, userID *int64) (Profil
 		&i.AvatarRemoteUrl,
 		&i.PublicKey,
 		&i.PrivateKey,
+		&i.SharedInboxUrl,
+		&i.FollowingUrl,
+		&i.Summary,
+		&i.KeyID,
+		&i.ManuallyApprovesFollowers,
+		&i.LastFetchedAt,
+		&i.PublicKeyFetchedAt,
 	)
 	return i, err
 }
 
 const getProfileByUsernameAndDomain = `-- name: GetProfileByUsernameAndDomain :one
-SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate,
-       url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key
-FROM profiles
+SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate, url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key, shared_inbox_url, following_url, summary, key_id, manually_approves_followers, last_fetched_at, public_key_fetched_at FROM profiles
 WHERE username = $1
   AND domain = $2
 LIMIT 1
@@ -242,14 +284,19 @@ func (q *Queries) GetProfileByUsernameAndDomain(ctx context.Context, arg GetProf
 		&i.AvatarRemoteUrl,
 		&i.PublicKey,
 		&i.PrivateKey,
+		&i.SharedInboxUrl,
+		&i.FollowingUrl,
+		&i.Summary,
+		&i.KeyID,
+		&i.ManuallyApprovesFollowers,
+		&i.LastFetchedAt,
+		&i.PublicKeyFetchedAt,
 	)
 	return i, err
 }
 
 const getProfilesByUserIDs = `-- name: GetProfilesByUserIDs :many
-SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate,
-       url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key
-FROM profiles
+SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate, url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key, shared_inbox_url, following_url, summary, key_id, manually_approves_followers, last_fetched_at, public_key_fetched_at FROM profiles
 WHERE user_id = ANY($1::bigint[])
 `
 
@@ -279,6 +326,71 @@ func (q *Queries) GetProfilesByUserIDs(ctx context.Context, dollar_1 []int64) ([
 			&i.AvatarRemoteUrl,
 			&i.PublicKey,
 			&i.PrivateKey,
+			&i.SharedInboxUrl,
+			&i.FollowingUrl,
+			&i.Summary,
+			&i.KeyID,
+			&i.ManuallyApprovesFollowers,
+			&i.LastFetchedAt,
+			&i.PublicKeyFetchedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRemoteProfilesByDomain = `-- name: ListRemoteProfilesByDomain :many
+SELECT id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate, url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key, shared_inbox_url, following_url, summary, key_id, manually_approves_followers, last_fetched_at, public_key_fetched_at FROM profiles
+WHERE local = false
+  AND domain = $1
+ORDER BY id ASC
+LIMIT $2 OFFSET $3
+`
+
+type ListRemoteProfilesByDomainParams struct {
+	Domain *string
+	Limit  int32
+	Offset int32
+}
+
+func (q *Queries) ListRemoteProfilesByDomain(ctx context.Context, arg ListRemoteProfilesByDomainParams) ([]Profile, error) {
+	rows, err := q.db.Query(ctx, listRemoteProfilesByDomain, arg.Domain, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Profile{}
+	for rows.Next() {
+		var i Profile
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.UserID,
+			&i.Local,
+			&i.Username,
+			&i.Domain,
+			&i.DisplayName,
+			&i.Birthdate,
+			&i.Url,
+			&i.InboxUrl,
+			&i.OutboxUrl,
+			&i.FollowersUrl,
+			&i.AvatarRemoteUrl,
+			&i.PublicKey,
+			&i.PrivateKey,
+			&i.SharedInboxUrl,
+			&i.FollowingUrl,
+			&i.Summary,
+			&i.KeyID,
+			&i.ManuallyApprovesFollowers,
+			&i.LastFetchedAt,
+			&i.PublicKeyFetchedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -320,30 +432,43 @@ SET updated_at = $2,
     inbox_url = $10,
     outbox_url = $11,
     followers_url = $12,
-    avatar_remote_url = $13,
-    public_key = $14,
-    private_key = $15
+    shared_inbox_url = $13,
+    following_url = $14,
+    summary = $15,
+    avatar_remote_url = $16,
+    public_key = $17,
+    private_key = $18,
+    key_id = $19,
+    manually_approves_followers = $20,
+    last_fetched_at = $21,
+    public_key_fetched_at = $22
 WHERE id = $1
-RETURNING id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate,
-          url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key
+RETURNING id, created_at, updated_at, user_id, local, username, domain, display_name, birthdate, url, inbox_url, outbox_url, followers_url, avatar_remote_url, public_key, private_key, shared_inbox_url, following_url, summary, key_id, manually_approves_followers, last_fetched_at, public_key_fetched_at
 `
 
 type UpdateProfileParams struct {
-	ID              int64
-	UpdatedAt       *time.Time
-	UserID          *int64
-	Local           *bool
-	Username        string
-	Domain          *string
-	DisplayName     string
-	Birthdate       *time.Time
-	Url             *string
-	InboxUrl        *string
-	OutboxUrl       *string
-	FollowersUrl    *string
-	AvatarRemoteUrl *string
-	PublicKey       *string
-	PrivateKey      *string
+	ID                        int64
+	UpdatedAt                 *time.Time
+	UserID                    *int64
+	Local                     *bool
+	Username                  string
+	Domain                    *string
+	DisplayName               string
+	Birthdate                 *time.Time
+	Url                       *string
+	InboxUrl                  *string
+	OutboxUrl                 *string
+	FollowersUrl              *string
+	SharedInboxUrl            *string
+	FollowingUrl              *string
+	Summary                   string
+	AvatarRemoteUrl           *string
+	PublicKey                 *string
+	PrivateKey                *string
+	KeyID                     *string
+	ManuallyApprovesFollowers bool
+	LastFetchedAt             *time.Time
+	PublicKeyFetchedAt        *time.Time
 }
 
 func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (Profile, error) {
@@ -360,9 +485,16 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (P
 		arg.InboxUrl,
 		arg.OutboxUrl,
 		arg.FollowersUrl,
+		arg.SharedInboxUrl,
+		arg.FollowingUrl,
+		arg.Summary,
 		arg.AvatarRemoteUrl,
 		arg.PublicKey,
 		arg.PrivateKey,
+		arg.KeyID,
+		arg.ManuallyApprovesFollowers,
+		arg.LastFetchedAt,
+		arg.PublicKeyFetchedAt,
 	)
 	var i Profile
 	err := row.Scan(
@@ -382,6 +514,39 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (P
 		&i.AvatarRemoteUrl,
 		&i.PublicKey,
 		&i.PrivateKey,
+		&i.SharedInboxUrl,
+		&i.FollowingUrl,
+		&i.Summary,
+		&i.KeyID,
+		&i.ManuallyApprovesFollowers,
+		&i.LastFetchedAt,
+		&i.PublicKeyFetchedAt,
 	)
 	return i, err
+}
+
+const updateProfilePublicKey = `-- name: UpdateProfilePublicKey :exec
+UPDATE profiles
+SET public_key = $2,
+    key_id = COALESCE(NULLIF($3, ''), key_id),
+    public_key_fetched_at = $4,
+    updated_at = $4
+WHERE id = $1
+`
+
+type UpdateProfilePublicKeyParams struct {
+	ID                 int64
+	PublicKey          *string
+	Column3            interface{}
+	PublicKeyFetchedAt *time.Time
+}
+
+func (q *Queries) UpdateProfilePublicKey(ctx context.Context, arg UpdateProfilePublicKeyParams) error {
+	_, err := q.db.Exec(ctx, updateProfilePublicKey,
+		arg.ID,
+		arg.PublicKey,
+		arg.Column3,
+		arg.PublicKeyFetchedAt,
+	)
+	return err
 }

@@ -50,6 +50,10 @@ func mapWorkoutFromSQLC(row sqlc.Workout) *model.Workout {
 		ExtraMetrics:      extraMetrics,
 		Locked:            derefBool(row.Locked),
 		Dirty:             derefBool(row.Dirty),
+		IsRemote:          row.IsRemote,
+		RemoteAPStatusID:  int64PtrToUint64Ptr(row.RemoteApStatusID),
+		RemoteURL:         derefString(row.RemoteUrl),
+		RemoteFitURL:      derefString(row.RemoteFitUrl),
 	}
 }
 

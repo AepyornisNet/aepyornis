@@ -13,10 +13,13 @@ import (
 	"path"
 	"strings"
 
+	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
+	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/worker"
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/paulmach/orb"
 	geojson "github.com/paulmach/orb/geojson"
@@ -40,21 +43,34 @@ type RouteSegmentController interface {
 	LikeRouteSegment(c *echo.Context) error
 	UnlikeRouteSegment(c *echo.Context) error
 	GetRouteSegmentLikers(c *echo.Context) error
+	GetPreview(c *echo.Context) error
+	GetReplies(c *echo.Context) error
+	CreateReply(c *echo.Context) error
+	DeleteReply(c *echo.Context) error
 }
 
 type routeSegmentController struct {
+	cfg              *config.Config
 	client           *gue.Client
 	logger           *slog.Logger
 	routeSegmentRepo repository.RouteSegment
 	workoutRepo      repository.Workout
+	userRepo         repository.User
+	apProfileSvc     service.ActivityPubProfileService
 }
 
 func NewRouteSegmentController(injector do.Injector) RouteSegmentController {
+	cfg, _ := do.Invoke[*config.Config](injector)
+	userRepo, _ := do.Invoke[repository.User](injector)
+	apProfileSvc, _ := do.Invoke[service.ActivityPubProfileService](injector)
 	return &routeSegmentController{
+		cfg:              cfg,
 		client:           do.MustInvoke[*gue.Client](injector),
 		logger:           do.MustInvoke[*slog.Logger](injector),
 		routeSegmentRepo: do.MustInvoke[repository.RouteSegment](injector),
 		workoutRepo:      do.MustInvoke[repository.Workout](injector),
+		userRepo:         userRepo,
+		apProfileSvc:     apProfileSvc,
 	}
 }
 
@@ -116,6 +132,20 @@ func (rc *routeSegmentController) GetRouteSegments(c *echo.Context) error {
 	filters, err := model.GetRouteSegmentFilters(c)
 	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	if handle := strings.TrimSpace(filters.Handle); handle != "" {
+		resolvedProfileID := rc.resolveProfileIDByHandle(c, handle)
+		if resolvedProfileID == 0 {
+			return c.JSON(http.StatusOK, dto.PaginatedResponse[dto.RouteSegmentResponse]{
+				Results:    []dto.RouteSegmentResponse{},
+				Page:       pagination.Page,
+				PerPage:    pagination.PerPage,
+				TotalPages: 0,
+				TotalCount: 0,
+			})
+		}
+		filters.OwnerProfileID = &resolvedProfileID
 	}
 
 	totalCount, err := rc.routeSegmentRepo.Count(c.Request().Context(), user, filters)
@@ -907,4 +937,136 @@ func isValidRouteSegmentCategory(cat string) bool {
 	}
 	wt, valid := model.ParseWorkoutType(cat)
 	return valid && wt != model.WorkoutTypeAll && wt != model.WorkoutTypeUnknown
+}
+
+func (rc *routeSegmentController) resolveProfileIDByHandle(c *echo.Context, handle string) uint64 {
+	host := ""
+	if rc.cfg != nil {
+		host = rc.cfg.Host
+	}
+	if host == "" {
+		host = c.Request().Host
+	}
+	if rc.userRepo != nil {
+		if targetUser, uErr := rc.userRepo.GetByHandle(c.Request().Context(), handle, host); uErr == nil && targetUser != nil {
+			return targetUser.Profile.ID
+		}
+	}
+	if rc.apProfileSvc != nil {
+		if remoteProfile, rErr := rc.apProfileSvc.GetByHandleOrIRI(c.Request().Context(), handle); rErr == nil && remoteProfile != nil {
+			return remoteProfile.ID
+		}
+	}
+	return 0
+}
+
+func (rc *routeSegmentController) GetPreview(c *echo.Context) error {
+	rs, err := rc.getRouteSegment(c)
+	if err != nil {
+		return renderApiError(c, http.StatusNotFound, err)
+	}
+	imgBytes, contentType, err := rc.routeSegmentRepo.GetCoverImage(c.Request().Context(), rs.ID)
+	if err != nil || len(imgBytes) == 0 {
+		return renderApiError(c, http.StatusNotFound, errors.New("preview image not found"))
+	}
+	if contentType == "" {
+		contentType = "image/png"
+	}
+	return c.Blob(http.StatusOK, contentType, imgBytes)
+}
+
+func (rc *routeSegmentController) GetReplies(c *echo.Context) error {
+	rs, err := rc.getRouteSegment(c)
+	if err != nil {
+		return renderApiError(c, http.StatusNotFound, err)
+	}
+
+	var pagination dto.PaginationParams
+	if err := c.Bind(&pagination); err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+	pagination.SetDefaults()
+
+	ctx := c.Request().Context()
+	totalCount, err := rc.routeSegmentRepo.CountReplies(ctx, rs.ID)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+	replies, err := rc.routeSegmentRepo.ListReplies(ctx, rs.ID, pagination.PerPage, pagination.GetOffset())
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	results := make([]dto.WorkoutReplyResponse, 0, len(replies))
+	for i := range replies {
+		results = append(results, dto.NewWorkoutReplyResponse(&replies[i]))
+	}
+	return c.JSON(http.StatusOK, dto.PaginatedResponse[dto.WorkoutReplyResponse]{
+		Results:    results,
+		Page:       pagination.Page,
+		PerPage:    pagination.PerPage,
+		TotalPages: pagination.CalculateTotalPages(totalCount),
+		TotalCount: totalCount,
+	})
+}
+
+func (rc *routeSegmentController) CreateReply(c *echo.Context) error {
+	viewer := currentUser(c)
+	if viewer == nil || viewer.IsAnonymous() {
+		return renderApiError(c, http.StatusForbidden, dto.ErrNotAuthorized)
+	}
+
+	rs, err := rc.getRouteSegment(c)
+	if err != nil {
+		return renderApiError(c, http.StatusNotFound, err)
+	}
+
+	var params dto.WorkoutReplyCreateRequest
+	if err := c.Bind(&params); err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+	if err := c.Validate(&params); err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+	content := strings.TrimSpace(params.Content)
+	if content == "" {
+		return renderApiError(c, http.StatusBadRequest, errors.New("reply content is required"))
+	}
+
+	objectID := fmt.Sprintf("/ap/statuses/%s", uuid.NewString())
+	reply, err := rc.routeSegmentRepo.CreateReply(c.Request().Context(), rs.ID, viewer.Profile.ID, content, objectID)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+	reply.Profile = &viewer.Profile
+	reply.Profile.User = viewer
+
+	return c.JSON(http.StatusCreated, dto.Response[dto.WorkoutReplyResponse]{
+		Results: dto.NewWorkoutReplyResponse(reply),
+	})
+}
+
+func (rc *routeSegmentController) DeleteReply(c *echo.Context) error {
+	viewer := currentUser(c)
+	if viewer == nil || viewer.IsAnonymous() {
+		return renderApiError(c, http.StatusForbidden, dto.ErrNotAuthorized)
+	}
+
+	rs, err := rc.getRouteSegment(c)
+	if err != nil {
+		return renderApiError(c, http.StatusNotFound, err)
+	}
+	if !canEditRouteSegment(viewer, rs) && !viewer.Admin {
+		return renderApiError(c, http.StatusForbidden, dto.ErrNotAuthorized)
+	}
+
+	replyID, err := cast.ToUint64E(c.Param("replyId"))
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	if err := rc.routeSegmentRepo.DeleteReply(c.Request().Context(), replyID); err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+	return c.NoContent(http.StatusNoContent)
 }

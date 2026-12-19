@@ -11,7 +11,6 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
@@ -82,13 +81,6 @@ func int64ToUint64(v int64) uint64 {
 		return 0
 	}
 	return uint64(v)
-}
-
-func timePtrToTimestamptz(t *time.Time) pgtype.Timestamptz {
-	if t == nil || t.IsZero() {
-		return pgtype.Timestamptz{}
-	}
-	return pgtype.Timestamptz{Time: *t, Valid: true}
 }
 
 func stringPtr(s string) *string {

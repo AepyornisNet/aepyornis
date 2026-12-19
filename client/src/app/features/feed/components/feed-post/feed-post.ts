@@ -231,13 +231,14 @@ export class FeedPost {
 
   public async likeWorkout(): Promise<void> {
     const workout = this.workoutState();
-    if (!workout || this.isLiking() || workout.liked_by_me) {
+    if (!workout || this.isLiking()) {
       return;
     }
 
     const previousLiked = workout.liked_by_me;
     const previousCount = workout.likes_count || 0;
-    const nextCount = previousCount + 1;
+    const nextLiked = !previousLiked;
+    const nextCount = Math.max(0, previousCount + (nextLiked ? 1 : -1));
 
     const currentUser = this.user.getUserInfo()();
     const myLike: Like = {
@@ -266,37 +267,49 @@ export class FeedPost {
       current
         ? {
             ...current,
-            liked_by_me: true,
+            liked_by_me: nextLiked,
             likes_count: nextCount,
           }
         : current,
     );
 
-    this.workoutLikes.update((current) => {
-      const exists = current.some(
-        (l) =>
-          (l.user?.username && currentUser?.username && l.user.username === currentUser.username) ||
-          (l.user_id && myLike.user_id && l.user_id === myLike.user_id),
+    if (nextLiked) {
+      this.workoutLikes.update((current) => {
+        const exists = current.some(
+          (l) =>
+            (l.user?.username && currentUser?.username && l.user.username === currentUser.username) ||
+            (l.user_id && myLike.user_id && l.user_id === myLike.user_id),
+        );
+        return exists ? current : [myLike, ...current];
+      });
+    } else {
+      this.workoutLikes.update((current) =>
+        current.filter(
+          (l) =>
+            !(l.user?.username && currentUser?.username && l.user.username === currentUser.username) &&
+            !(l.user_id && myLike.user_id && l.user_id === myLike.user_id),
+        ),
       );
-      return exists ? current : [myLike, ...current];
-    });
+    }
 
     this.isLiking.set(true);
     try {
-      const response = await firstValueFrom(this.api.likeWorkout(workout.id));
+      const response = await firstValueFrom(
+        nextLiked ? this.api.likeWorkout(workout.id) : this.api.unlikeWorkout(workout.id),
+      );
       if (response?.results) {
         this.workoutState.update((current) =>
           current
             ? {
                 ...current,
-                liked_by_me: true,
+                liked_by_me: response.results.liked,
                 likes_count: response.results.likes_count,
               }
             : current,
         );
       }
     } catch (error) {
-      console.error('Failed to like workout:', error);
+      console.error('Failed to update workout like:', error);
       this.workoutState.update((current) =>
         current
           ? {
@@ -306,7 +319,6 @@ export class FeedPost {
             }
           : current,
       );
-      this.workoutLikes.update((current) => current.filter((l) => l.id !== myLike.id));
     } finally {
       this.isLiking.set(false);
     }

@@ -12,9 +12,9 @@ import (
 
 const approveFollowerRequest = `-- name: ApproveFollowerRequest :one
 UPDATE followers
-SET approved = true, approved_at = $3, rejected_at = NULL, updated_at = $3
+SET approved = true, approved_at = $3, rejected_at = NULL, state = 'approved', updated_at = $3
 WHERE profile_id = $1 AND following_profile_id = $2
-RETURNING id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at
+RETURNING id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at, follow_activity_id, state
 `
 
 type ApproveFollowerRequestParams struct {
@@ -35,15 +35,17 @@ func (q *Queries) ApproveFollowerRequest(ctx context.Context, arg ApproveFollowe
 		&i.Approved,
 		&i.ApprovedAt,
 		&i.RejectedAt,
+		&i.FollowActivityID,
+		&i.State,
 	)
 	return i, err
 }
 
 const approveFollowerRequestByID = `-- name: ApproveFollowerRequestByID :one
 UPDATE followers
-SET approved = true, approved_at = $3, rejected_at = NULL, updated_at = $3
+SET approved = true, approved_at = $3, rejected_at = NULL, state = 'approved', updated_at = $3
 WHERE id = $1 AND following_profile_id = $2
-RETURNING id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at
+RETURNING id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at, follow_activity_id, state
 `
 
 type ApproveFollowerRequestByIDParams struct {
@@ -64,6 +66,8 @@ func (q *Queries) ApproveFollowerRequestByID(ctx context.Context, arg ApproveFol
 		&i.Approved,
 		&i.ApprovedAt,
 		&i.RejectedAt,
+		&i.FollowActivityID,
+		&i.State,
 	)
 	return i, err
 }
@@ -112,8 +116,49 @@ func (q *Queries) DeleteFollower(ctx context.Context, arg DeleteFollowerParams) 
 	return result.RowsAffected(), nil
 }
 
+const deleteFollowerByIDAndFollowingProfile = `-- name: DeleteFollowerByIDAndFollowingProfile :execrows
+DELETE FROM followers
+WHERE id = $1 AND following_profile_id = $2
+`
+
+type DeleteFollowerByIDAndFollowingProfileParams struct {
+	ID                 int64
+	FollowingProfileID int64
+}
+
+func (q *Queries) DeleteFollowerByIDAndFollowingProfile(ctx context.Context, arg DeleteFollowerByIDAndFollowingProfileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFollowerByIDAndFollowingProfile, arg.ID, arg.FollowingProfileID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getFollowerByID = `-- name: GetFollowerByID :one
+SELECT id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at, follow_activity_id, state FROM followers
+WHERE id = $1
+`
+
+func (q *Queries) GetFollowerByID(ctx context.Context, id int64) (Follower, error) {
+	row := q.db.QueryRow(ctx, getFollowerByID, id)
+	var i Follower
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ProfileID,
+		&i.FollowingProfileID,
+		&i.Approved,
+		&i.ApprovedAt,
+		&i.RejectedAt,
+		&i.FollowActivityID,
+		&i.State,
+	)
+	return i, err
+}
+
 const getFollowerPair = `-- name: GetFollowerPair :one
-SELECT id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at FROM followers
+SELECT id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at, follow_activity_id, state FROM followers
 WHERE profile_id = $1 AND following_profile_id = $2
 `
 
@@ -134,6 +179,8 @@ func (q *Queries) GetFollowerPair(ctx context.Context, arg GetFollowerPairParams
 		&i.Approved,
 		&i.ApprovedAt,
 		&i.RejectedAt,
+		&i.FollowActivityID,
+		&i.State,
 	)
 	return i, err
 }
@@ -177,7 +224,7 @@ func (q *Queries) IsFollowingApproved(ctx context.Context, arg IsFollowingApprov
 }
 
 const listApprovedFollowers = `-- name: ListApprovedFollowers :many
-SELECT f.id, f.created_at, f.updated_at, f.profile_id, f.following_profile_id, f.approved, f.approved_at, f.rejected_at
+SELECT f.id, f.created_at, f.updated_at, f.profile_id, f.following_profile_id, f.approved, f.approved_at, f.rejected_at, f.follow_activity_id, f.state
 FROM followers f
 WHERE f.following_profile_id = $1
   AND f.approved = true
@@ -202,6 +249,54 @@ func (q *Queries) ListApprovedFollowers(ctx context.Context, followingProfileID 
 			&i.Approved,
 			&i.ApprovedAt,
 			&i.RejectedAt,
+			&i.FollowActivityID,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listApprovedFollowersPaginated = `-- name: ListApprovedFollowersPaginated :many
+SELECT f.id, f.created_at, f.updated_at, f.profile_id, f.following_profile_id, f.approved, f.approved_at, f.rejected_at, f.follow_activity_id, f.state
+FROM followers f
+WHERE f.following_profile_id = $1
+  AND f.approved = true
+ORDER BY f.approved_at DESC NULLS LAST, f.id DESC
+LIMIT $2 OFFSET $3
+`
+
+type ListApprovedFollowersPaginatedParams struct {
+	FollowingProfileID int64
+	Limit              int32
+	Offset             int32
+}
+
+func (q *Queries) ListApprovedFollowersPaginated(ctx context.Context, arg ListApprovedFollowersPaginatedParams) ([]Follower, error) {
+	rows, err := q.db.Query(ctx, listApprovedFollowersPaginated, arg.FollowingProfileID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Follower{}
+	for rows.Next() {
+		var i Follower
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ProfileID,
+			&i.FollowingProfileID,
+			&i.Approved,
+			&i.ApprovedAt,
+			&i.RejectedAt,
+			&i.FollowActivityID,
+			&i.State,
 		); err != nil {
 			return nil, err
 		}
@@ -214,7 +309,7 @@ func (q *Queries) ListApprovedFollowers(ctx context.Context, followingProfileID 
 }
 
 const listApprovedFollowing = `-- name: ListApprovedFollowing :many
-SELECT f.id, f.created_at, f.updated_at, f.profile_id, f.following_profile_id, f.approved, f.approved_at, f.rejected_at
+SELECT f.id, f.created_at, f.updated_at, f.profile_id, f.following_profile_id, f.approved, f.approved_at, f.rejected_at, f.follow_activity_id, f.state
 FROM followers f
 WHERE f.profile_id = $1
   AND f.approved = true
@@ -239,6 +334,54 @@ func (q *Queries) ListApprovedFollowing(ctx context.Context, profileID int64) ([
 			&i.Approved,
 			&i.ApprovedAt,
 			&i.RejectedAt,
+			&i.FollowActivityID,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listApprovedFollowingPaginated = `-- name: ListApprovedFollowingPaginated :many
+SELECT f.id, f.created_at, f.updated_at, f.profile_id, f.following_profile_id, f.approved, f.approved_at, f.rejected_at, f.follow_activity_id, f.state
+FROM followers f
+WHERE f.profile_id = $1
+  AND f.approved = true
+ORDER BY f.approved_at DESC NULLS LAST, f.id DESC
+LIMIT $2 OFFSET $3
+`
+
+type ListApprovedFollowingPaginatedParams struct {
+	ProfileID int64
+	Limit     int32
+	Offset    int32
+}
+
+func (q *Queries) ListApprovedFollowingPaginated(ctx context.Context, arg ListApprovedFollowingPaginatedParams) ([]Follower, error) {
+	rows, err := q.db.Query(ctx, listApprovedFollowingPaginated, arg.ProfileID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Follower{}
+	for rows.Next() {
+		var i Follower
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ProfileID,
+			&i.FollowingProfileID,
+			&i.Approved,
+			&i.ApprovedAt,
+			&i.RejectedAt,
+			&i.FollowActivityID,
+			&i.State,
 		); err != nil {
 			return nil, err
 		}
@@ -251,7 +394,7 @@ func (q *Queries) ListApprovedFollowing(ctx context.Context, profileID int64) ([
 }
 
 const listFollowerRequests = `-- name: ListFollowerRequests :many
-SELECT f.id, f.created_at, f.updated_at, f.profile_id, f.following_profile_id, f.approved, f.approved_at, f.rejected_at
+SELECT f.id, f.created_at, f.updated_at, f.profile_id, f.following_profile_id, f.approved, f.approved_at, f.rejected_at, f.follow_activity_id, f.state
 FROM followers f
 WHERE f.following_profile_id = $1
   AND COALESCE(f.approved, false) = false
@@ -277,6 +420,54 @@ func (q *Queries) ListFollowerRequests(ctx context.Context, followingProfileID i
 			&i.Approved,
 			&i.ApprovedAt,
 			&i.RejectedAt,
+			&i.FollowActivityID,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFollowingAllPaginated = `-- name: ListFollowingAllPaginated :many
+SELECT f.id, f.created_at, f.updated_at, f.profile_id, f.following_profile_id, f.approved, f.approved_at, f.rejected_at, f.follow_activity_id, f.state
+FROM followers f
+WHERE f.profile_id = $1
+  AND f.state IN ('pending', 'approved')
+ORDER BY f.created_at DESC, f.id DESC
+LIMIT $2 OFFSET $3
+`
+
+type ListFollowingAllPaginatedParams struct {
+	ProfileID int64
+	Limit     int32
+	Offset    int32
+}
+
+func (q *Queries) ListFollowingAllPaginated(ctx context.Context, arg ListFollowingAllPaginatedParams) ([]Follower, error) {
+	rows, err := q.db.Query(ctx, listFollowingAllPaginated, arg.ProfileID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Follower{}
+	for rows.Next() {
+		var i Follower
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ProfileID,
+			&i.FollowingProfileID,
+			&i.Approved,
+			&i.ApprovedAt,
+			&i.RejectedAt,
+			&i.FollowActivityID,
+			&i.State,
 		); err != nil {
 			return nil, err
 		}
@@ -290,9 +481,9 @@ func (q *Queries) ListFollowerRequests(ctx context.Context, followingProfileID i
 
 const rejectFollowerRequest = `-- name: RejectFollowerRequest :one
 UPDATE followers
-SET approved = false, rejected_at = $3, updated_at = $3
+SET approved = false, rejected_at = $3, state = 'rejected', updated_at = $3
 WHERE profile_id = $1 AND following_profile_id = $2
-RETURNING id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at
+RETURNING id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at, follow_activity_id, state
 `
 
 type RejectFollowerRequestParams struct {
@@ -313,22 +504,57 @@ func (q *Queries) RejectFollowerRequest(ctx context.Context, arg RejectFollowerR
 		&i.Approved,
 		&i.ApprovedAt,
 		&i.RejectedAt,
+		&i.FollowActivityID,
+		&i.State,
+	)
+	return i, err
+}
+
+const rejectFollowerRequestByID = `-- name: RejectFollowerRequestByID :one
+UPDATE followers
+SET approved = false, rejected_at = $3, state = 'rejected', updated_at = $3
+WHERE id = $1 AND following_profile_id = $2
+RETURNING id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at, follow_activity_id, state
+`
+
+type RejectFollowerRequestByIDParams struct {
+	ID                 int64
+	FollowingProfileID int64
+	RejectedAt         *time.Time
+}
+
+func (q *Queries) RejectFollowerRequestByID(ctx context.Context, arg RejectFollowerRequestByIDParams) (Follower, error) {
+	row := q.db.QueryRow(ctx, rejectFollowerRequestByID, arg.ID, arg.FollowingProfileID, arg.RejectedAt)
+	var i Follower
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ProfileID,
+		&i.FollowingProfileID,
+		&i.Approved,
+		&i.ApprovedAt,
+		&i.RejectedAt,
+		&i.FollowActivityID,
+		&i.State,
 	)
 	return i, err
 }
 
 const upsertFollower = `-- name: UpsertFollower :one
 INSERT INTO followers (
-    created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at
+    created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at, follow_activity_id, state
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
 ON CONFLICT (profile_id, following_profile_id) DO UPDATE SET
     updated_at = EXCLUDED.updated_at,
     approved = EXCLUDED.approved,
     approved_at = EXCLUDED.approved_at,
-    rejected_at = EXCLUDED.rejected_at
-RETURNING id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at
+    rejected_at = EXCLUDED.rejected_at,
+    follow_activity_id = COALESCE(NULLIF(EXCLUDED.follow_activity_id, ''), followers.follow_activity_id),
+    state = EXCLUDED.state
+RETURNING id, created_at, updated_at, profile_id, following_profile_id, approved, approved_at, rejected_at, follow_activity_id, state
 `
 
 type UpsertFollowerParams struct {
@@ -339,6 +565,8 @@ type UpsertFollowerParams struct {
 	Approved           *bool
 	ApprovedAt         *time.Time
 	RejectedAt         *time.Time
+	FollowActivityID   *string
+	State              string
 }
 
 func (q *Queries) UpsertFollower(ctx context.Context, arg UpsertFollowerParams) (Follower, error) {
@@ -350,6 +578,8 @@ func (q *Queries) UpsertFollower(ctx context.Context, arg UpsertFollowerParams) 
 		arg.Approved,
 		arg.ApprovedAt,
 		arg.RejectedAt,
+		arg.FollowActivityID,
+		arg.State,
 	)
 	var i Follower
 	err := row.Scan(
@@ -361,6 +591,8 @@ func (q *Queries) UpsertFollower(ctx context.Context, arg UpsertFollowerParams) 
 		&i.Approved,
 		&i.ApprovedAt,
 		&i.RejectedAt,
+		&i.FollowActivityID,
+		&i.State,
 	)
 	return i, err
 }

@@ -5,17 +5,25 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-func (a *App) registerActivityPubController(e *echo.Group) {
+func (a *App) registerWellKnownController(e *echo.Echo) {
 	wfc := controller.NewWellKnownController(a.injector)
 	wellKnownGroup := e.Group("/.well-known")
+	wellKnownGroup.Use(a.ActivityPubEnabledMiddleware)
 	wellKnownGroup.GET("/webfinger", wfc.WebFinger)
 	wellKnownGroup.GET("/host-meta", wfc.HostMeta)
+	wellKnownGroup.GET("/nodeinfo", wfc.NodeInfoWellKnown)
 
+	e.GET("/nodeinfo/2.0", wfc.NodeInfo20, a.ActivityPubEnabledMiddleware)
+}
+
+func (a *App) registerActivityPubController(e *echo.Group) {
 	auc := controller.NewApUserController(a.injector)
 	aic := controller.NewApInboxController(a.injector)
 	aoc := controller.NewApOutboxController(a.injector)
 	apGroup := e.Group("/ap")
+	apGroup.Use(a.ActivityPubEnabledMiddleware)
 	apGroup.Use(a.RequestingActorMiddleware)
+	apGroup.POST("/inbox", aic.SharedInbox)
 	apGroup.GET("/users/:username", auc.GetUser)
 	apGroup.POST("/users/:username/inbox", aic.Inbox)
 	apGroup.GET("/users/:username/outbox", aoc.Outbox)
@@ -25,6 +33,14 @@ func (a *App) registerActivityPubController(e *echo.Group) {
 	apGroup.GET("/users/:username/outbox/:id/replies", aoc.OutboxReplies)
 	apGroup.GET("/users/:username/following", auc.Following)
 	apGroup.GET("/users/:username/followers", auc.Followers)
+
+	arsc := controller.NewApRouteSegmentController(a.injector)
+	v1Group := e.Group("/api/v1")
+	v1Group.Use(a.ActivityPubEnabledMiddleware)
+	v1Group.Use(a.RequestingActorMiddleware)
+	v1Group.GET("/trail/:uuid", arsc.GetTrail)
+	v1Group.GET("/activitypub/trail/:uuid", arsc.GetActivityPubTrail)
+	v1Group.GET("/files/trails/:uuid/:filename", arsc.GetTrailFile)
 }
 
 func (a *App) registerUserController(apiGroup *echo.Group) {
@@ -111,8 +127,16 @@ func (a *App) registerProfileController(apiGroup *echo.Group) {
 	profileGroup.POST("/change-password", pc.ChangePassword)
 	profileGroup.POST("/reset-api-key", pc.ResetAPIKey)
 	profileGroup.POST("/enable-activity-pub", pc.EnableActivityPub)
+	profileGroup.PUT("/activity-pub", pc.UpdateActivityPubSettings)
 	profileGroup.GET("/follow-requests", pc.ListFollowRequests)
 	profileGroup.POST("/follow-requests/:id/accept", pc.AcceptFollowRequest)
+	profileGroup.POST("/follow-requests/:id/reject", pc.RejectFollowRequest)
+	profileGroup.GET("/followers", pc.ListFollowers)
+	profileGroup.DELETE("/followers/:id", pc.RemoveFollower)
+	profileGroup.GET("/following", pc.ListFollowing)
+	profileGroup.GET("/blocks", pc.ListBlocks)
+	profileGroup.POST("/blocks", pc.CreateBlock)
+	profileGroup.DELETE("/blocks/:id", pc.DeleteBlock)
 	profileGroup.POST("/refresh-workouts", pc.RefreshWorkouts)
 	profileGroup.POST("/update-version", pc.UpdateVersion)
 	profileGroup.POST("/apply-metric-preferences", pc.ApplyMetricPreferences)
@@ -135,14 +159,31 @@ func (a *App) registerAdminController(apiGroup *echo.Group) {
 	adminGroup.POST("/users", ac.CreateUser)
 	adminGroup.GET("/users/:id", ac.GetUser)
 	adminGroup.PUT("/users/:id", ac.UpdateUser)
+	adminGroup.POST("/users/:id/rotate-ap-key", ac.RotateUserAPKey)
 	adminGroup.DELETE("/users/:id", ac.DeleteUser)
 	adminGroup.DELETE("/users/:id/sessions", ac.RevokeUserSessions)
 	adminGroup.GET("/oauth-clients", ac.GetOAuthClients)
 	adminGroup.DELETE("/oauth-clients/:clientId", ac.DeleteOAuthClient)
 	adminGroup.DELETE("/jobs/failed", ac.CleanupFailedJobs)
+	adminGroup.POST("/jobs/requeue", ac.RequeueFailedJobs)
 	adminGroup.GET("/security", ac.GetSecurityStatus)
 	adminGroup.POST("/security/logout-all", ac.LogoutAllUsers)
 	adminGroup.PUT("/config", ac.UpdateConfig)
+
+	fc := controller.NewAdminFederationController(a.injector)
+	fedGroup := adminGroup.Group("/federation")
+	fedGroup.GET("/overview", fc.GetFederationOverview)
+	fedGroup.GET("/instances", fc.ListInstances)
+	fedGroup.GET("/domain-blocks", fc.ListDomainBlocks)
+	fedGroup.POST("/domain-blocks", fc.CreateDomainBlock)
+	fedGroup.PUT("/domain-blocks/:id", fc.UpdateDomainBlock)
+	fedGroup.DELETE("/domain-blocks/:id", fc.DeleteDomainBlock)
+	fedGroup.GET("/deliveries", fc.ListDeliveries)
+	fedGroup.POST("/deliveries/:id/retry", fc.RetryDelivery)
+	fedGroup.POST("/deliveries/retry-failed", fc.RetryAllFailedDeliveries)
+	fedGroup.DELETE("/deliveries/dead-letter", fc.PurgeDeadLetterDeliveries)
+	fedGroup.GET("/inbox-events", fc.ListInboxEvents)
+	fedGroup.POST("/profiles/:id/refresh", fc.RefreshRemoteProfile)
 }
 
 func (a *App) registerEquipmentController(apiGroup *echo.Group) {
@@ -170,8 +211,11 @@ func (a *App) registerWorkoutController(apiGroup *echo.Group) {
 	workoutGroup.GET("/:id/stats-range", wc.GetWorkoutRangeStats)
 	workoutGroup.GET("/:id/replies", wc.GetWorkoutReplies)
 	workoutGroup.POST("/:id/like", wc.LikeWorkout)
+	workoutGroup.DELETE("/:id/like", wc.UnlikeWorkout)
 	workoutGroup.POST("/like", wc.LikeWorkoutByObject)
 	workoutGroup.POST("/:id/replies", wc.CreateReply)
+	workoutGroup.PUT("/:id/replies/:replyId", wc.UpdateReply)
+	workoutGroup.DELETE("/:id/replies/:replyId", wc.DeleteReply)
 	workoutGroup.GET("/:id/download", wc.DownloadWorkout)
 	workoutGroup.GET("/download-zip", wc.DownloadWorkoutsZip)
 	workoutGroup.POST("/add-equipment", wc.AddEquipmentToWorkouts)
@@ -179,6 +223,7 @@ func (a *App) registerWorkoutController(apiGroup *echo.Group) {
 	workoutGroup.PUT("/:id", wc.UpdateWorkout)
 	workoutGroup.POST("/:id/toggle-lock", wc.ToggleWorkoutLock)
 	workoutGroup.POST("/:id/refresh", wc.RefreshWorkout)
+	workoutGroup.POST("/:id/republish", wc.RepublishWorkout)
 	workoutGroup.DELETE("/:id", wc.DeleteWorkout)
 }
 
@@ -210,6 +255,10 @@ func (a *App) registerRouteSegmentController(apiGroup *echo.Group) {
 	routeSegmentsGroup.POST("/:id/refresh", rsc.RefreshRouteSegment)
 	routeSegmentsGroup.GET("/:id/matches", rsc.GetRouteSegmentMatches)
 	routeSegmentsGroup.POST("/:id/matches", rsc.FindRouteSegmentMatches)
+	routeSegmentsGroup.GET("/:id/preview", rsc.GetPreview)
+	routeSegmentsGroup.GET("/:id/replies", rsc.GetReplies)
+	routeSegmentsGroup.POST("/:id/replies", rsc.CreateReply)
+	routeSegmentsGroup.DELETE("/:id/replies/:replyId", rsc.DeleteReply)
 	routeSegmentsGroup.POST("/:id/like", rsc.LikeRouteSegment)
 	routeSegmentsGroup.DELETE("/:id/like", rsc.UnlikeRouteSegment)
 	routeSegmentsGroup.GET("/:id/likes", rsc.GetRouteSegmentLikers)

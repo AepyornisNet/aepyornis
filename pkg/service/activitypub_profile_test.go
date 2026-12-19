@@ -92,7 +92,7 @@ func createActivityPubProfileTestInjector(t *testing.T) (do.Injector, repository
 	pool := dbpkg.TestPool(t)
 	injector := do.New(Package, repository.Package)
 	dbpkg.Provide(injector, pool)
-	do.ProvideValue(injector, &config.Config{})
+	do.ProvideValue(injector, &config.Config{Config: model.Config{EnvConfig: model.EnvConfig{ActivityPubAllowPrivateIPs: true}}})
 	do.ProvideValue(injector, echo.New())
 
 	return injector, do.MustInvoke[repository.Profile](injector)

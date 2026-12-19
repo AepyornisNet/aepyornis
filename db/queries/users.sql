@@ -1,34 +1,19 @@
 -- name: ListUsers :many
-SELECT id, created_at, updated_at, last_version, preferred_units, language, theme, map_style,
-       totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
-       default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
-       email, password, salt, api_key
-FROM users
+SELECT * FROM users
 ORDER BY id ASC;
 
 -- name: GetUserByID :one
-SELECT id, created_at, updated_at, last_version, preferred_units, language, theme, map_style,
-       totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
-       default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
-       email, password, salt, api_key
-FROM users
+SELECT * FROM users
 WHERE id = $1
 LIMIT 1;
 
 -- name: GetUserByEmail :one
-SELECT id, created_at, updated_at, last_version, preferred_units, language, theme, map_style,
-       totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
-       default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
-       email, password, salt, api_key
-FROM users
+SELECT * FROM users
 WHERE email = $1
 LIMIT 1;
 
 -- name: GetUserByUsername :one
-SELECT u.id, u.created_at, u.updated_at, u.last_version, u.preferred_units, u.language, u.theme, u.map_style,
-       u.totals_show, u.tz, u.auto_import_directory, u.default_workout_visibility, u.store_original_file,
-       u.default_metric_preferences, u.prefer_full_date, u.api_active, u.activity_pub, u.active, u.admin,
-       u.email, u.password, u.salt, u.api_key
+SELECT u.*
 FROM users u
 JOIN profiles p ON p.user_id = u.id
 WHERE p.username = $1
@@ -36,10 +21,7 @@ WHERE p.username = $1
 LIMIT 1;
 
 -- name: GetUserByIdentity :one
-SELECT u.id, u.created_at, u.updated_at, u.last_version, u.preferred_units, u.language, u.theme, u.map_style,
-       u.totals_show, u.tz, u.auto_import_directory, u.default_workout_visibility, u.store_original_file,
-       u.default_metric_preferences, u.prefer_full_date, u.api_active, u.activity_pub, u.active, u.admin,
-       u.email, u.password, u.salt, u.api_key
+SELECT u.*
 FROM users u
 JOIN user_identities ui ON ui.user_id = u.id
 WHERE ui.provider = $1
@@ -48,19 +30,12 @@ WHERE ui.provider = $1
 LIMIT 1;
 
 -- name: GetUserByAPIKey :one
-SELECT id, created_at, updated_at, last_version, preferred_units, language, theme, map_style,
-       totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
-       default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
-       email, password, salt, api_key
-FROM users
+SELECT * FROM users
 WHERE api_key = $1
 LIMIT 1;
 
 -- name: SearchActiveAPUsers :many
-SELECT u.id, u.created_at, u.updated_at, u.last_version, u.preferred_units, u.language, u.theme, u.map_style,
-       u.totals_show, u.tz, u.auto_import_directory, u.default_workout_visibility, u.store_original_file,
-       u.default_metric_preferences, u.prefer_full_date, u.api_active, u.activity_pub, u.active, u.admin,
-       u.email, u.password, u.salt, u.api_key
+SELECT u.*
 FROM users u
 JOIN profiles p ON p.user_id = u.id
 WHERE u.active = true
@@ -74,17 +49,16 @@ INSERT INTO users (
     created_at, updated_at, last_version, preferred_units, language, theme, map_style,
     totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
     default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
+    manually_approves_followers, bio,
     email, password, salt, api_key
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10, $11, $12,
     $13, $14, $15, $16, $17, $18,
-    $19, $20, $21, $22
+    $19, $20,
+    $21, $22, $23, $24
 )
-RETURNING id, created_at, updated_at, last_version, preferred_units, language, theme, map_style,
-          totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
-          default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
-          email, password, salt, api_key;
+RETURNING *;
 
 -- name: UpdateUser :one
 UPDATE users
@@ -105,15 +79,14 @@ SET updated_at = $2,
     activity_pub = $16,
     active = $17,
     admin = $18,
-    email = $19,
-    password = $20,
-    salt = $21,
-    api_key = $22
+    manually_approves_followers = $19,
+    bio = $20,
+    email = $21,
+    password = $22,
+    salt = $23,
+    api_key = $24
 WHERE id = $1
-RETURNING id, created_at, updated_at, last_version, preferred_units, language, theme, map_style,
-          totals_show, tz, auto_import_directory, default_workout_visibility, store_original_file,
-          default_metric_preferences, prefer_full_date, api_active, activity_pub, active, admin,
-          email, password, salt, api_key;
+RETURNING *;
 
 -- name: DeleteUser :exec
 DELETE FROM users

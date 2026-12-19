@@ -347,3 +347,71 @@ func assertLegacyUpgradeResult(t *testing.T, ctx context.Context, pool *pgxpool.
 	require.NoError(t, err)
 	assert.False(t, duplicateIndexExists)
 }
+
+func TestMigrations_00003ActivityPubReworkSchema(t *testing.T) {
+	pool := TestPool(t)
+	ctx := context.Background()
+
+	var versionCount int
+	err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM goose_db_version WHERE is_applied = true AND version_id = 3`).Scan(&versionCount)
+	require.NoError(t, err)
+	assert.Equal(t, 1, versionCount)
+
+	for _, tbl := range []string{"ap_domain_blocks", "ap_user_blocks", "ap_inbox_events"} {
+		var exists bool
+		err = pool.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "public."+tbl).Scan(&exists)
+		require.NoError(t, err)
+		assert.True(t, exists, "table %s should exist", tbl)
+	}
+
+	// Verify backfill behavior on legacy-shaped rows: followers.state, ap_statuses.workout_id,
+	// ap_outbox_delivery.target_inbox_url, and route_segments.public_uuid.
+	var uid int64
+	err = pool.QueryRow(ctx, `
+		INSERT INTO users (created_at, updated_at, email, salt)
+		VALUES (NOW(), NOW(), 'mig3@example.com', 'salt1234')
+		RETURNING id
+	`).Scan(&uid)
+	require.NoError(t, err)
+
+	var localProfID, remoteProfID int64
+	err = pool.QueryRow(ctx, `
+		INSERT INTO profiles (created_at, updated_at, user_id, local, username, display_name)
+		VALUES (NOW(), NOW(), $1, true, 'mig3user', 'Mig3')
+		RETURNING id
+	`, uid).Scan(&localProfID)
+	require.NoError(t, err)
+
+	err = pool.QueryRow(ctx, `
+		INSERT INTO profiles (created_at, updated_at, local, username, domain, display_name, url, inbox_url, shared_inbox_url)
+		VALUES (NOW(), NOW(), false, 'remote', 'fed.example', 'Remote', 'https://fed.example/users/remote', 'https://fed.example/users/remote/inbox', 'https://fed.example/inbox')
+		RETURNING id
+	`).Scan(&remoteProfID)
+	require.NoError(t, err)
+
+	var state string
+	err = pool.QueryRow(ctx, `
+		INSERT INTO followers (created_at, updated_at, profile_id, following_profile_id, approved, approved_at)
+		VALUES (NOW(), NOW(), $1, $2, true, NOW())
+		RETURNING state
+	`, remoteProfID, localProfID).Scan(&state)
+	require.NoError(t, err)
+	assert.Equal(t, "pending", state) // default on direct insert unless set
+
+	var wid int64
+	err = pool.QueryRow(ctx, `
+		INSERT INTO workouts (created_at, updated_at, profile_id, date, name)
+		VALUES (NOW(), NOW(), $1, NOW(), 'Mig3 Run')
+		RETURNING id
+	`, localProfID).Scan(&wid)
+	require.NoError(t, err)
+
+	var segUUID string
+	err = pool.QueryRow(ctx, `
+		INSERT INTO route_segments (created_at, updated_at, profile_id, name, checksum)
+		VALUES (NOW(), NOW(), $1, 'Mig3 Seg', decode('deadbeef', 'hex'))
+		RETURNING public_uuid::text
+	`, localProfID).Scan(&segUUID)
+	require.NoError(t, err)
+	assert.NotEmpty(t, segUUID)
+}

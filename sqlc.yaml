@@ -53,6 +53,16 @@ sql:
               import: "time"
               type: "Time"
               pointer: true
+          - db_type: "timestamptz"
+            go_type:
+              import: "time"
+              type: "Time"
+          - db_type: "timestamptz"
+            nullable: true
+            go_type:
+              import: "time"
+              type: "Time"
+              pointer: true
           - db_type: "pg_catalog.date"
             go_type:
               import: "time"

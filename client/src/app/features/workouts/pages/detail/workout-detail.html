@@ -38,6 +38,19 @@
                   {{ 'Updating' | translate }}
                 </span>
               }
+              @if (dataService.workout()!.is_remote) {
+                <span class="badge bg-secondary">{{ 'Remote' | translate }}</span>
+                @if (dataService.workout()!.remote_url) {
+                  <a
+                    class="btn btn-sm btn-outline-secondary"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                    [href]="dataService.workout()!.remote_url"
+                  >
+                    {{ 'Open source' | translate }}
+                  </a>
+                }
+              }
             </div>
 
             @if (dataService.workout()!.user; as workoutUser) {

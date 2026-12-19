@@ -160,6 +160,45 @@ export class UserProfile implements OnInit {
     }
   }
 
+  public async blockUser(blockType: 'block' | 'mute'): Promise<void> {
+    const summary = this.profileSummary();
+    if (!summary || summary.is_own || this.followActionBusy()) {
+      return;
+    }
+
+    this.followActionBusy.set(true);
+    this.error.set(null);
+    this.successMessage.set(null);
+    try {
+      await firstValueFrom(
+        this.api.createBlock({
+          profile_id: summary.id > 0 ? summary.id : undefined,
+          handle: summary.handle,
+          block_type: blockType,
+        }),
+      );
+      this.profileSummary.update((cur) =>
+        cur
+          ? {
+              ...cur,
+              is_blocked: blockType === 'block' ? true : cur.is_blocked,
+              is_muted: blockType === 'mute' ? true : cur.is_muted,
+              is_following: blockType === 'block' ? false : cur.is_following,
+              follow_status: blockType === 'block' ? 'none' : cur.follow_status,
+            }
+          : cur,
+      );
+      this.successMessage.set(
+        this.translate.instant(blockType === 'block' ? 'User blocked' : 'User muted'),
+      );
+    } catch (err) {
+      console.error('Failed to update moderation:', err);
+      this.error.set(this.translate.instant('Failed to update moderation state.'));
+    } finally {
+      this.followActionBusy.set(false);
+    }
+  }
+
   public copyToClipboard(text: string): void {
     navigator.clipboard
       .writeText(text)

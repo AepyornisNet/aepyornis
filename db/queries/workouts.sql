@@ -23,9 +23,13 @@ INSERT INTO workouts (
     total_weight,
     extra_metrics,
     locked,
-    dirty
+    dirty,
+    is_remote,
+    remote_ap_status_id,
+    remote_url,
+    remote_fit_url
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28
 )
 RETURNING *;
 
@@ -53,13 +57,21 @@ SET
     total_weight = $20,
     extra_metrics = $21,
     locked = $22,
-    dirty = $23
+    dirty = $23,
+    is_remote = $24,
+    remote_ap_status_id = $25,
+    remote_url = $26,
+    remote_fit_url = $27
 WHERE id = $1
 RETURNING *;
 
 -- name: GetWorkoutByID :one
 SELECT * FROM workouts
 WHERE id = $1;
+
+-- name: GetWorkoutByRemoteAPStatusID :one
+SELECT * FROM workouts
+WHERE remote_ap_status_id = $1;
 
 -- name: GetWorkoutByProfileAndDate :one
 SELECT * FROM workouts

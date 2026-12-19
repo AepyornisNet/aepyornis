@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/AepyornisNet/aepyornis/pkg/aputil"
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/samber/do/v2"
 )
@@ -16,7 +16,6 @@ import (
 type ActivityPubRequestService interface {
 	HTTPClient() *http.Client
 	SendSignedActivity(ctx context.Context, keyID, privateKeyPEM, inbox string, payload []byte) error
-	VerifyRequest(req *http.Request) (*aputil.RequestActor, error)
 }
 
 type activityPubRequestService struct {
@@ -47,10 +46,13 @@ func (s *activityPubRequestService) SendSignedActivity(ctx context.Context, keyI
 		return err
 	}
 
-	req.Header.Set("Content-Type", aputil.ContentType)
-	req.Header.Set("Accept", aputil.ContentType)
+	req.Header.Set("Content-Type", "application/activity+json")
+	req.Header.Set("Accept", "application/activity+json")
 
-	if err := aputil.SignRequest(req, privateKeyPEM, keyID); err != nil {
+	if err := activitypub.SignRequest(req, payload, activitypub.SignerParams{
+		KeyID:         keyID,
+		PrivateKeyPEM: privateKeyPEM,
+	}); err != nil {
 		return err
 	}
 
@@ -65,8 +67,4 @@ func (s *activityPubRequestService) SendSignedActivity(ctx context.Context, keyI
 	}
 
 	return nil
-}
-
-func (s *activityPubRequestService) VerifyRequest(req *http.Request) (*aputil.RequestActor, error) {
-	return aputil.VerifyRequest(req, &activityPubRequestKeyResolver{profileRepo: s.profileRepo})
 }

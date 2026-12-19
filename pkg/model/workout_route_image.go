@@ -30,7 +30,23 @@ type routePoint struct {
 }
 
 func GenerateWorkoutRouteImage(workout *Workout) ([]byte, error) {
-	points := routePointsFromWorkout(workout)
+	return renderRoutePointsPNG(routePointsFromWorkout(workout))
+}
+
+func GenerateRouteSegmentImage(rs *RouteSegment) ([]byte, error) {
+	if rs == nil || len(rs.Points.Points) < 2 {
+		return nil, ErrWorkoutMissingCoordinates
+	}
+	pts := make([]routePoint, 0, len(rs.Points.Points))
+	for _, p := range rs.Points.Points {
+		if p.Lat != 0 || p.Lng != 0 {
+			pts = append(pts, routePoint{Lat: p.Lat, Lng: p.Lng})
+		}
+	}
+	return renderRoutePointsPNG(pts)
+}
+
+func renderRoutePointsPNG(points []routePoint) ([]byte, error) {
 	if len(points) < 2 {
 		return nil, ErrWorkoutMissingCoordinates
 	}

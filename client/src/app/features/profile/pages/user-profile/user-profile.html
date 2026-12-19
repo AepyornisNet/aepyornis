@@ -7,7 +7,12 @@
             <app-avatar [iconSize]="30" [size]="72" [user]="profile" />
 
             <div>
-              <h2 class="h4 mb-1">{{ profile.name || profile.username }}</h2>
+              <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                <h2 class="h4 mb-0">{{ profile.name || profile.username }}</h2>
+                @if (profile.is_external) {
+                  <span class="badge text-bg-info">{{ 'Remote' | translate }}</span>
+                }
+              </div>
 
               <div class="text-muted d-flex align-items-center flex-wrap gap-2 mb-1">
                 <span>{{ profile.handle }}</span>
@@ -19,11 +24,24 @@
                 >
                   <app-icon name="content-copy" size="16" />
                 </button>
+                @if (profile.is_external && (profile.remote_url || profile.actor_url)) {
+                  <a
+                    class="btn btn-sm btn-outline-secondary"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                    [href]="profile.remote_url || profile.actor_url"
+                  >
+                    {{ 'Open remote profile' | translate }}
+                  </a>
+                }
               </div>
+              @if (profile.bio) {
+                <p class="small mb-0 mt-1">{{ profile.bio }}</p>
+              }
             </div>
           </div>
 
-          <div>
+          <div class="d-flex gap-2 flex-wrap">
             @if (!profile.is_external && profile.is_own) {
               <a class="btn btn-outline-primary" routerLink="/profile/settings/general">
                 {{ 'Edit profile' | translate }}
@@ -37,7 +55,27 @@
                 [disabled]="followActionBusy()"
                 (click)="toggleFollow()"
               >
-                {{ (profile.is_following ? 'Unfollow' : 'Follow') | translate }}
+                @if (profile.follow_status === 'pending') {
+                  {{ 'Requested' | translate }}
+                } @else {
+                  {{ (profile.is_following ? 'Unfollow' : 'Follow') | translate }}
+                }
+              </button>
+              <button
+                class="btn btn-outline-secondary"
+                type="button"
+                [disabled]="followActionBusy() || profile.is_muted"
+                (click)="blockUser('mute')"
+              >
+                {{ (profile.is_muted ? 'Muted' : 'Mute') | translate }}
+              </button>
+              <button
+                class="btn btn-outline-danger"
+                type="button"
+                [disabled]="followActionBusy() || profile.is_blocked"
+                (click)="blockUser('block')"
+              >
+                {{ (profile.is_blocked ? 'Blocked' : 'Block') | translate }}
               </button>
             }
           </div>
@@ -104,13 +142,13 @@
           <div class="mb-4">
             <app-records [records]="records()" />
           </div>
-
-          <div class="row mb-4">
-            <div class="col-12 col-xl-8">
-              <app-recent-activity [handle]="currentHandle()" />
-            </div>
-          </div>
         }
+
+        <div class="row mb-4">
+          <div class="col-12 col-xl-8">
+            <app-recent-activity [handle]="currentHandle()" />
+          </div>
+        </div>
       }
     </div>
   </div>

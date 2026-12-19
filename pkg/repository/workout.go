@@ -40,6 +40,8 @@ type Workout interface {
 	ListByProfileAndFilters(ctx context.Context, profileID uint64, filters *model.WorkoutFilters, limit int, offset int) ([]*model.Workout, error)
 	GetByIDForRead(ctx context.Context, id uint64, withRouteSegmentMatches bool) (*model.Workout, error)
 	GetDetailsByID(ctx context.Context, id uint64) (*model.Workout, error)
+	GetByRemoteAPStatusID(ctx context.Context, apStatusID uint64) (*model.Workout, error)
+	DeleteRemoteByAPStatusID(ctx context.Context, apStatusID uint64) error
 	ListByIDsForProfile(ctx context.Context, profileID uint64, ids []uint64, withFile bool) ([]*model.Workout, error)
 	ListCalendar(ctx context.Context, targetProfileID, viewerProfileID uint64, viewerIsAdmin bool, start, end time.Time) ([]*model.Workout, error)
 	GetFilterOptions(ctx context.Context, profileID uint64) (WorkoutFilterOptions, error)
@@ -123,7 +125,7 @@ func (r *workoutRepository) CountByProfileAndFilters(ctx context.Context, profil
 		ViewerIsAdmin:   true,
 		WorkoutType:     wt,
 		SubType:         sub,
-		Since:           timePtrToTimestamptz(since),
+		Since:           since,
 	})
 	return count, mapDBError(err)
 }
@@ -140,7 +142,7 @@ func (r *workoutRepository) ListByProfileAndFilters(ctx context.Context, profile
 		ViewerIsAdmin:   true,
 		WorkoutType:     wt,
 		SubType:         sub,
-		Since:           timePtrToTimestamptz(since),
+		Since:           since,
 		OrderBy:         orderBy,
 		OrderDir:        orderDir,
 		LimitRows:       int32(limit),
@@ -169,6 +171,34 @@ func (r *workoutRepository) GetByIDForRead(ctx context.Context, id uint64, withR
 
 func (r *workoutRepository) GetDetailsByID(ctx context.Context, id uint64) (*model.Workout, error) {
 	return r.GetByIDForRead(ctx, id, false)
+}
+
+func (r *workoutRepository) GetByRemoteAPStatusID(ctx context.Context, apStatusID uint64) (*model.Workout, error) {
+	if apStatusID == 0 {
+		return nil, ErrInvalidInput
+	}
+	id := uint64ToInt64(apStatusID)
+	row, err := r.queries.GetWorkoutByRemoteAPStatusID(ctx, &id)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	w := mapWorkoutFromSQLC(row)
+	r.hydrateWorkoutDetails(ctx, w, true, false, false)
+	return w, nil
+}
+
+func (r *workoutRepository) DeleteRemoteByAPStatusID(ctx context.Context, apStatusID uint64) error {
+	w, err := r.GetByRemoteAPStatusID(ctx, apStatusID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	if !w.IsRemote {
+		return nil
+	}
+	return r.Delete(ctx, w.ID)
 }
 
 func (r *workoutRepository) ListByIDsForProfile(ctx context.Context, profileID uint64, ids []uint64, withFile bool) ([]*model.Workout, error) {
@@ -328,6 +358,10 @@ func (r *workoutRepository) Create(ctx context.Context, w *model.Workout) error 
 			ExtraMetrics:      marshalExtraMetricsJSON(w.ExtraMetrics),
 			Locked:            &w.Locked,
 			Dirty:             &w.Dirty,
+			IsRemote:          w.IsRemote,
+			RemoteApStatusID:  uint64PtrToInt64Ptr(w.RemoteAPStatusID),
+			RemoteUrl:         stringPtr(w.RemoteURL),
+			RemoteFitUrl:      stringPtr(w.RemoteFitURL),
 		})
 		if err != nil {
 			if errors.Is(mapDBError(err), ErrConflict) {
@@ -406,6 +440,10 @@ func (r *workoutRepository) Save(ctx context.Context, w *model.Workout) error {
 			ExtraMetrics:      marshalExtraMetricsJSON(w.ExtraMetrics),
 			Locked:            &w.Locked,
 			Dirty:             &w.Dirty,
+			IsRemote:          w.IsRemote,
+			RemoteApStatusID:  uint64PtrToInt64Ptr(w.RemoteAPStatusID),
+			RemoteUrl:         stringPtr(w.RemoteURL),
+			RemoteFitUrl:      stringPtr(w.RemoteFitURL),
 		})
 		if err != nil {
 			return mapDBError(err)
@@ -685,7 +723,7 @@ func (r *workoutRepository) GetCoordinates(ctx context.Context, profileID uint64
 	rows, err := r.queries.ListWorkoutCoordinatesRaw(ctx, sqlc.ListWorkoutCoordinatesRawParams{
 		ProfileID:   uint64ToInt64(profileID),
 		WorkoutType: wt,
-		Since:       timePtrToTimestamptz(since),
+		Since:       since,
 		MinLon:      minLon,
 		MinLat:      minLat,
 		MaxLon:      maxLon,
@@ -711,7 +749,7 @@ func (r *workoutRepository) GetAggregatedCoordinates(ctx context.Context, profil
 		CellSize:    cellSize,
 		ProfileID:   uint64ToInt64(profileID),
 		WorkoutType: wt,
-		Since:       timePtrToTimestamptz(since),
+		Since:       since,
 		MinLon:      minLon,
 		MinLat:      minLat,
 		MaxLon:      maxLon,

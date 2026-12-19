@@ -29,12 +29,23 @@
                 }"
               />
               <div class="comment-content flex-grow-1">
-                <div class="comment-header mb-1">
-                  <strong class="comment-author">{{ getAuthorName(comment) }}</strong>
-                  @if (getAuthorHandle(comment)) {
-                    <small class="text-muted">{{ getAuthorHandle(comment) }}</small>
+                <div class="comment-header mb-1 d-flex justify-content-between align-items-center">
+                  <div>
+                    <strong class="comment-author">{{ getAuthorName(comment) }}</strong>
+                    @if (getAuthorHandle(comment)) {
+                      <small class="text-muted">{{ getAuthorHandle(comment) }}</small>
+                    }
+                    <small class="text-muted ms-2">{{ getPublishDate(comment) }}</small>
+                  </div>
+                  @if (canDeleteComment(comment)) {
+                    <button
+                      class="btn btn-sm btn-link text-danger p-0"
+                      type="button"
+                      (click)="deleteComment(comment)"
+                    >
+                      {{ 'Delete' | translate }}
+                    </button>
                   }
-                  <small class="text-muted ms-2">{{ getPublishDate(comment) }}</small>
                 </div>
                 <div class="comment-text" [innerHTML]="comment.content"></div>
               </div>

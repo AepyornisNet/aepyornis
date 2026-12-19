@@ -42,6 +42,8 @@ type WorkoutResponse struct {
 	HasTracks            bool                    `json:"has_tracks"`
 	HasLocationData      bool                    `json:"has_location_data"`
 	ActivityPubPublished bool                    `json:"activity_pub_published"`
+	IsRemote             bool                    `json:"is_remote"`
+	RemoteURL            string                  `json:"remote_url,omitempty"`
 	LikesCount           int64                   `json:"likes_count"`
 	LikedByMe            bool                    `json:"liked_by_me"`
 	RepliesCount         int64                   `json:"replies_count"`
@@ -329,6 +331,8 @@ func NewWorkoutResponse(w *model.Workout) WorkoutResponse {
 		HasFile:           w.HasFile(),
 		HasTracks:         w.HasTracks(),
 		HasLocationData:   w.HasTracks(),
+		IsRemote:          w.IsRemote,
+		RemoteURL:         w.RemoteURL,
 	}
 
 	// Add user data when profile/user info is available.

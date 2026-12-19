@@ -2,10 +2,11 @@ package repository
 
 import (
 	"context"
+	"net/url"
+	"path"
 	"strings"
 	"time"
 
-	"github.com/AepyornisNet/aepyornis/pkg/aputil"
 	"github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
@@ -385,28 +386,30 @@ func userCreateParams(u *model.User, now time.Time) (sqlc.CreateUserParams, erro
 	}
 
 	return sqlc.CreateUserParams{
-		CreatedAt:                &now,
-		UpdatedAt:                &now,
-		LastVersion:              ptrString(u.LastVersion),
-		PreferredUnits:           unitsJSON,
-		Language:                 ptrString(u.Language),
-		Theme:                    ptrString(u.Theme),
-		MapStyle:                 ptrString(u.MapStyle),
-		TotalsShow:               ptrString(string(u.TotalsShow)),
-		Tz:                       ptrString(u.TZ),
-		AutoImportDirectory:      ptrString(u.AutoImportDirectory),
-		DefaultWorkoutVisibility: ptrString(string(u.DefaultWorkoutVisibility)),
-		StoreOriginalFile:        ptrBool(u.StoreOriginalFile),
-		DefaultMetricPreferences: prefsJSON,
-		PreferFullDate:           ptrBool(u.PreferFullDate),
-		ApiActive:                ptrBool(u.APIActive),
-		ActivityPub:              ptrBool(u.ActivityPub),
-		Active:                   ptrBool(u.Active),
-		Admin:                    ptrBool(u.Admin),
-		Email:                    ptrString(u.Email),
-		Password:                 ptrString(u.Password),
-		Salt:                     u.Salt,
-		ApiKey:                   ptrString(u.APIKey),
+		CreatedAt:                 &now,
+		UpdatedAt:                 &now,
+		LastVersion:               ptrString(u.LastVersion),
+		PreferredUnits:            unitsJSON,
+		Language:                  ptrString(u.Language),
+		Theme:                     ptrString(u.Theme),
+		MapStyle:                  ptrString(u.MapStyle),
+		TotalsShow:                ptrString(string(u.TotalsShow)),
+		Tz:                        ptrString(u.TZ),
+		AutoImportDirectory:       ptrString(u.AutoImportDirectory),
+		DefaultWorkoutVisibility:  ptrString(string(u.DefaultWorkoutVisibility)),
+		StoreOriginalFile:         ptrBool(u.StoreOriginalFile),
+		DefaultMetricPreferences:  prefsJSON,
+		PreferFullDate:            ptrBool(u.PreferFullDate),
+		ApiActive:                 ptrBool(u.APIActive),
+		ActivityPub:               ptrBool(u.ActivityPub),
+		Active:                    ptrBool(u.Active),
+		Admin:                     ptrBool(u.Admin),
+		ManuallyApprovesFollowers: u.ManuallyApprovesFollowers,
+		Bio:                       u.Bio,
+		Email:                     ptrString(u.Email),
+		Password:                  ptrString(u.Password),
+		Salt:                      u.Salt,
+		ApiKey:                    ptrString(u.APIKey),
 	}, nil
 }
 
@@ -421,28 +424,30 @@ func userUpdateParams(u *model.User, now time.Time) (sqlc.UpdateUserParams, erro
 	}
 
 	return sqlc.UpdateUserParams{
-		ID:                       uint64ToInt64(u.ID),
-		UpdatedAt:                &now,
-		LastVersion:              ptrString(u.LastVersion),
-		PreferredUnits:           unitsJSON,
-		Language:                 ptrString(u.Language),
-		Theme:                    ptrString(u.Theme),
-		MapStyle:                 ptrString(u.MapStyle),
-		TotalsShow:               ptrString(string(u.TotalsShow)),
-		Tz:                       ptrString(u.TZ),
-		AutoImportDirectory:      ptrString(u.AutoImportDirectory),
-		DefaultWorkoutVisibility: ptrString(string(u.DefaultWorkoutVisibility)),
-		StoreOriginalFile:        ptrBool(u.StoreOriginalFile),
-		DefaultMetricPreferences: prefsJSON,
-		PreferFullDate:           ptrBool(u.PreferFullDate),
-		ApiActive:                ptrBool(u.APIActive),
-		ActivityPub:              ptrBool(u.ActivityPub),
-		Active:                   ptrBool(u.Active),
-		Admin:                    ptrBool(u.Admin),
-		Email:                    ptrString(u.Email),
-		Password:                 ptrString(u.Password),
-		Salt:                     u.Salt,
-		ApiKey:                   ptrString(u.APIKey),
+		ID:                        uint64ToInt64(u.ID),
+		UpdatedAt:                 &now,
+		LastVersion:               ptrString(u.LastVersion),
+		PreferredUnits:            unitsJSON,
+		Language:                  ptrString(u.Language),
+		Theme:                     ptrString(u.Theme),
+		MapStyle:                  ptrString(u.MapStyle),
+		TotalsShow:                ptrString(string(u.TotalsShow)),
+		Tz:                        ptrString(u.TZ),
+		AutoImportDirectory:       ptrString(u.AutoImportDirectory),
+		DefaultWorkoutVisibility:  ptrString(string(u.DefaultWorkoutVisibility)),
+		StoreOriginalFile:         ptrBool(u.StoreOriginalFile),
+		DefaultMetricPreferences:  prefsJSON,
+		PreferFullDate:            ptrBool(u.PreferFullDate),
+		ApiActive:                 ptrBool(u.APIActive),
+		ActivityPub:               ptrBool(u.ActivityPub),
+		Active:                    ptrBool(u.Active),
+		Admin:                     ptrBool(u.Admin),
+		ManuallyApprovesFollowers: u.ManuallyApprovesFollowers,
+		Bio:                       u.Bio,
+		Email:                     ptrString(u.Email),
+		Password:                  ptrString(u.Password),
+		Salt:                      u.Salt,
+		ApiKey:                    ptrString(u.APIKey),
 	}, nil
 }
 
@@ -463,22 +468,24 @@ func mapUserFromSQLC(row sqlc.User) (*model.User, error) {
 				CreatedAt: derefTime(row.CreatedAt),
 				UpdatedAt: derefTime(row.UpdatedAt),
 			},
-			LastVersion:              derefString(row.LastVersion),
-			PreferredUnits:           units,
-			Language:                 derefString(row.Language),
-			Theme:                    derefString(row.Theme),
-			MapStyle:                 derefString(row.MapStyle),
-			TotalsShow:               model.WorkoutType(derefString(row.TotalsShow)),
-			TZ:                       derefString(row.Tz),
-			AutoImportDirectory:      derefString(row.AutoImportDirectory),
-			DefaultWorkoutVisibility: model.WorkoutVisibility(derefString(row.DefaultWorkoutVisibility)),
-			StoreOriginalFile:        derefBool(row.StoreOriginalFile),
-			DefaultMetricPreferences: prefs,
-			PreferFullDate:           derefBool(row.PreferFullDate),
-			APIActive:                derefBool(row.ApiActive),
-			ActivityPub:              derefBool(row.ActivityPub),
-			Active:                   derefBool(row.Active),
-			Admin:                    derefBool(row.Admin),
+			LastVersion:               derefString(row.LastVersion),
+			PreferredUnits:            units,
+			Language:                  derefString(row.Language),
+			Theme:                     derefString(row.Theme),
+			MapStyle:                  derefString(row.MapStyle),
+			TotalsShow:                model.WorkoutType(derefString(row.TotalsShow)),
+			TZ:                        derefString(row.Tz),
+			AutoImportDirectory:       derefString(row.AutoImportDirectory),
+			DefaultWorkoutVisibility:  model.WorkoutVisibility(derefString(row.DefaultWorkoutVisibility)),
+			StoreOriginalFile:         derefBool(row.StoreOriginalFile),
+			DefaultMetricPreferences:  prefs,
+			PreferFullDate:            derefBool(row.PreferFullDate),
+			APIActive:                 derefBool(row.ApiActive),
+			ActivityPub:               derefBool(row.ActivityPub),
+			Active:                    derefBool(row.Active),
+			Admin:                     derefBool(row.Admin),
+			ManuallyApprovesFollowers: row.ManuallyApprovesFollowers,
+			Bio:                       row.Bio,
 		},
 		UserSecrets: model.UserSecrets{
 			Email:    derefString(row.Email),
@@ -490,14 +497,38 @@ func mapUserFromSQLC(row sqlc.User) (*model.User, error) {
 }
 
 func normalizeLocalHandle(handle, localHost string) (string, error) {
-	username, host, err := aputil.ParseActorHandle(handle)
-	if err != nil {
+	trimmed := strings.TrimSpace(handle)
+	if trimmed == "" {
 		return "", ErrNotFound
 	}
-
-	if host != "" && !strings.EqualFold(strings.TrimSpace(host), strings.TrimSpace(localHost)) {
+	if strings.HasPrefix(trimmed, "http://") || strings.HasPrefix(trimmed, "https://") {
+		u, err := url.Parse(trimmed)
+		if err != nil || u.Host == "" {
+			return "", ErrNotFound
+		}
+		if localHost != "" && !strings.EqualFold(u.Host, strings.TrimSpace(localHost)) {
+			return "", ErrNotFound
+		}
+		base := strings.TrimSpace(path.Base(strings.TrimRight(u.Path, "/")))
+		if base == "" || base == "/" || base == "." {
+			return "", ErrNotFound
+		}
+		return base, nil
+	}
+	trimmed = strings.TrimPrefix(trimmed, "@")
+	parts := strings.Split(trimmed, "@")
+	if len(parts) > 2 {
 		return "", ErrNotFound
 	}
-
+	username := strings.TrimSpace(parts[0])
+	if username == "" {
+		return "", ErrNotFound
+	}
+	if len(parts) == 2 {
+		host := strings.TrimSpace(parts[1])
+		if host != "" && !strings.EqualFold(host, strings.TrimSpace(localHost)) {
+			return "", ErrNotFound
+		}
+	}
 	return username, nil
 }

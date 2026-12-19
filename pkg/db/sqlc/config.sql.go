@@ -11,7 +11,8 @@ import (
 )
 
 const getConfig = `-- name: GetConfig :one
-SELECT id, created_at, updated_at, registration_disabled, socials_disabled, fediverse_login_enabled, auto_activate_users
+SELECT id, created_at, updated_at, registration_disabled, socials_disabled, fediverse_login_enabled, auto_activate_users,
+       activity_pub_enabled, activity_pub_authorized_fetch, activity_pub_allowlist_mode, instance_name, instance_description
 FROM configs
 ORDER BY id ASC
 LIMIT 1
@@ -28,23 +29,39 @@ func (q *Queries) GetConfig(ctx context.Context) (Config, error) {
 		&i.SocialsDisabled,
 		&i.FediverseLoginEnabled,
 		&i.AutoActivateUsers,
+		&i.ActivityPubEnabled,
+		&i.ActivityPubAuthorizedFetch,
+		&i.ActivityPubAllowlistMode,
+		&i.InstanceName,
+		&i.InstanceDescription,
 	)
 	return i, err
 }
 
 const insertConfig = `-- name: InsertConfig :one
-INSERT INTO configs (created_at, updated_at, registration_disabled, socials_disabled, fediverse_login_enabled, auto_activate_users)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, created_at, updated_at, registration_disabled, socials_disabled, fediverse_login_enabled, auto_activate_users
+INSERT INTO configs (
+    created_at, updated_at, registration_disabled, socials_disabled, fediverse_login_enabled, auto_activate_users,
+    activity_pub_enabled, activity_pub_authorized_fetch, activity_pub_allowlist_mode, instance_name, instance_description
+) VALUES (
+    $1, $2, $3, $4, $5, $6,
+    $7, $8, $9, $10, $11
+)
+RETURNING id, created_at, updated_at, registration_disabled, socials_disabled, fediverse_login_enabled, auto_activate_users,
+          activity_pub_enabled, activity_pub_authorized_fetch, activity_pub_allowlist_mode, instance_name, instance_description
 `
 
 type InsertConfigParams struct {
-	CreatedAt             *time.Time
-	UpdatedAt             *time.Time
-	RegistrationDisabled  *bool
-	SocialsDisabled       *bool
-	FediverseLoginEnabled *bool
-	AutoActivateUsers     *bool
+	CreatedAt                  *time.Time
+	UpdatedAt                  *time.Time
+	RegistrationDisabled       *bool
+	SocialsDisabled            *bool
+	FediverseLoginEnabled      *bool
+	AutoActivateUsers          *bool
+	ActivityPubEnabled         *bool
+	ActivityPubAuthorizedFetch bool
+	ActivityPubAllowlistMode   bool
+	InstanceName               string
+	InstanceDescription        string
 }
 
 func (q *Queries) InsertConfig(ctx context.Context, arg InsertConfigParams) (Config, error) {
@@ -55,6 +72,11 @@ func (q *Queries) InsertConfig(ctx context.Context, arg InsertConfigParams) (Con
 		arg.SocialsDisabled,
 		arg.FediverseLoginEnabled,
 		arg.AutoActivateUsers,
+		arg.ActivityPubEnabled,
+		arg.ActivityPubAuthorizedFetch,
+		arg.ActivityPubAllowlistMode,
+		arg.InstanceName,
+		arg.InstanceDescription,
 	)
 	var i Config
 	err := row.Scan(
@@ -65,6 +87,11 @@ func (q *Queries) InsertConfig(ctx context.Context, arg InsertConfigParams) (Con
 		&i.SocialsDisabled,
 		&i.FediverseLoginEnabled,
 		&i.AutoActivateUsers,
+		&i.ActivityPubEnabled,
+		&i.ActivityPubAuthorizedFetch,
+		&i.ActivityPubAllowlistMode,
+		&i.InstanceName,
+		&i.InstanceDescription,
 	)
 	return i, err
 }
@@ -75,18 +102,29 @@ SET updated_at = $2,
     registration_disabled = $3,
     socials_disabled = $4,
     fediverse_login_enabled = $5,
-    auto_activate_users = $6
+    auto_activate_users = $6,
+    activity_pub_enabled = $7,
+    activity_pub_authorized_fetch = $8,
+    activity_pub_allowlist_mode = $9,
+    instance_name = $10,
+    instance_description = $11
 WHERE id = $1
-RETURNING id, created_at, updated_at, registration_disabled, socials_disabled, fediverse_login_enabled, auto_activate_users
+RETURNING id, created_at, updated_at, registration_disabled, socials_disabled, fediverse_login_enabled, auto_activate_users,
+          activity_pub_enabled, activity_pub_authorized_fetch, activity_pub_allowlist_mode, instance_name, instance_description
 `
 
 type UpdateConfigParams struct {
-	ID                    int64
-	UpdatedAt             *time.Time
-	RegistrationDisabled  *bool
-	SocialsDisabled       *bool
-	FediverseLoginEnabled *bool
-	AutoActivateUsers     *bool
+	ID                         int64
+	UpdatedAt                  *time.Time
+	RegistrationDisabled       *bool
+	SocialsDisabled            *bool
+	FediverseLoginEnabled      *bool
+	AutoActivateUsers          *bool
+	ActivityPubEnabled         *bool
+	ActivityPubAuthorizedFetch bool
+	ActivityPubAllowlistMode   bool
+	InstanceName               string
+	InstanceDescription        string
 }
 
 func (q *Queries) UpdateConfig(ctx context.Context, arg UpdateConfigParams) (Config, error) {
@@ -97,6 +135,11 @@ func (q *Queries) UpdateConfig(ctx context.Context, arg UpdateConfigParams) (Con
 		arg.SocialsDisabled,
 		arg.FediverseLoginEnabled,
 		arg.AutoActivateUsers,
+		arg.ActivityPubEnabled,
+		arg.ActivityPubAuthorizedFetch,
+		arg.ActivityPubAllowlistMode,
+		arg.InstanceName,
+		arg.InstanceDescription,
 	)
 	var i Config
 	err := row.Scan(
@@ -107,6 +150,11 @@ func (q *Queries) UpdateConfig(ctx context.Context, arg UpdateConfigParams) (Con
 		&i.SocialsDisabled,
 		&i.FediverseLoginEnabled,
 		&i.AutoActivateUsers,
+		&i.ActivityPubEnabled,
+		&i.ActivityPubAuthorizedFetch,
+		&i.ActivityPubAllowlistMode,
+		&i.InstanceName,
+		&i.InstanceDescription,
 	)
 	return i, err
 }

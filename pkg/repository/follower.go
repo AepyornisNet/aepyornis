@@ -14,10 +14,18 @@ import (
 type Follower interface {
 	UpsertFollowerRequest(ctx context.Context, profileID uint64, followerProfile *model.Profile) (*model.Follower, error)
 	UpsertFollowingRequest(ctx context.Context, profileID uint64, followingProfile *model.Profile) (*model.Follower, error)
+	UpsertFollowerRequestWithActivity(ctx context.Context, profileID uint64, followerProfile *model.Profile, activityID string) (*model.Follower, error)
+	UpsertFollowingRequestWithActivity(ctx context.Context, profileID uint64, followingProfile *model.Profile, activityID string) (*model.Follower, error)
+	GetByID(ctx context.Context, id uint64) (*model.Follower, error)
 	ListFollowerRequests(ctx context.Context, profileID uint64) ([]model.Follower, error)
 	ListApprovedFollowers(ctx context.Context, profileID uint64) ([]model.Follower, error)
+	ListApprovedFollowersPaginated(ctx context.Context, profileID uint64, limit, offset int) ([]model.Follower, error)
 	ListApprovedFollowing(ctx context.Context, profileID uint64) ([]model.Follower, error)
+	ListApprovedFollowingPaginated(ctx context.Context, profileID uint64, limit, offset int) ([]model.Follower, error)
+	ListFollowingAllPaginated(ctx context.Context, profileID uint64, limit, offset int) ([]model.Follower, error)
 	ApproveFollowerRequest(ctx context.Context, profileID uint64, requestID uint64) (*model.Follower, error)
+	RejectFollowerRequest(ctx context.Context, profileID uint64, requestID uint64) (*model.Follower, error)
+	RemoveFollower(ctx context.Context, profileID uint64, followerRowID uint64) error
 	DeleteFollower(ctx context.Context, profileID, followingProfileID uint64) error
 	DeleteFollowerByURL(ctx context.Context, profileID uint64, followingProfileURL string) error
 	DeleteFollowing(ctx context.Context, profileID, followingProfileID uint64) error
@@ -44,19 +52,42 @@ func NewFollower(injector do.Injector) (Follower, error) {
 }
 
 func (r *followerRepository) UpsertFollowerRequest(ctx context.Context, profileID uint64, followerProfile *model.Profile) (*model.Follower, error) {
+	return r.UpsertFollowerRequestWithActivity(ctx, profileID, followerProfile, "")
+}
+
+func (r *followerRepository) UpsertFollowerRequestWithActivity(ctx context.Context, profileID uint64, followerProfile *model.Profile, activityID string) (*model.Follower, error) {
 	resolved, err := r.ensureRelatedProfile(ctx, followerProfile)
 	if err != nil {
 		return nil, err
 	}
-	return r.upsertFollowEntry(ctx, resolved.ID, profileID, resolved, nil)
+	return r.upsertFollowEntry(ctx, resolved.ID, profileID, resolved, nil, activityID)
 }
 
 func (r *followerRepository) UpsertFollowingRequest(ctx context.Context, profileID uint64, followingProfile *model.Profile) (*model.Follower, error) {
+	return r.UpsertFollowingRequestWithActivity(ctx, profileID, followingProfile, "")
+}
+
+func (r *followerRepository) UpsertFollowingRequestWithActivity(ctx context.Context, profileID uint64, followingProfile *model.Profile, activityID string) (*model.Follower, error) {
 	resolved, err := r.ensureRelatedProfile(ctx, followingProfile)
 	if err != nil {
 		return nil, err
 	}
-	return r.upsertFollowEntry(ctx, profileID, resolved.ID, nil, resolved)
+	return r.upsertFollowEntry(ctx, profileID, resolved.ID, nil, resolved, activityID)
+}
+
+func (r *followerRepository) GetByID(ctx context.Context, id uint64) (*model.Follower, error) {
+	row, err := r.queries.GetFollowerByID(ctx, uint64ToInt64(id))
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	f := mapFollowerFromSQLC(row)
+	if p, pErr := r.profileRepo.GetByID(ctx, f.ProfileID); pErr == nil {
+		f.Profile = p
+	}
+	if p, pErr := r.profileRepo.GetByID(ctx, f.FollowingProfileID); pErr == nil {
+		f.FollowingProfile = p
+	}
+	return &f, nil
 }
 
 func (r *followerRepository) ListFollowerRequests(ctx context.Context, profileID uint64) ([]model.Follower, error) {
@@ -75,8 +106,62 @@ func (r *followerRepository) ListApprovedFollowers(ctx context.Context, profileI
 	return r.hydrateFollowers(ctx, rows, true, false)
 }
 
+func (r *followerRepository) ListApprovedFollowersPaginated(ctx context.Context, profileID uint64, limit, offset int) ([]model.Follower, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := r.queries.ListApprovedFollowersPaginated(ctx, sqlc.ListApprovedFollowersPaginatedParams{
+		FollowingProfileID: uint64ToInt64(profileID),
+		Limit:              int32(limit),
+		Offset:             int32(offset),
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return r.hydrateFollowers(ctx, rows, true, false)
+}
+
 func (r *followerRepository) ListApprovedFollowing(ctx context.Context, profileID uint64) ([]model.Follower, error) {
 	rows, err := r.queries.ListApprovedFollowing(ctx, uint64ToInt64(profileID))
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return r.hydrateFollowers(ctx, rows, false, true)
+}
+
+func (r *followerRepository) ListApprovedFollowingPaginated(ctx context.Context, profileID uint64, limit, offset int) ([]model.Follower, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := r.queries.ListApprovedFollowingPaginated(ctx, sqlc.ListApprovedFollowingPaginatedParams{
+		ProfileID: uint64ToInt64(profileID),
+		Limit:     int32(limit),
+		Offset:    int32(offset),
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return r.hydrateFollowers(ctx, rows, false, true)
+}
+
+func (r *followerRepository) ListFollowingAllPaginated(ctx context.Context, profileID uint64, limit, offset int) ([]model.Follower, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := r.queries.ListFollowingAllPaginated(ctx, sqlc.ListFollowingAllPaginatedParams{
+		ProfileID: uint64ToInt64(profileID),
+		Limit:     int32(limit),
+		Offset:    int32(offset),
+	})
 	if err != nil {
 		return nil, mapDBError(err)
 	}
@@ -98,6 +183,37 @@ func (r *followerRepository) ApproveFollowerRequest(ctx context.Context, profile
 		f.Profile = prof
 	}
 	return &f, nil
+}
+
+func (r *followerRepository) RejectFollowerRequest(ctx context.Context, profileID uint64, requestID uint64) (*model.Follower, error) {
+	now := time.Now().UTC()
+	row, err := r.queries.RejectFollowerRequestByID(ctx, sqlc.RejectFollowerRequestByIDParams{
+		ID:                 uint64ToInt64(requestID),
+		FollowingProfileID: uint64ToInt64(profileID),
+		RejectedAt:         &now,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	f := mapFollowerFromSQLC(row)
+	if prof, pErr := r.profileRepo.GetByID(ctx, f.ProfileID); pErr == nil {
+		f.Profile = prof
+	}
+	return &f, nil
+}
+
+func (r *followerRepository) RemoveFollower(ctx context.Context, profileID uint64, followerRowID uint64) error {
+	rows, err := r.queries.DeleteFollowerByIDAndFollowingProfile(ctx, sqlc.DeleteFollowerByIDAndFollowingProfileParams{
+		ID:                 uint64ToInt64(followerRowID),
+		FollowingProfileID: uint64ToInt64(profileID),
+	})
+	if err != nil {
+		return mapDBError(err)
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (r *followerRepository) DeleteFollower(ctx context.Context, profileID, followingProfileID uint64) error {
@@ -213,12 +329,14 @@ func (r *followerRepository) upsertFollowEntry(
 	ctx context.Context,
 	profileID, followingProfileID uint64,
 	profile, followingProfile *model.Profile,
+	activityID string,
 ) (*model.Follower, error) {
 	if profileID == 0 || followingProfileID == 0 {
 		return nil, errors.New("profile ids are required")
 	}
 	now := time.Now().UTC()
 	approved := false
+	state := model.FollowerStatePending
 	existing, err := r.queries.GetFollowerPair(ctx, sqlc.GetFollowerPairParams{
 		ProfileID:          uint64ToInt64(profileID),
 		FollowingProfileID: uint64ToInt64(followingProfileID),
@@ -228,9 +346,16 @@ func (r *followerRepository) upsertFollowEntry(
 		if existing.Approved != nil && *existing.Approved {
 			approved = true
 			approvedAt = existing.ApprovedAt
+			state = model.FollowerStateApproved
 		}
 	} else if !errors.Is(mapDBError(err), ErrNotFound) {
 		return nil, mapDBError(err)
+	}
+
+	var actPtr *string
+	if strings.TrimSpace(activityID) != "" {
+		a := strings.TrimSpace(activityID)
+		actPtr = &a
 	}
 
 	row, err := r.queries.UpsertFollower(ctx, sqlc.UpsertFollowerParams{
@@ -241,6 +366,8 @@ func (r *followerRepository) upsertFollowEntry(
 		Approved:           &approved,
 		ApprovedAt:         approvedAt,
 		RejectedAt:         nil,
+		FollowActivityID:   actPtr,
+		State:              state,
 	})
 	if err != nil {
 		return nil, mapDBError(err)
@@ -299,5 +426,7 @@ func mapFollowerFromSQLC(row sqlc.Follower) model.Follower {
 		Approved:           approved,
 		ApprovedAt:         row.ApprovedAt,
 		RejectedAt:         row.RejectedAt,
+		FollowActivityID:   derefString(row.FollowActivityID),
+		State:              row.State,
 	}
 }

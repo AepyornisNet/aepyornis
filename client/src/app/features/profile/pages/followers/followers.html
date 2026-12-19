@@ -1,43 +1,296 @@
 <div class="card shadow-sm">
-  <div class="card-header d-flex justify-content-between align-items-center">
-    <h3 class="h5 mb-0">{{ 'Followers' | translate }}</h3>
-    <span class="badge text-bg-primary rounded-pill">{{ store.followRequests().length }}</span>
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h3 class="h5 mb-0">{{ 'Social & Followers' | translate }}</h3>
+    <ul class="nav nav-pills nav-sm">
+      <li class="nav-item">
+        <button
+          class="nav-link"
+          type="button"
+          [class.active]="activeTab() === 'requests'"
+          (click)="activeTab.set('requests')"
+        >
+          {{ 'Requests' | translate }}
+          <span class="badge text-bg-secondary ms-1">{{ store.followRequests().length }}</span>
+        </button>
+      </li>
+      <li class="nav-item">
+        <button
+          class="nav-link"
+          type="button"
+          [class.active]="activeTab() === 'followers'"
+          (click)="activeTab.set('followers')"
+        >
+          {{ 'Followers' | translate }}
+          <span class="badge text-bg-secondary ms-1">{{ store.followers().length }}</span>
+        </button>
+      </li>
+      <li class="nav-item">
+        <button
+          class="nav-link"
+          type="button"
+          [class.active]="activeTab() === 'following'"
+          (click)="activeTab.set('following')"
+        >
+          {{ 'Following' | translate }}
+          <span class="badge text-bg-secondary ms-1">{{ store.following().length }}</span>
+        </button>
+      </li>
+      <li class="nav-item">
+        <button
+          class="nav-link"
+          type="button"
+          [class.active]="activeTab() === 'blocks'"
+          (click)="activeTab.set('blocks')"
+        >
+          {{ 'Blocked & Muted' | translate }}
+          <span class="badge text-bg-secondary ms-1">{{ store.blocks().length }}</span>
+        </button>
+      </li>
+    </ul>
   </div>
-  <div class="card-body">
-    <p class="small text-muted">{{ 'Open follow requests' | translate }}</p>
 
+  <div class="card-body">
     @if (!store.profile()?.activity_pub) {
       <div class="alert alert-secondary mb-0" role="alert">
-        {{ 'Enable ActivityPub in Privacy settings to receive follow requests.' | translate }}
+        {{ 'Enable ActivityPub in Privacy settings to manage followers and federation.' | translate }}
       </div>
-    } @else if (store.loadingFollowRequests()) {
-      <div class="small text-muted">{{ 'Loading...' | translate }}</div>
-    } @else if (store.followRequests().length === 0) {
-      <p class="small text-muted mb-0">{{ 'No pending follow requests' | translate }}</p>
     } @else {
-      <div class="d-flex flex-column gap-2">
-        @for (request of store.followRequests(); track request.id) {
-          <div class="d-flex align-items-center justify-content-between gap-2 border rounded p-2">
-            <div class="small text-break">{{ request.actor_iri }}</div>
-            <button
-              class="btn btn-sm btn-outline-primary"
-              type="button"
-              [disabled]="store.acceptingRequestIds()[request.id]"
-              (click)="store.acceptFollowRequest(request)"
-            >
-              @if (store.acceptingRequestIds()[request.id]) {
-                <span
-                  aria-hidden="true"
-                  class="spinner-border spinner-border-sm"
-                  role="status"
-                ></span>
-              } @else {
-                {{ 'Accept' | translate }}
-              }
-            </button>
+      @if (activeTab() === 'requests') {
+        @if (store.loadingFollowRequests()) {
+          <div class="small text-muted">{{ 'Loading...' | translate }}</div>
+        } @else if (store.followRequests().length === 0) {
+          <p class="small text-muted mb-0">{{ 'No pending follow requests' | translate }}</p>
+        } @else {
+          <div class="d-flex flex-column gap-2">
+            @for (request of store.followRequests(); track request.id) {
+              <div class="d-flex align-items-center justify-content-between gap-2 border rounded p-2">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                  @if (request.avatar_url) {
+                    <img
+                      alt=""
+                      class="rounded-circle object-fit-cover"
+                      height="36"
+                      width="36"
+                      [src]="request.avatar_url"
+                    />
+                  }
+                  <div class="min-w-0">
+                    <div class="fw-semibold text-truncate">
+                      {{ request.display_name || request.username || request.actor_iri }}
+                    </div>
+                    <div class="small text-muted text-break">
+                      {{ request.handle || request.actor_iri }}
+                    </div>
+                  </div>
+                </div>
+                <div class="d-flex gap-2 flex-shrink-0">
+                  <button
+                    class="btn btn-sm btn-outline-primary"
+                    type="button"
+                    [disabled]="store.acceptingRequestIds()[request.id] || store.rejectingRequestIds()[request.id]"
+                    (click)="store.acceptFollowRequest(request)"
+                  >
+                    {{ 'Accept' | translate }}
+                  </button>
+                  <button
+                    class="btn btn-sm btn-outline-danger"
+                    type="button"
+                    [disabled]="store.acceptingRequestIds()[request.id] || store.rejectingRequestIds()[request.id]"
+                    (click)="store.rejectFollowRequest(request)"
+                  >
+                    {{ 'Reject' | translate }}
+                  </button>
+                </div>
+              </div>
+            }
           </div>
         }
-      </div>
+      }
+
+      @if (activeTab() === 'followers') {
+        <div class="input-group input-group-sm mb-3">
+          <input
+            class="form-control"
+            type="search"
+            [ngModel]="store.followersSearch()"
+            [placeholder]="'Filter followers...' | translate"
+            (ngModelChange)="store.followersSearch.set($event)"
+            (keyup.enter)="store.loadFollowers()"
+          />
+          <button
+            class="btn btn-outline-secondary"
+            type="button"
+            (click)="store.loadFollowers()"
+          >
+            {{ 'Search' | translate }}
+          </button>
+        </div>
+        @if (store.loadingFollowers()) {
+          <div class="small text-muted">{{ 'Loading...' | translate }}</div>
+        } @else if (store.followers().length === 0) {
+          <p class="small text-muted mb-0">{{ 'No followers yet' | translate }}</p>
+        } @else {
+          <div class="d-flex flex-column gap-2">
+            @for (follower of store.followers(); track follower.id) {
+              <div class="d-flex align-items-center justify-content-between gap-2 border rounded p-2">
+                <div class="min-w-0">
+                  <a
+                    class="fw-semibold text-decoration-none text-truncate d-block"
+                    [routerLink]="['/user-profile', follower.handle || follower.username]"
+                  >
+                    {{ follower.display_name || follower.username || follower.actor_iri }}
+                  </a>
+                  <div class="small text-muted text-break">
+                    {{ follower.handle || follower.actor_iri }}
+                  </div>
+                </div>
+                <div class="d-flex gap-2 flex-shrink-0">
+                  <button
+                    class="btn btn-sm btn-outline-secondary"
+                    type="button"
+                    [disabled]="store.removingFollowerIds()[follower.id]"
+                    (click)="store.removeFollower(follower)"
+                  >
+                    {{ 'Remove' | translate }}
+                  </button>
+                  @if (follower.profile_id) {
+                    <button
+                      class="btn btn-sm btn-outline-danger"
+                      type="button"
+                      (click)="store.createBlock({ profile_id: follower.profile_id, block_type: 'block' })"
+                    >
+                      {{ 'Block' | translate }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      }
+
+      @if (activeTab() === 'following') {
+        <div class="input-group input-group-sm mb-3">
+          <input
+            class="form-control"
+            type="search"
+            [ngModel]="store.followingSearch()"
+            [placeholder]="'Filter following...' | translate"
+            (ngModelChange)="store.followingSearch.set($event)"
+            (keyup.enter)="store.loadFollowing()"
+          />
+          <button
+            class="btn btn-outline-secondary"
+            type="button"
+            (click)="store.loadFollowing()"
+          >
+            {{ 'Search' | translate }}
+          </button>
+        </div>
+        @if (store.loadingFollowing()) {
+          <div class="small text-muted">{{ 'Loading...' | translate }}</div>
+        } @else if (store.following().length === 0) {
+          <p class="small text-muted mb-0">{{ 'Not following anyone yet' | translate }}</p>
+        } @else {
+          <div class="d-flex flex-column gap-2">
+            @for (entry of store.following(); track entry.id) {
+              <div class="d-flex align-items-center justify-content-between gap-2 border rounded p-2">
+                <div class="min-w-0">
+                  <div class="d-flex align-items-center gap-2">
+                    <a
+                      class="fw-semibold text-decoration-none text-truncate"
+                      [routerLink]="['/user-profile', entry.profile?.handle || entry.profile?.username]"
+                    >
+                      {{ entry.profile?.name || entry.profile?.username }}
+                    </a>
+                    <span
+                      class="badge"
+                      [class.text-bg-success]="entry.state === 'approved'"
+                      [class.text-bg-warning]="entry.state === 'pending'"
+                      [class.text-bg-secondary]="entry.state !== 'approved' && entry.state !== 'pending'"
+                    >
+                      {{ entry.state }}
+                    </span>
+                  </div>
+                  <div class="small text-muted text-break">{{ entry.profile?.handle }}</div>
+                </div>
+                <button
+                  class="btn btn-sm btn-outline-danger flex-shrink-0"
+                  type="button"
+                  (click)="store.unfollowEntry(entry)"
+                >
+                  {{ 'Unfollow' | translate }}
+                </button>
+              </div>
+            }
+          </div>
+        }
+      }
+
+      @if (activeTab() === 'blocks') {
+        <form class="row g-2 mb-3" (ngSubmit)="submitBlock()">
+          <div class="col-sm-6">
+            <input
+              class="form-control form-control-sm"
+              name="blockHandle"
+              type="text"
+              [ngModel]="blockHandle()"
+              [placeholder]="'@user@instance.tld' | translate"
+              (ngModelChange)="blockHandle.set($event)"
+            />
+          </div>
+          <div class="col-sm-3">
+            <select
+              class="form-select form-select-sm"
+              name="blockType"
+              [ngModel]="blockType()"
+              (ngModelChange)="blockType.set($event)"
+            >
+              <option value="block">{{ 'Block' | translate }}</option>
+              <option value="mute">{{ 'Mute' | translate }}</option>
+            </select>
+          </div>
+          <div class="col-sm-3">
+            <button
+              class="btn btn-sm btn-danger w-100"
+              type="submit"
+              [disabled]="store.creatingBlock() || !blockHandle().trim()"
+            >
+              {{ 'Apply' | translate }}
+            </button>
+          </div>
+        </form>
+
+        @if (store.loadingBlocks()) {
+          <div class="small text-muted">{{ 'Loading...' | translate }}</div>
+        } @else if (store.blocks().length === 0) {
+          <p class="small text-muted mb-0">{{ 'No blocked or muted accounts' | translate }}</p>
+        } @else {
+          <div class="d-flex flex-column gap-2">
+            @for (block of store.blocks(); track block.id) {
+              <div class="d-flex align-items-center justify-content-between gap-2 border rounded p-2">
+                <div class="min-w-0">
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="fw-semibold text-truncate">
+                      {{ block.profile?.name || block.profile?.username || ('Profile #' + block.blocked_profile_id) }}
+                    </span>
+                    <span class="badge text-bg-dark">{{ block.block_type }}</span>
+                  </div>
+                  <div class="small text-muted text-break">{{ block.profile?.handle }}</div>
+                </div>
+                <button
+                  class="btn btn-sm btn-outline-secondary"
+                  type="button"
+                  [disabled]="store.deletingBlockIds()[block.id]"
+                  (click)="store.deleteBlock(block)"
+                >
+                  {{ 'Remove' | translate }}
+                </button>
+              </div>
+            }
+          </div>
+        }
+      }
     }
   </div>
 </div>

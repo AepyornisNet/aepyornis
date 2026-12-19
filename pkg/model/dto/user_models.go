@@ -1,6 +1,8 @@
 package dto
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"time"
 
@@ -20,23 +22,28 @@ type UserIdentityResponse struct {
 
 // UserProfileResponse represents user profile info in API v2 responses
 type UserProfileResponse struct {
-	ID            uint64                 `json:"id"`
-	Email         string                 `json:"email"`
-	Username      string                 `json:"username"`
-	Domain        *string                `json:"domain,omitempty"`
-	Name          string                 `json:"name"`
-	Birthdate     *time.Time             `json:"birthdate,omitempty"`
-	ActivityPub   bool                   `json:"activity_pub"`
-	Active        bool                   `json:"active"`
-	Admin         bool                   `json:"admin"`
-	HasPassword   bool                   `json:"has_password"`
-	WorkoutsCount int64                  `json:"workouts_count,omitempty"`
-	LastVersion   string                 `json:"last_version"`
-	CreatedAt     time.Time              `json:"created_at"`
-	UpdatedAt     time.Time              `json:"updated_at"`
-	Profile       *ProfileSettings       `json:"profile,omitempty"`
-	Identities    []UserIdentityResponse `json:"identities,omitempty"`
-	Token         string                 `json:"token,omitempty"`
+	ID                        uint64                 `json:"id"`
+	Email                     string                 `json:"email"`
+	Username                  string                 `json:"username"`
+	Domain                    *string                `json:"domain,omitempty"`
+	Name                      string                 `json:"name"`
+	Birthdate                 *time.Time             `json:"birthdate,omitempty"`
+	ActivityPub               bool                   `json:"activity_pub"`
+	ManuallyApprovesFollowers bool                   `json:"manually_approves_followers"`
+	Bio                       string                 `json:"bio"`
+	ActorIRI                  string                 `json:"actor_iri,omitempty"`
+	HasAPKeys                 bool                   `json:"has_ap_keys"`
+	PublicKeyFingerprint      string                 `json:"public_key_fingerprint,omitempty"`
+	Active                    bool                   `json:"active"`
+	Admin                     bool                   `json:"admin"`
+	HasPassword               bool                   `json:"has_password"`
+	WorkoutsCount             int64                  `json:"workouts_count,omitempty"`
+	LastVersion               string                 `json:"last_version"`
+	CreatedAt                 time.Time              `json:"created_at"`
+	UpdatedAt                 time.Time              `json:"updated_at"`
+	Profile                   *ProfileSettings       `json:"profile,omitempty"`
+	Identities                []UserIdentityResponse `json:"identities,omitempty"`
+	Token                     string                 `json:"token,omitempty"`
 }
 
 // TODO: Remove duplicate fields between UserProfileResponse and ProfileSettings
@@ -60,35 +67,47 @@ type ProfileSettings struct {
 
 // AppInfoResponse represents application info in API v2 responses
 type AppInfoResponse struct {
-	Version               string   `json:"version"`
-	VersionSha            string   `json:"version_sha"`
-	RegistrationDisabled  bool     `json:"registration_disabled"`
-	SocialsDisabled       bool     `json:"socials_disabled"`
-	AutoImportEnabled     bool     `json:"auto_import_enabled"`
-	ActivityPubActive     bool     `json:"activity_pub_active"`
-	FediverseLoginEnabled bool     `json:"fediverse_login_enabled"`
-	AutoActivateUsers     bool     `json:"auto_activate_users"`
-	OAuthIssuer           string   `json:"oauth_issuer,omitempty"`
-	NotificationProviders []string `json:"notification_providers"`
-	WebpushPublicKey      *string  `json:"webpush_public_key,omitempty"`
-	LegalNoticeLanguages  []string `json:"legal_notice_languages"`
-	PrivacyLanguages      []string `json:"privacy_languages"`
+	Version                    string   `json:"version"`
+	VersionSha                 string   `json:"version_sha"`
+	RegistrationDisabled       bool     `json:"registration_disabled"`
+	SocialsDisabled            bool     `json:"socials_disabled"`
+	AutoImportEnabled          bool     `json:"auto_import_enabled"`
+	ActivityPubActive          bool     `json:"activity_pub_active"`
+	ActivityPubEnabled         *bool    `json:"activity_pub_enabled,omitempty"`
+	ActivityPubAuthorizedFetch bool     `json:"activity_pub_authorized_fetch"`
+	ActivityPubAllowlistMode   bool     `json:"activity_pub_allowlist_mode"`
+	InstanceName               string   `json:"instance_name,omitempty"`
+	InstanceDescription        string   `json:"instance_description,omitempty"`
+	FediverseLoginEnabled      bool     `json:"fediverse_login_enabled"`
+	AutoActivateUsers          bool     `json:"auto_activate_users"`
+	OAuthIssuer                string   `json:"oauth_issuer,omitempty"`
+	NotificationProviders      []string `json:"notification_providers"`
+	WebpushPublicKey           *string  `json:"webpush_public_key,omitempty"`
+	LegalNoticeLanguages       []string `json:"legal_notice_languages"`
+	PrivacyLanguages           []string `json:"privacy_languages"`
 }
 
 type ActivityPubProfileSummaryResponse struct {
-	ID             uint64    `json:"id"`
-	Username       string    `json:"username"`
-	Name           string    `json:"name"`
-	Handle         string    `json:"handle"`
-	ActorURL       string    `json:"actor_url"`
-	IconURL        string    `json:"icon_url"`
-	IsExternal     bool      `json:"is_external"`
-	IsOwn          bool      `json:"is_own"`
-	IsFollowing    bool      `json:"is_following"`
-	PostsCount     int64     `json:"posts_count"`
-	FollowersCount int64     `json:"followers_count"`
-	FollowingCount int64     `json:"following_count"`
-	MemberSince    time.Time `json:"member_since"`
+	ID                        uint64    `json:"id"`
+	Username                  string    `json:"username"`
+	Name                      string    `json:"name"`
+	Handle                    string    `json:"handle"`
+	ActorURL                  string    `json:"actor_url"`
+	ActorIRI                  string    `json:"actor_iri,omitempty"`
+	RemoteURL                 string    `json:"remote_url,omitempty"`
+	Bio                       string    `json:"bio,omitempty"`
+	IconURL                   string    `json:"icon_url"`
+	IsExternal                bool      `json:"is_external"`
+	IsOwn                     bool      `json:"is_own"`
+	IsFollowing               bool      `json:"is_following"`
+	FollowStatus              string    `json:"follow_status,omitempty"`
+	IsBlocked                 bool      `json:"is_blocked"`
+	IsMuted                   bool      `json:"is_muted"`
+	ManuallyApprovesFollowers bool      `json:"manually_approves_followers"`
+	PostsCount                int64     `json:"posts_count"`
+	FollowersCount            int64     `json:"followers_count"`
+	FollowingCount            int64     `json:"following_count"`
+	MemberSince               time.Time `json:"member_since"`
 }
 
 // UserSummaryResponse represents compact public user profile info attached to workouts, likes, replies, etc.
@@ -217,21 +236,37 @@ func NewUserProfileResponse(u *model.User) UserProfileResponse {
 		})
 	}
 
+	var actorIRI string
+	if u.Profile.URL != nil {
+		actorIRI = strings.TrimSpace(*u.Profile.URL)
+	}
+	hasAPKeys := u.Profile.PublicKey != "" && u.Profile.PrivateKey != ""
+	var fingerprint string
+	if u.Profile.PublicKey != "" {
+		sum := sha256.Sum256([]byte(u.Profile.PublicKey))
+		fingerprint = hex.EncodeToString(sum[:])
+	}
+
 	resp := UserProfileResponse{
-		ID:          u.ID,
-		Email:       u.Email,
-		Username:    username,
-		Domain:      domain,
-		Name:        name,
-		Birthdate:   birthdate,
-		ActivityPub: u.ActivityPub,
-		Active:      u.Active,
-		Admin:       u.Admin,
-		HasPassword: u.Password != "",
-		LastVersion: u.LastVersion,
-		CreatedAt:   u.CreatedAt,
-		UpdatedAt:   u.UpdatedAt,
-		Identities:  identities,
+		ID:                        u.ID,
+		Email:                     u.Email,
+		Username:                  username,
+		Domain:                    domain,
+		Name:                      name,
+		Birthdate:                 birthdate,
+		ActivityPub:               u.ActivityPub,
+		ManuallyApprovesFollowers: u.ManuallyApprovesFollowers,
+		Bio:                       u.Bio,
+		ActorIRI:                  actorIRI,
+		HasAPKeys:                 hasAPKeys,
+		PublicKeyFingerprint:      fingerprint,
+		Active:                    u.Active,
+		Admin:                     u.Admin,
+		HasPassword:               u.Password != "",
+		LastVersion:               u.LastVersion,
+		CreatedAt:                 u.CreatedAt,
+		UpdatedAt:                 u.UpdatedAt,
+		Identities:                identities,
 		Profile: &ProfileSettings{
 			PreferredUnits:           u.PreferredUnits,
 			Language:                 u.Language,

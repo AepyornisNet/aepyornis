@@ -3,6 +3,8 @@ package controller
 import (
 	"archive/zip"
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -12,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AepyornisNet/aepyornis/pkg/aputil"
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
@@ -20,6 +22,7 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/worker"
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/spf13/cast"
@@ -32,8 +35,11 @@ type WorkoutController interface {
 	GetWorkoutLikes(c *echo.Context) error
 	GetWorkoutReplies(c *echo.Context) error
 	LikeWorkout(c *echo.Context) error
+	UnlikeWorkout(c *echo.Context) error
 	LikeWorkoutByObject(c *echo.Context) error
 	CreateReply(c *echo.Context) error
+	UpdateReply(c *echo.Context) error
+	DeleteReply(c *echo.Context) error
 	GetWorkoutBreakdown(c *echo.Context) error
 	GetWorkoutRangeStats(c *echo.Context) error
 	GetWorkoutCalendar(c *echo.Context) error
@@ -43,6 +49,7 @@ type WorkoutController interface {
 	UpdateWorkout(c *echo.Context) error
 	ToggleWorkoutLock(c *echo.Context) error
 	RefreshWorkout(c *echo.Context) error
+	RepublishWorkout(c *echo.Context) error
 	DownloadWorkout(c *echo.Context) error
 	DownloadWorkoutAttachment(c *echo.Context) error
 	GetWorkoutFilterOptions(c *echo.Context) error
@@ -62,6 +69,8 @@ type workoutController struct {
 	routeSegmentRepo     repository.RouteSegment
 	statsRepo            repository.Statistics
 	actorService         service.ActivityPubActorService
+	apWorkoutSvc         service.ActivityPubWorkoutService
+	deliverySvc          service.ActivityPubDeliveryService
 	userRepo             repository.User
 	workoutLikeRepo      repository.WorkoutLike
 	workoutReplyRepo     repository.WorkoutReply
@@ -73,6 +82,8 @@ type workoutController struct {
 var _ WorkoutController = (*workoutController)(nil)
 
 func NewWorkoutController(injector do.Injector) WorkoutController {
+	apWorkoutSvc, _ := do.Invoke[service.ActivityPubWorkoutService](injector)
+	deliverySvc, _ := do.Invoke[service.ActivityPubDeliveryService](injector)
 	return &workoutController{
 		apOutboxRepo:         do.MustInvoke[repository.APOutbox](injector),
 		apStatusDeliveryRepo: do.MustInvoke[repository.APStatusDelivery](injector),
@@ -85,6 +96,8 @@ func NewWorkoutController(injector do.Injector) WorkoutController {
 		routeSegmentRepo:     do.MustInvoke[repository.RouteSegment](injector),
 		statsRepo:            do.MustInvoke[repository.Statistics](injector),
 		actorService:         do.MustInvoke[service.ActivityPubActorService](injector),
+		apWorkoutSvc:         apWorkoutSvc,
+		deliverySvc:          deliverySvc,
 		userRepo:             do.MustInvoke[repository.User](injector),
 		workoutLikeRepo:      do.MustInvoke[repository.WorkoutLike](injector),
 		workoutReplyRepo:     do.MustInvoke[repository.WorkoutReply](injector),
@@ -530,6 +543,52 @@ func (wc *workoutController) LikeWorkout(c *echo.Context) error {
 	return c.JSON(http.StatusOK, resp)
 }
 
+func (wc *workoutController) UnlikeWorkout(c *echo.Context) error {
+	viewer := currentUser(c)
+	if viewer == nil || viewer.IsAnonymous() {
+		return renderApiError(c, http.StatusForbidden, dto.ErrNotAuthorized)
+	}
+
+	workout, err := wc.getReadableWorkout(c, false)
+	if err != nil {
+		return renderApiError(c, http.StatusNotFound, err)
+	}
+
+	ctx := c.Request().Context()
+	likeActivityID, err := wc.workoutLikeRepo.UnlikeByProfile(ctx, workout.ID, viewer.Profile.ID)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	if workout.IsRemote && workout.Profile != nil && workout.Profile.InboxURL != nil && viewer.ActivityPubEnabled() && wc.deliverySvc != nil {
+		oc := activitypub.OriginConfig{Host: wc.cfg.Host, WebRoot: wc.cfg.WebRoot, FallbackHost: c.Request().Host, FallbackScheme: "https"}
+		actorIRI := oc.LocalActorIRI(viewer.Profile.Username)
+		undoDoc := activitypub.NewUndoLikeActivity(
+			oc.Origin()+"/ap/activities/"+uuid.NewString(),
+			actorIRI,
+			likeActivityID,
+			workout.RemoteURL,
+		)
+		if raw, mErr := json.Marshal(undoDoc); mErr == nil {
+			pid := workout.Profile.ID
+			_ = wc.deliverySvc.EnqueueDirectActivity(ctx, viewer, &pid, *workout.Profile.InboxURL, raw)
+		}
+	}
+
+	counts, err := wc.workoutLikeRepo.CountMapByWorkoutIDs(ctx, []uint64{workout.ID})
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	return c.JSON(http.StatusOK, dto.Response[map[string]any]{
+		Results: map[string]any{
+			"workout_id":  workout.ID,
+			"likes_count": counts[workout.ID],
+			"liked":       false,
+		},
+	})
+}
+
 // LikeWorkoutByObject likes an ActivityPub workout object by object IRI
 // @Summary      Like ActivityPub workout object
 // @Tags         workouts
@@ -579,7 +638,7 @@ func (wc *workoutController) LikeWorkoutByObject(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, errors.New("activitypub must be enabled to like remote workouts"))
 	}
 
-	actorIRI, inbox, err := aputil.ResolveObjectActorAndInbox(c.Request().Context(), params.ObjectID)
+	actorIRI, inbox, err := wc.resolveObjectActorAndInbox(c.Request().Context(), params.ObjectID)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
@@ -700,6 +759,98 @@ func (wc *workoutController) CreateReply(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusCreated, resp)
+}
+
+func (wc *workoutController) UpdateReply(c *echo.Context) error {
+	viewer := currentUser(c)
+	if viewer == nil || viewer.IsAnonymous() {
+		return renderApiError(c, http.StatusForbidden, dto.ErrNotAuthorized)
+	}
+
+	replyID, err := cast.ToUint64E(c.Param("replyId"))
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	var params dto.WorkoutReplyCreateRequest
+	if err := c.Bind(&params); err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+	if err := c.Validate(&params); err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+	content := strings.TrimSpace(params.Content)
+	if content == "" {
+		return renderApiError(c, http.StatusBadRequest, errors.New("reply content is required"))
+	}
+
+	ctx := c.Request().Context()
+	reply, err := wc.workoutReplyRepo.UpdateReplyByID(ctx, replyID, viewer.Profile.ID, content)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return renderApiError(c, http.StatusNotFound, err)
+		}
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	reply.Profile = &viewer.Profile
+	reply.Profile.User = viewer
+
+	return c.JSON(http.StatusOK, dto.Response[dto.WorkoutReplyResponse]{
+		Results: dto.NewWorkoutReplyResponse(reply),
+	})
+}
+
+func (wc *workoutController) DeleteReply(c *echo.Context) error {
+	viewer := currentUser(c)
+	if viewer == nil || viewer.IsAnonymous() {
+		return renderApiError(c, http.StatusForbidden, dto.ErrNotAuthorized)
+	}
+
+	workout, err := wc.getReadableWorkout(c, false)
+	if err != nil {
+		return renderApiError(c, http.StatusNotFound, err)
+	}
+
+	replyID, err := cast.ToUint64E(c.Param("replyId"))
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	ctx := c.Request().Context()
+	reply, err := wc.workoutReplyRepo.GetByID(ctx, replyID)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return renderApiError(c, http.StatusNotFound, err)
+		}
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	if (reply.ProfileID == nil || *reply.ProfileID != viewer.Profile.ID) && workout.ProfileID != viewer.Profile.ID && !viewer.Admin {
+		return renderApiError(c, http.StatusForbidden, dto.ErrNotAuthorized)
+	}
+
+	if err := wc.workoutReplyRepo.SoftDeleteReplyByID(ctx, replyID); err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	if workout.IsRemote && workout.Profile != nil && workout.Profile.InboxURL != nil && viewer.ActivityPubEnabled() && wc.deliverySvc != nil {
+		oc := activitypub.OriginConfig{Host: wc.cfg.Host, WebRoot: wc.cfg.WebRoot, FallbackHost: c.Request().Host, FallbackScheme: "https"}
+		actorIRI := oc.LocalActorIRI(viewer.Profile.Username)
+		delDoc := activitypub.NewDeleteTombstoneActivity(
+			oc.Origin()+"/ap/activities/"+uuid.NewString(),
+			actorIRI,
+			reply.ObjectID,
+			[]string{"https://www.w3.org/ns/activitystreams#Public", workout.Profile.ActorURL()},
+			nil,
+		)
+		if raw, mErr := json.Marshal(delDoc); mErr == nil {
+			pid := workout.Profile.ID
+			_ = wc.deliverySvc.EnqueueDirectActivity(ctx, viewer, &pid, *workout.Profile.InboxURL, raw)
+		}
+	}
+
+	return c.NoContent(http.StatusNoContent)
 }
 
 // GetWorkoutBreakdown returns breakdown table data or laps for a workout
@@ -940,12 +1091,39 @@ func (wc *workoutController) localActorIRI(c *echo.Context, user *model.User) st
 		return ""
 	}
 
-	return aputil.LocalActorURL(aputil.LocalActorURLConfig{
+	return activitypub.OriginConfig{
 		Host:           wc.cfg.Host,
 		WebRoot:        wc.cfg.WebRoot,
 		FallbackHost:   c.Request().Host,
 		FallbackScheme: c.Scheme(),
-	}, user.Profile.Username)
+	}.LocalActorIRI(user.Profile.Username)
+}
+
+func (wc *workoutController) resolveObjectActorAndInbox(ctx context.Context, objectID string) (string, string, error) {
+	if wc.apProfileService == nil {
+		return "", "", errors.New("activitypub profile service unavailable")
+	}
+	client := activitypub.NewHTTPClient(wc.cfg != nil && wc.cfg.ActivityPubAllowPrivateIPs, "Aepyornis/1.0")
+	raw, _, _, err := client.GetJSON(ctx, objectID, "", 1<<20, nil)
+	if err != nil {
+		return "", "", err
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return "", "", err
+	}
+	actorIRI := ""
+	if v, ok := doc["attributedTo"].(string); ok {
+		actorIRI = strings.TrimSpace(v)
+	}
+	if actorIRI == "" {
+		return "", "", errors.New("object has no attributedTo actor")
+	}
+	prof, err := wc.apProfileService.GetByActorIRI(ctx, actorIRI)
+	if err != nil || prof == nil || prof.InboxURL == nil || strings.TrimSpace(*prof.InboxURL) == "" {
+		return "", "", errors.New("could not resolve remote actor inbox")
+	}
+	return actorIRI, strings.TrimSpace(*prof.InboxURL), nil
 }
 
 // CreateWorkout creates a new workout (file upload or manual entry)
@@ -1193,12 +1371,21 @@ func (wc *workoutController) GetRecentWorkouts(c *echo.Context) error {
 		if host == "" {
 			host = c.Request().Host
 		}
+		var targetProfileID uint64
 		targetUser, userErr := wc.userRepo.GetByHandle(ctx, handle, host)
-		if userErr != nil {
+		if userErr == nil && targetUser != nil {
+			targetProfileID = targetUser.Profile.ID
+		} else if wc.apProfileService != nil {
+			remoteProfile, rErr := wc.apProfileService.GetByHandleOrIRI(ctx, handle)
+			if rErr != nil || remoteProfile == nil {
+				return renderApiError(c, http.StatusNotFound, userErr)
+			}
+			targetProfileID = remoteProfile.ID
+		} else {
 			return renderApiError(c, http.StatusNotFound, userErr)
 		}
-		workouts, err = wc.workoutRepo.ListByProfileAndFilters(ctx, targetUser.Profile.ID, &model.WorkoutFilters{}, limit, offset)
-		if err == nil && targetUser.Profile.ID != requester.Profile.ID && !requester.Admin {
+		workouts, err = wc.workoutRepo.ListByProfileAndFilters(ctx, targetProfileID, &model.WorkoutFilters{}, limit, offset)
+		if err == nil && targetProfileID != requester.Profile.ID && !requester.Admin {
 			visible := make([]*model.Workout, 0, len(workouts))
 			for _, w := range workouts {
 				if ok, _ := wc.workoutRepo.CanRead(ctx, requester, w.ID); ok {
@@ -1303,6 +1490,9 @@ func (wc *workoutController) UpdateWorkout(c *echo.Context) error {
 	workout, err := wc.getOwnedWorkout(c)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
+	}
+	if workout.IsRemote {
+		return renderApiError(c, http.StatusForbidden, errors.New("remote workouts are read-only"))
 	}
 
 	d := &dto.ManualWorkout{Units: &user.PreferredUnits}
@@ -1429,6 +1619,39 @@ func (wc *workoutController) RefreshWorkout(c *echo.Context) error {
 	return c.JSON(http.StatusOK, resp)
 }
 
+func (wc *workoutController) RepublishWorkout(c *echo.Context) error {
+	if !wc.cfg.IsActivityPubEnabled() {
+		return renderApiError(c, http.StatusForbidden, errors.New("ActivityPub is disabled on this instance"))
+	}
+	user := currentUser(c)
+	if !user.ActivityPubEnabled() {
+		return renderApiError(c, http.StatusForbidden, errors.New("ActivityPub is not enabled for your account"))
+	}
+
+	workout, err := wc.getOwnedWorkout(c)
+	if err != nil {
+		return renderApiError(c, http.StatusNotFound, err)
+	}
+	if workout.IsRemote {
+		return renderApiError(c, http.StatusForbidden, errors.New("remote workouts cannot be republished"))
+	}
+
+	ctx := c.Request().Context()
+	if wc.apWorkoutSvc != nil {
+		if err := wc.apWorkoutSvc.SyncWorkout(ctx, workout.ID); err != nil {
+			return renderApiError(c, http.StatusInternalServerError, err)
+		}
+	} else if wc.client != nil {
+		if err := worker.EnqueueWorkoutUpdate(ctx, wc.client, workout.ID); err != nil {
+			return renderApiError(c, http.StatusInternalServerError, err)
+		}
+	}
+
+	return c.JSON(http.StatusOK, dto.Response[map[string]string]{
+		Results: map[string]string{"message": "Workout republished to ActivityPub"},
+	})
+}
+
 // DownloadWorkout downloads the original workout file
 // @Summary      Download workout file
 // @Tags         workouts
@@ -1461,14 +1684,14 @@ func (wc *workoutController) DownloadWorkout(c *echo.Context) error {
 		return c.Blob(http.StatusOK, "application/binary", workout.File.Content)
 	}
 
-	fitBytes, err := aputil.GenerateWorkoutFITForAudience(workout, audience)
+	fitBytes, err := activitypub.GenerateWorkoutFITForAudience(workout, audience)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, errors.New("workout has no file"))
 	}
 
-	basename := aputil.WorkoutFITFilename(workout)
+	basename := activitypub.WorkoutFITFilename(workout)
 	c.Response().Header().Set(echo.HeaderContentDisposition, "attachment; filename=\""+basename+"\"")
-	return c.Blob(http.StatusOK, aputil.FitMIMEType, fitBytes)
+	return c.Blob(http.StatusOK, activitypub.FitMIMEType, fitBytes)
 }
 
 // DownloadWorkoutAttachment downloads a workout attachment

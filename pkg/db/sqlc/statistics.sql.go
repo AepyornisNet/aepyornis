@@ -8,8 +8,6 @@ package sqlc
 import (
 	"context"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countClimbRanking = `-- name: CountClimbRanking :one
@@ -43,8 +41,8 @@ type CountClimbRankingParams struct {
 	WorkoutType     *string
 	ViewerProfileID int64
 	ViewerIsAdmin   bool
-	StartDate       pgtype.Timestamptz
-	EndDate         pgtype.Timestamptz
+	StartDate       *time.Time
+	EndDate         *time.Time
 }
 
 func (q *Queries) CountClimbRanking(ctx context.Context, arg CountClimbRankingParams) (int64, error) {
@@ -95,8 +93,8 @@ type CountDistanceRecordRankingParams struct {
 	Label           *string
 	ViewerProfileID int64
 	ViewerIsAdmin   bool
-	StartDate       pgtype.Timestamptz
-	EndDate         pgtype.Timestamptz
+	StartDate       *time.Time
+	EndDate         *time.Time
 }
 
 func (q *Queries) CountDistanceRecordRanking(ctx context.Context, arg CountDistanceRecordRankingParams) (int64, error) {
@@ -147,8 +145,8 @@ type CountPowerRecordRankingParams struct {
 	Label           *string
 	ViewerProfileID int64
 	ViewerIsAdmin   bool
-	StartDate       pgtype.Timestamptz
-	EndDate         pgtype.Timestamptz
+	StartDate       *time.Time
+	EndDate         *time.Time
 }
 
 func (q *Queries) CountPowerRecordRanking(ctx context.Context, arg CountPowerRecordRankingParams) (int64, error) {
@@ -264,27 +262,27 @@ eligible_workouts AS (
 SELECT
     COALESCE((SELECT id FROM eligible_workouts ORDER BY total_distance DESC LIMIT 1), 0)::bigint AS distance_id,
     COALESCE((SELECT total_distance FROM eligible_workouts ORDER BY total_distance DESC LIMIT 1), 0)::double precision AS distance_value,
-    (SELECT date FROM eligible_workouts ORDER BY total_distance DESC LIMIT 1)::timestamptz AS distance_date,
+    COALESCE((SELECT date FROM eligible_workouts ORDER BY total_distance DESC LIMIT 1), '0001-01-01T00:00:00Z'::timestamptz)::timestamptz AS distance_date,
 
     COALESCE((SELECT id FROM eligible_workouts ORDER BY max_speed DESC LIMIT 1), 0)::bigint AS max_speed_id,
     COALESCE((SELECT max_speed FROM eligible_workouts ORDER BY max_speed DESC LIMIT 1), 0)::double precision AS max_speed_value,
-    (SELECT date FROM eligible_workouts ORDER BY max_speed DESC LIMIT 1)::timestamptz AS max_speed_date,
+    COALESCE((SELECT date FROM eligible_workouts ORDER BY max_speed DESC LIMIT 1), '0001-01-01T00:00:00Z'::timestamptz)::timestamptz AS max_speed_date,
 
     COALESCE((SELECT id FROM eligible_workouts ORDER BY total_up DESC LIMIT 1), 0)::bigint AS total_up_id,
     COALESCE((SELECT total_up FROM eligible_workouts ORDER BY total_up DESC LIMIT 1), 0)::double precision AS total_up_value,
-    (SELECT date FROM eligible_workouts ORDER BY total_up DESC LIMIT 1)::timestamptz AS total_up_date,
+    COALESCE((SELECT date FROM eligible_workouts ORDER BY total_up DESC LIMIT 1), '0001-01-01T00:00:00Z'::timestamptz)::timestamptz AS total_up_date,
 
     COALESCE((SELECT id FROM eligible_workouts ORDER BY average_speed DESC LIMIT 1), 0)::bigint AS average_speed_id,
     COALESCE((SELECT average_speed FROM eligible_workouts ORDER BY average_speed DESC LIMIT 1), 0)::double precision AS average_speed_value,
-    (SELECT date FROM eligible_workouts ORDER BY average_speed DESC LIMIT 1)::timestamptz AS average_speed_date,
+    COALESCE((SELECT date FROM eligible_workouts ORDER BY average_speed DESC LIMIT 1), '0001-01-01T00:00:00Z'::timestamptz)::timestamptz AS average_speed_date,
 
     COALESCE((SELECT id FROM eligible_workouts ORDER BY average_speed_no_pause DESC LIMIT 1), 0)::bigint AS average_speed_no_pause_id,
     COALESCE((SELECT average_speed_no_pause FROM eligible_workouts ORDER BY average_speed_no_pause DESC LIMIT 1), 0)::double precision AS average_speed_no_pause_value,
-    (SELECT date FROM eligible_workouts ORDER BY average_speed_no_pause DESC LIMIT 1)::timestamptz AS average_speed_no_pause_date,
+    COALESCE((SELECT date FROM eligible_workouts ORDER BY average_speed_no_pause DESC LIMIT 1), '0001-01-01T00:00:00Z'::timestamptz)::timestamptz AS average_speed_no_pause_date,
 
     COALESCE((SELECT id FROM visible_workouts ORDER BY total_duration DESC LIMIT 1), 0)::bigint AS duration_id,
     COALESCE((SELECT total_duration FROM visible_workouts ORDER BY total_duration DESC LIMIT 1), 0)::double precision AS duration_value,
-    (SELECT date FROM visible_workouts ORDER BY total_duration DESC LIMIT 1)::timestamptz AS duration_date
+    COALESCE((SELECT date FROM visible_workouts ORDER BY total_duration DESC LIMIT 1), '0001-01-01T00:00:00Z'::timestamptz)::timestamptz AS duration_date
 `
 
 type GetPersonalRecordMetricsParams struct {
@@ -292,8 +290,8 @@ type GetPersonalRecordMetricsParams struct {
 	WorkoutType      *string
 	ViewerProfileID  int64
 	ViewerIsAdmin    bool
-	StartDate        pgtype.Timestamptz
-	EndDate          pgtype.Timestamptz
+	StartDate        *time.Time
+	EndDate          *time.Time
 	ExcludedTypes    []string
 	ExcludedSubTypes []string
 }
@@ -301,22 +299,22 @@ type GetPersonalRecordMetricsParams struct {
 type GetPersonalRecordMetricsRow struct {
 	DistanceID               int64
 	DistanceValue            float64
-	DistanceDate             pgtype.Timestamptz
+	DistanceDate             time.Time
 	MaxSpeedID               int64
 	MaxSpeedValue            float64
-	MaxSpeedDate             pgtype.Timestamptz
+	MaxSpeedDate             time.Time
 	TotalUpID                int64
 	TotalUpValue             float64
-	TotalUpDate              pgtype.Timestamptz
+	TotalUpDate              time.Time
 	AverageSpeedID           int64
 	AverageSpeedValue        float64
-	AverageSpeedDate         pgtype.Timestamptz
+	AverageSpeedDate         time.Time
 	AverageSpeedNoPauseID    int64
 	AverageSpeedNoPauseValue float64
-	AverageSpeedNoPauseDate  pgtype.Timestamptz
+	AverageSpeedNoPauseDate  time.Time
 	DurationID               int64
 	DurationValue            float64
-	DurationDate             pgtype.Timestamptz
+	DurationDate             time.Time
 }
 
 func (q *Queries) GetPersonalRecordMetrics(ctx context.Context, arg GetPersonalRecordMetricsParams) (GetPersonalRecordMetricsRow, error) {
@@ -388,7 +386,7 @@ ORDER BY bucket ASC, w.type ASC
 type GetUserWorkoutStatisticsParams struct {
 	DateFormat string
 	ProfileID  int64
-	Since      pgtype.Timestamptz
+	Since      *time.Time
 }
 
 type GetUserWorkoutStatisticsRow struct {
@@ -481,8 +479,8 @@ type GetUserWorkoutTotalsParams struct {
 	ViewerProfileID int64
 	ViewerIsAdmin   bool
 	WorkoutType     *string
-	StartDate       pgtype.Timestamptz
-	EndDate         pgtype.Timestamptz
+	StartDate       *time.Time
+	EndDate         *time.Time
 }
 
 type GetUserWorkoutTotalsRow struct {
@@ -575,8 +573,8 @@ type ListClimbRankingParams struct {
 	WorkoutType     *string
 	ViewerProfileID int64
 	ViewerIsAdmin   bool
-	StartDate       pgtype.Timestamptz
-	EndDate         pgtype.Timestamptz
+	StartDate       *time.Time
+	EndDate         *time.Time
 	OffsetRows      int32
 	LimitRows       int32
 }
@@ -678,8 +676,8 @@ type ListDistanceRecordRankingParams struct {
 	Label           *string
 	ViewerProfileID int64
 	ViewerIsAdmin   bool
-	StartDate       pgtype.Timestamptz
-	EndDate         pgtype.Timestamptz
+	StartDate       *time.Time
+	EndDate         *time.Time
 	OffsetRows      int32
 	LimitRows       int32
 }
@@ -777,8 +775,8 @@ type ListPowerRecordRankingParams struct {
 	Label           *string
 	ViewerProfileID int64
 	ViewerIsAdmin   bool
-	StartDate       pgtype.Timestamptz
-	EndDate         pgtype.Timestamptz
+	StartDate       *time.Time
+	EndDate         *time.Time
 	OffsetRows      int32
 	LimitRows       int32
 }
@@ -885,8 +883,8 @@ type ListStoredDistanceRecordsParams struct {
 	TargetProfileID int64
 	ViewerProfileID int64
 	ViewerIsAdmin   bool
-	StartDate       pgtype.Timestamptz
-	EndDate         pgtype.Timestamptz
+	StartDate       *time.Time
+	EndDate         *time.Time
 }
 
 type ListStoredDistanceRecordsRow struct {
@@ -988,8 +986,8 @@ type ListStoredPowerRecordsParams struct {
 	TargetProfileID int64
 	ViewerProfileID int64
 	ViewerIsAdmin   bool
-	StartDate       pgtype.Timestamptz
-	EndDate         pgtype.Timestamptz
+	StartDate       *time.Time
+	EndDate         *time.Time
 }
 
 type ListStoredPowerRecordsRow struct {

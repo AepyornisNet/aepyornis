@@ -4,12 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
+	"time"
 
-	"github.com/AepyornisNet/aepyornis/pkg/aputil"
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
+	"github.com/AepyornisNet/aepyornis/pkg/version"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 )
@@ -17,24 +20,49 @@ import (
 type WellKnownController interface {
 	WebFinger(c *echo.Context) error
 	HostMeta(c *echo.Context) error
+	NodeInfoWellKnown(c *echo.Context) error
+	NodeInfo20(c *echo.Context) error
 }
 
 type wellKnownController struct {
-	cfg      *config.Config
-	userRepo repository.User
+	cfg       *config.Config
+	userRepo  repository.User
+	adminRepo repository.Admin
+	ver       *version.Version
 }
 
 func NewWellKnownController(injector do.Injector) WellKnownController {
+	adminRepo, _ := do.Invoke[repository.Admin](injector)
+	ver, _ := do.Invoke[*version.Version](injector)
 	return &wellKnownController{
-		cfg:      do.MustInvoke[*config.Config](injector),
-		userRepo: do.MustInvoke[repository.User](injector),
+		cfg:       do.MustInvoke[*config.Config](injector),
+		userRepo:  do.MustInvoke[repository.User](injector),
+		adminRepo: adminRepo,
+		ver:       ver,
 	}
 }
 
-// WebFinger implementation based on https://github.com/go-ap/webfinger/blob/master/handlers.go
+func (wc *wellKnownController) originConfig(c *echo.Context) activitypub.OriginConfig {
+	return activitypub.OriginConfig{
+		Host:           wc.cfg.Host,
+		WebRoot:        wc.cfg.WebRoot,
+		FallbackHost:   c.Request().Host,
+		FallbackScheme: "https",
+	}
+}
+
+func (wc *wellKnownController) configuredHost() string {
+	h := strings.TrimSpace(wc.cfg.Host)
+	h = strings.TrimPrefix(h, "https://")
+	h = strings.TrimPrefix(h, "http://")
+	h = strings.SplitN(h, "/", 2)[0]
+	return strings.ToLower(strings.TrimSpace(h))
+}
+
+// WebFinger resolves ActivityPub actors via acct: or https: resource URIs.
 // @Summary      Resolve ActivityPub actor via WebFinger
 // @Tags         activity-pub
-// @Param        resource  query  string  true   "Resource URI (for example acct:user@example.com)"
+// @Param        resource  query  string    true   "Resource URI (for example acct:user@example.com)"
 // @Param        rel       query  []string  false  "Optional relation filter"
 // @Produce      json
 // @Success      200  {object}  dto.WellKnownNode
@@ -42,6 +70,10 @@ func NewWellKnownController(injector do.Injector) WellKnownController {
 // @Failure      404  {object}  dto.Response[string]
 // @Router       /.well-known/webfinger [get]
 func (wc *wellKnownController) WebFinger(c *echo.Context) error {
+	if !wc.cfg.IsActivityPubEnabled() {
+		return renderApiError(c, http.StatusNotFound, fmt.Errorf("activitypub disabled"))
+	}
+
 	var req dto.WebFingerRequest
 	if err := c.Bind(&req); err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
@@ -50,45 +82,38 @@ func (wc *wellKnownController) WebFinger(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	res := req.Resource
-
-	typ, handle := splitResourceString(res)
-	if typ == "" || handle == "" {
-		return renderApiError(c, http.StatusBadRequest, fmt.Errorf("invalid resource: %s", res))
+	username, host, err := parseWebFingerResource(req.Resource)
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	var host string
-	switch typ {
-	case "acct":
-		username, parsedHost, err := aputil.ParseActorHandle(handle)
-		if err != nil || parsedHost == "" {
-			return renderApiError(c, http.StatusBadRequest, fmt.Errorf("invalid resource: %s", res))
-		}
-		handle = username
-		host = parsedHost
-	case "https", "http":
-		host = handle
-	default:
-		return renderApiError(c, http.StatusBadRequest, fmt.Errorf("unsupported resource type: %s", typ))
+	expectedHost := wc.configuredHost()
+	if expectedHost == "" {
+		expectedHost = strings.ToLower(strings.TrimSpace(c.Request().Host))
+	}
+	if !strings.EqualFold(host, expectedHost) {
+		return renderApiError(c, http.StatusNotFound, fmt.Errorf("resource not found %s", req.Resource))
 	}
 
-	if host != wc.cfg.Host {
-		return renderApiError(c, http.StatusNotFound, fmt.Errorf("resource not found %s", res))
-	}
-
-	user, err := wc.userRepo.GetByUsername(c.Request().Context(), handle)
+	user, err := wc.userRepo.GetByUsername(c.Request().Context(), username)
 	if err != nil || !user.ActivityPubEnabled() {
-		return renderApiError(c, http.StatusNotFound, fmt.Errorf("resource not found %s", res))
+		return renderApiError(c, http.StatusNotFound, fmt.Errorf("resource not found %s", req.Resource))
 	}
 
-	resp := dto.WellKnownNode{
-		Subject: res,
-		Links: []dto.WellKnownLink{
-			{
-				Rel:  "self",
-				Type: "application/activity+json",
-				Href: fmt.Sprintf("https://%s/ap/users/%s", wc.cfg.Host, user.Profile.Username),
-			},
+	oc := wc.originConfig(c)
+	actorIRI := oc.LocalActorIRI(user.Profile.Username)
+	profileURL := oc.LocalProfileURL(user.Profile.Username)
+
+	links := []dto.WellKnownLink{
+		{
+			Rel:  "self",
+			Type: "application/activity+json",
+			Href: actorIRI,
+		},
+		{
+			Rel:  "http://webfinger.net/rel/profile-page",
+			Type: "text/html",
+			Href: profileURL,
 		},
 	}
 
@@ -97,19 +122,57 @@ func (wc *wellKnownController) WebFinger(c *echo.Context) error {
 		for _, rel := range req.Rel {
 			allowed[rel] = struct{}{}
 		}
-
-		filtered := make([]dto.WellKnownLink, 0, len(resp.Links))
-		for _, link := range resp.Links {
+		filtered := make([]dto.WellKnownLink, 0, len(links))
+		for _, link := range links {
 			if _, ok := allowed[link.Rel]; ok {
 				filtered = append(filtered, link)
 			}
 		}
-		resp.Links = filtered
+		links = filtered
+	}
+
+	resp := struct {
+		Subject string              `json:"subject"`
+		Aliases []string            `json:"aliases,omitempty"`
+		Links   []dto.WellKnownLink `json:"links"`
+	}{
+		Subject: fmt.Sprintf("acct:%s@%s", user.Profile.Username, expectedHost),
+		Aliases: []string{profileURL, actorIRI},
+		Links:   links,
 	}
 
 	c.Response().Header().Set(echo.HeaderContentType, "application/jrd+json")
 	c.Response().WriteHeader(http.StatusOK)
 	return json.NewEncoder(c.Response()).Encode(resp)
+}
+
+func parseWebFingerResource(raw string) (string, string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", "", fmt.Errorf("empty resource")
+	}
+
+	if strings.HasPrefix(strings.ToLower(trimmed), "acct:") {
+		username, host, err := activitypub.ParseActorHandle(trimmed)
+		if err != nil || username == "" || host == "" {
+			return "", "", fmt.Errorf("invalid acct resource: %s", raw)
+		}
+		return username, host, nil
+	}
+
+	if strings.HasPrefix(trimmed, "http://") || strings.HasPrefix(trimmed, "https://") {
+		parsed, err := url.Parse(trimmed)
+		if err != nil || parsed.Host == "" {
+			return "", "", fmt.Errorf("invalid URL resource: %s", raw)
+		}
+		username, host, hErr := activitypub.ParseActorHandle(trimmed)
+		if hErr != nil || username == "" || host == "" {
+			return "", "", fmt.Errorf("invalid actor URL resource: %s", raw)
+		}
+		return username, host, nil
+	}
+
+	return "", "", fmt.Errorf("unsupported resource scheme: %s", raw)
 }
 
 // HostMeta returns host-meta with the WebFinger LRDD template
@@ -119,8 +182,12 @@ func (wc *wellKnownController) WebFinger(c *echo.Context) error {
 // @Success      200  {string}  string
 // @Router       /.well-known/host-meta [get]
 func (wc *wellKnownController) HostMeta(c *echo.Context) error {
-	host := wc.cfg.Host
-	template := fmt.Sprintf("https://%s/.well-known/webfinger?resource={uri}", host)
+	if !wc.cfg.IsActivityPubEnabled() {
+		return renderApiError(c, http.StatusNotFound, fmt.Errorf("activitypub disabled"))
+	}
+
+	oc := wc.originConfig(c)
+	template := fmt.Sprintf("%s/.well-known/webfinger?resource={uri}", oc.Origin())
 
 	body := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <XRD xmlns="http://docs.oasis-open.org/ns/xri/xrd-1.0">
@@ -132,22 +199,74 @@ func (wc *wellKnownController) HostMeta(c *echo.Context) error {
 	return c.String(http.StatusOK, body)
 }
 
-func splitResourceString(res string) (string, string) {
-	split := ":"
-	if strings.Contains(res, "://") {
-		split = "://"
+func (wc *wellKnownController) NodeInfoWellKnown(c *echo.Context) error {
+	if !wc.cfg.IsActivityPubEnabled() {
+		return renderApiError(c, http.StatusNotFound, fmt.Errorf("activitypub disabled"))
 	}
-	ar := strings.SplitN(res, split, 2)
-	if len(ar) != 2 {
-		return "", ""
+
+	oc := wc.originConfig(c)
+	payload := map[string]any{
+		"links": []map[string]string{
+			{
+				"rel":  "http://nodeinfo.diaspora.software/ns/schema/2.0",
+				"href": oc.Origin() + "/nodeinfo/2.0",
+			},
+		},
 	}
-	typ := ar[0]
-	handle := ar[1]
-	if len(handle) == 0 {
-		return "", ""
+	c.Response().Header().Set(echo.HeaderContentType, "application/json")
+	return c.JSON(http.StatusOK, payload)
+}
+
+func (wc *wellKnownController) NodeInfo20(c *echo.Context) error {
+	if !wc.cfg.IsActivityPubEnabled() {
+		return renderApiError(c, http.StatusNotFound, fmt.Errorf("activitypub disabled"))
 	}
-	if handle[0] == '@' && len(handle) > 1 {
-		handle = handle[1:]
+
+	var totalUsers, activeUsers, localWorkouts int64
+	if wc.adminRepo != nil {
+		if stats, err := wc.adminRepo.GetOverviewCounts(c.Request().Context(), time.Now().UTC()); err == nil {
+			totalUsers = stats.TotalUsers
+			activeUsers = stats.ActiveUsers
+			localWorkouts = stats.TotalWorkouts
+		}
 	}
-	return typ, handle
+
+	verStr := "dev"
+	if wc.ver != nil && strings.TrimSpace(wc.ver.RefName) != "" {
+		verStr = strings.TrimSpace(wc.ver.RefName)
+	}
+
+	nodeName := strings.TrimSpace(wc.cfg.InstanceName)
+	if nodeName == "" {
+		nodeName = "Aepyornis"
+	}
+
+	payload := map[string]any{
+		"version": "2.0",
+		"software": map[string]any{
+			"name":    "aepyornis",
+			"version": verStr,
+		},
+		"protocols": []string{"activitypub"},
+		"services": map[string]any{
+			"inbound":  []string{},
+			"outbound": []string{},
+		},
+		"openRegistrations": !wc.cfg.RegistrationDisabled,
+		"usage": map[string]any{
+			"users": map[string]any{
+				"total":          totalUsers,
+				"activeHalfyear": activeUsers,
+				"activeMonth":    activeUsers,
+			},
+			"localPosts": localWorkouts,
+		},
+		"metadata": map[string]any{
+			"nodeName":        nodeName,
+			"nodeDescription": wc.cfg.InstanceDescription,
+		},
+	}
+
+	c.Response().Header().Set(echo.HeaderContentType, `application/json; profile="http://nodeinfo.diaspora.software/ns/schema/2.0#"`)
+	return c.JSON(http.StatusOK, payload)
 }

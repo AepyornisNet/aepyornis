@@ -78,6 +78,7 @@ func (r *apStatusRepository) ReplyByActorIRI(ctx context.Context, workoutID uint
 		UpdatedAt:         &now,
 		PublicUuid:        uuid.New(),
 		ProfileID:         &profID,
+		WorkoutID:         parent.WorkoutID,
 		ApStatusWorkoutID: parent.ApStatusWorkoutID,
 		StatusType:        model.APStatusTypeReply,
 		Origin:            "remote",
@@ -101,17 +102,20 @@ func (r *apStatusRepository) UpdateReplyByObjectIRI(ctx context.Context, workout
 
 	sanitized := templatehelpers.SanitizeReplyHTML(content)
 	profileURL := strings.TrimSpace(actorIRI)
-	if _, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{
+	prof, err := r.profileRepo.UpsertRemote(ctx, &model.Profile{
 		DisplayName: strings.TrimSpace(actorName),
 		URL:         &profileURL,
-	}); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 
+	profID := uint64ToInt64(prof.ID)
 	rows, err := r.queries.UpdateReplyContentByObjectID(ctx, sqlc.UpdateReplyContentByObjectIDParams{
 		ObjectID:  objectIRI,
 		Content:   &sanitized,
 		UpdatedAt: ptrTime(time.Now().UTC()),
+		ProfileID: &profID,
 	})
 	if err != nil {
 		return mapDBError(err)
@@ -180,22 +184,25 @@ func mapAPStatusFromSQLC(row sqlc.ApStatus) model.APStatus {
 			CreatedAt: derefTime(row.CreatedAt),
 			UpdatedAt: derefTime(row.UpdatedAt),
 		},
-		PublicUUID:        row.PublicUuid,
-		ProfileID:         int64PtrToUint64Ptr(row.ProfileID),
-		APStatusWorkoutID: int64PtrToUint64Ptr(row.ApStatusWorkoutID),
-		RouteSegmentID:    int64PtrToUint64Ptr(row.RouteSegmentID),
-		StatusType:        row.StatusType,
-		Origin:            row.Origin,
-		ActivityID:        row.ActivityID,
-		ObjectID:          row.ObjectID,
-		InReplyToObjectID: row.InReplyToObjectID,
-		Activity:          row.Activity,
-		Payload:           row.Payload,
-		Content:           derefString(row.Content),
-		Summary:           row.Summary,
-		To:                row.To,
-		CC:                row.Cc,
-		BCC:               row.Bcc,
-		PublishedAt:       row.PublishedAt,
+		PublicUUID:          row.PublicUuid,
+		ProfileID:           int64PtrToUint64Ptr(row.ProfileID),
+		WorkoutID:           int64PtrToUint64Ptr(row.WorkoutID),
+		APStatusWorkoutID:   int64PtrToUint64Ptr(row.ApStatusWorkoutID),
+		RouteSegmentID:      int64PtrToUint64Ptr(row.RouteSegmentID),
+		StatusType:          row.StatusType,
+		Origin:              row.Origin,
+		ActivityID:          row.ActivityID,
+		ObjectID:            row.ObjectID,
+		InReplyToObjectID:   row.InReplyToObjectID,
+		Activity:            row.Activity,
+		Payload:             row.Payload,
+		Content:             derefString(row.Content),
+		Summary:             row.Summary,
+		To:                  row.To,
+		CC:                  row.Cc,
+		BCC:                 row.Bcc,
+		PublishedAt:         row.PublishedAt,
+		DeletedAt:           row.DeletedAt,
+		RemoteAttachmentURL: row.RemoteAttachmentUrl,
 	}
 }
