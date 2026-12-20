@@ -244,7 +244,6 @@ func (c *HTTPClient) PostSignedActivity(ctx context.Context, inboxURL string, bo
 		return 0, nil, err
 	}
 
-	//nolint:gosec // HTTP client uses SSRF-safe dialer configured on NewHTTPClient
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return 0, nil, err

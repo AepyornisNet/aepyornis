@@ -127,7 +127,7 @@ func TestAPStatusDeliveryRepository_SharedInboxDedupAndLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, enqueued, "two followers sharing one sharedInbox must produce 1 delivery row")
 
-	due, err := deliveryRepo.ListPendingDue(ctx, now.Add(time.Second), 10)
+	due, err := deliveryRepo.ListPendingDue(ctx, time.Now().UTC().Add(time.Second), 10)
 	require.NoError(t, err)
 	require.Len(t, due, 1)
 	assert.Equal(t, sharedInbox, due[0].TargetInboxURL)

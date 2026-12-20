@@ -151,6 +151,7 @@ func TestProfileRepository_AvatarLifecycle(t *testing.T) {
 	assert.Nil(t, afterDelete.AvatarUpdatedAt)
 	assert.Empty(t, afterDelete.EffectiveAvatarURL())
 
-	_, _, _, err = profileRepo.GetAvatarByUsername(ctx, "avatarrepo")
+	missingContent, _, _, err := profileRepo.GetAvatarByUsername(ctx, "avatarrepo")
+	assert.Empty(t, missingContent)
 	require.ErrorIs(t, err, ErrNotFound)
 }

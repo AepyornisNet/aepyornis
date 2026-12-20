@@ -97,19 +97,7 @@ func NewProfileController(injector do.Injector) ProfileController {
 func (pc *profileController) GetProfile(c *echo.Context) error {
 	user := currentUser(c)
 
-	resp := dto.Response[dto.UserProfileResponse]{
-		Results: dto.NewUserProfileResponse(user),
-	}
-
-	if !pc.cfg.AutoImportEnabled {
-		resp.Results.Profile.AutoImportDirectory = ""
-	}
-
-	if user.APIActive {
-		resp.Results.Profile.APIKey = user.APIKey
-	}
-
-	return c.JSON(http.StatusOK, resp)
+	return pc.renderProfileResponse(c, user)
 }
 
 // UpdateProfile updates current user's profile
@@ -124,7 +112,7 @@ func (pc *profileController) GetProfile(c *echo.Context) error {
 // @Failure      400  {object}  dto.Response[string]
 // @Failure      500  {object}  dto.Response[string]
 // @Router       /profile [put]
-func (pc *profileController) UpdateProfile(c *echo.Context) error {
+func (pc *profileController) UpdateProfile(c *echo.Context) error { //nolint:gocyclo // UpdateProfile binds and validates all user/profile settings and triggers ActivityPub fanout.
 	user := currentUser(c)
 
 	var updateData dto.ProfileUpdateData
@@ -191,19 +179,7 @@ func (pc *profileController) UpdateProfile(c *echo.Context) error {
 		pc.fanoutProfileUpdate(c.Request().Context(), c, user)
 	}
 
-	resp := dto.Response[dto.UserProfileResponse]{
-		Results: dto.NewUserProfileResponse(user),
-	}
-
-	if !pc.cfg.AutoImportEnabled {
-		resp.Results.Profile.AutoImportDirectory = ""
-	}
-
-	if user.APIActive {
-		resp.Results.Profile.APIKey = user.APIKey
-	}
-
-	return c.JSON(http.StatusOK, resp)
+	return pc.renderProfileResponse(c, user)
 }
 
 // UploadAvatar uploads and sets the current user's profile picture
@@ -446,7 +422,6 @@ func (pc *profileController) EnableActivityPub(c *echo.Context) error {
 	return c.JSON(http.StatusOK, resp)
 }
 
-//nolint:gocyclo // updates ActivityPub flags, bio, keypair generation, and follower fan-out
 func (pc *profileController) UpdateActivityPubSettings(c *echo.Context) error {
 	if !pc.cfg.IsActivityPubEnabled() {
 		return renderApiError(c, http.StatusForbidden, errors.New("ActivityPub is disabled on this instance"))

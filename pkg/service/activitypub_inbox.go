@@ -561,6 +561,7 @@ func (s *activityPubInboxService) handleAnnounce(ctx context.Context, act *inbou
 	return s.ingestRemoteTrailNote(ctx, authorProf, &inboundActivity{ID: act.ID + "#trail", Type: "Create", Object: body}, meta, body)
 }
 
+//nolint:gocyclo // ingestRemoteTrailNote validates trail metadata and enqueues remote import.
 func (s *activityPubInboxService) ingestRemoteTrailNote(
 	ctx context.Context,
 	senderProfile *model.Profile,
@@ -644,6 +645,7 @@ func (s *activityPubInboxService) ingestRemoteTrailNote(
 	return http.StatusAccepted, model.APInboxEventProcessed, nil
 }
 
+//nolint:gocyclo // ingestRemoteWorkoutNote validates workout metadata and enqueues remote import.
 func (s *activityPubInboxService) ingestRemoteWorkoutNote(
 	ctx context.Context,
 	senderProfile *model.Profile,

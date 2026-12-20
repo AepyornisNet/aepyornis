@@ -74,7 +74,7 @@ func scaleImageToMaxSide(src image.Image, maxSide int) image.Image {
 		return dst
 	}
 
-	newW, newH := w, h
+	var newW, newH int
 	if w >= h {
 		newW = maxSide
 		newH = max(1, (h*maxSide)/w)
