@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -407,7 +408,7 @@ func (s *activityPubWorkoutService) ImportRemoteWorkout(ctx context.Context, apS
 		if dlErr != nil {
 			s.logger.Warn("failed to download remote FIT, falling back to summary", "url", meta.FitURL, "error", dlErr)
 		} else if len(fitBytes) > 0 {
-			w, wErr := model.NewWorkout(authorProf, model.WorkoutTypeAutoDetect, meta.Content, "remote.fit", fitBytes)
+			w, wErr := model.NewWorkout(authorProf, model.WorkoutTypeAutoDetect, meta.Notes, "remote.fit", fitBytes)
 			if wErr == nil && len(w) > 0 {
 				parsedWorkout = w[0]
 			}
@@ -428,7 +429,7 @@ func (s *activityPubWorkoutService) ImportRemoteWorkout(ctx context.Context, apS
 			Profile:       authorProf,
 			Date:          meta.Published,
 			Name:          name,
-			Notes:         meta.Content,
+			Notes:         meta.Notes,
 			Type:          wt,
 			TotalDistance: meta.TotalDistance,
 			TotalDuration: meta.TotalDuration,
@@ -466,12 +467,55 @@ func (s *activityPubWorkoutService) ImportRemoteWorkout(ctx context.Context, apS
 	if s.workoutSvc != nil {
 		_ = s.workoutSvc.ReprocessWorkout(ctx, parsedWorkout)
 	}
+	s.syncRemoteWorkoutRouteImage(ctx, authorProf, parsedWorkout, meta.RouteImageURL)
 	return s.outboxRepo.SetWorkoutID(ctx, status.ID, parsedWorkout.ID)
 }
 
+func (s *activityPubWorkoutService) syncRemoteWorkoutRouteImage(ctx context.Context, authorProf *model.Profile, w *model.Workout, routeImageURL string) {
+	if w == nil || w.ID == 0 {
+		return
+	}
+
+	var imgBytes []byte
+	contentType := model.RouteImageMIMEType
+	if model.WorkoutRoutePointCount(w) >= 2 {
+		if generated, err := model.GenerateWorkoutRouteImage(w); err == nil && len(generated) > 0 {
+			imgBytes = generated
+		}
+	}
+	if len(imgBytes) == 0 && routeImageURL != "" && !s.cfg.Offline {
+		if downloaded, ct, err := s.downloadRemoteSignedBytes(ctx, authorProf, routeImageURL, "image/png, image/*, */*", 8<<20); err == nil && len(downloaded) > 0 {
+			imgBytes = downloaded
+			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(ct)), "image/") {
+				contentType = strings.TrimSpace(ct)
+			}
+		}
+	}
+	if len(imgBytes) == 0 {
+		return
+	}
+
+	sum := sha256.Sum256(imgBytes)
+	if _, err := s.workoutRepo.UpsertRouteImageAttachment(
+		ctx,
+		w.ID,
+		model.WorkoutRouteImageFilename(w),
+		contentType,
+		imgBytes,
+		sum[:],
+	); err != nil {
+		s.logger.Warn("failed to store remote workout route image", "workout_id", w.ID, "error", err)
+	}
+}
+
 func (s *activityPubWorkoutService) downloadRemoteFIT(ctx context.Context, authorProf *model.Profile, fitURL string) ([]byte, error) {
+	data, _, err := s.downloadRemoteSignedBytes(ctx, authorProf, fitURL, activitypub.FitMIMEType+", */*", 16<<20)
+	return data, err
+}
+
+func (s *activityPubWorkoutService) downloadRemoteSignedBytes(ctx context.Context, authorProf *model.Profile, rawURL, accept string, maxBytes int64) ([]byte, string, error) {
 	var signer *activitypub.SignerParams
-	// Sign GET with a local follower's key if available (for followers-only FIT endpoints).
+	// Sign GET with a local follower's key if available (for followers-only endpoints).
 	if s.followerRepo != nil {
 		followers, err := s.followerRepo.ListApprovedFollowersPaginated(ctx, authorProf.ID, 10, 0)
 		if err == nil {
@@ -488,12 +532,12 @@ func (s *activityPubWorkoutService) downloadRemoteFIT(ctx context.Context, autho
 		}
 	}
 
-	data, _, statusCode, err := s.apClient.GetBytes(ctx, fitURL, activitypub.FitMIMEType+", */*", 16<<20, signer)
+	data, contentType, statusCode, err := s.apClient.GetBytes(ctx, rawURL, accept, maxBytes, signer)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if statusCode < 200 || statusCode >= 300 {
-		return nil, fmt.Errorf("FIT download %s returned HTTP %d", fitURL, statusCode)
+		return nil, "", fmt.Errorf("download %s returned HTTP %d", rawURL, statusCode)
 	}
-	return data, nil
+	return data, contentType, nil
 }

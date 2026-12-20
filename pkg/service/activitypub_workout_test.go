@@ -10,6 +10,7 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/config"
+	_ "github.com/AepyornisNet/aepyornis/pkg/converters"
 	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
@@ -88,9 +89,10 @@ func TestActivityPubWorkoutService_SyncAndImportRemote(t *testing.T) {
 	require.ErrorIs(t, err, repository.ErrNotFound)
 
 	// 4. ImportRemoteWorkout (with FIT download from mock HTTP server)
+	recTime := time.Now().UTC().Add(-2 * time.Hour)
 	fitBytes, fitErr := activitypub.GenerateWorkoutFITForAudience(&model.Workout{
 		Model:         model.Model{ID: 99},
-		Date:          time.Now().UTC().Add(-2 * time.Hour),
+		Date:          recTime,
 		Name:          "Remote FIT",
 		Type:          model.WorkoutTypeCycling,
 		Visibility:    model.WorkoutVisibilityPublic,
@@ -99,10 +101,38 @@ func TestActivityPubWorkoutService_SyncAndImportRemote(t *testing.T) {
 		Data: &model.WorkoutGeoMeta{
 			AddressString: "Vienna",
 		},
+		Records: []model.WorkoutRecord{
+			{
+				Time:          recTime,
+				TotalDistance: 0,
+				TotalDuration: 0,
+				Elevation:     200,
+				ExtraMetrics:  model.ExtraMetrics{"speed": 6.0},
+			},
+			{
+				Time:          recTime.Add(10 * time.Second),
+				TotalDistance: 60,
+				TotalDuration: 10 * time.Second,
+				Elevation:     205,
+				ExtraMetrics:  model.ExtraMetrics{"speed": 6.0},
+			},
+		},
 	}, model.WorkoutVisibilityPublic)
 	require.NoError(t, fitErr)
+	require.NotEmpty(t, fitBytes)
+	directParsed, directErr := model.NewWorkout(&model.Profile{Model: model.Model{ID: 1}}, model.WorkoutTypeAutoDetect, "", "remote.fit", fitBytes)
+	require.NoError(t, directErr)
+	require.Len(t, directParsed, 1)
+	require.Len(t, directParsed[0].Records, 2)
 
+	hitFit := false
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/route-image" {
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte("fake-png-route-image"))
+			return
+		}
+		hitFit = true
 		w.Header().Set("Content-Type", activitypub.FitMIMEType)
 		_, _ = w.Write(fitBytes)
 	}))
@@ -116,16 +146,22 @@ func TestActivityPubWorkoutService_SyncAndImportRemote(t *testing.T) {
 	require.NoError(t, err)
 
 	fitURL := ts.URL + "/fit"
+	routeImageURL := ts.URL + "/route-image"
 	noteObj := map[string]any{
 		"id":               ts.URL + "/ap/users/remote/outbox/1",
 		"type":             "Note",
 		"attributedTo":     remoteActorIRI,
 		"name":             "Remote Cycling",
+		"content":          "<p>🏃 Running — 12.00 km</p>",
 		"published":        time.Now().UTC().Add(-2 * time.Hour).Format(time.RFC3339),
 		"aepy:workoutType": "cycling",
+		"aepy:notes":       "Scenic mountain loop",
 		"workoutFitFile":   fitURL,
 		"to":               []string{activitypub.PublicCollectionIRI},
-		"attachment":       []map[string]any{{"type": "Document", "mediaType": activitypub.FitMIMEType, "url": fitURL}},
+		"attachment": []map[string]any{
+			{"type": "Image", "mediaType": "image/png", "url": routeImageURL},
+			{"type": "Document", "mediaType": activitypub.FitMIMEType, "url": fitURL},
+		},
 	}
 	noteJ, err := json.Marshal(noteObj)
 	require.NoError(t, err)
@@ -145,9 +181,14 @@ func TestActivityPubWorkoutService_SyncAndImportRemote(t *testing.T) {
 	}
 	require.NoError(t, outboxRepo.CreateEntry(ctx, st))
 	require.NoError(t, apWorkoutSvc.ImportRemoteWorkout(ctx, st.ID))
+	assert.True(t, hitFit, "expected ImportRemoteWorkout to fetch FIT file")
 
 	imported, err := workoutRepo.GetByRemoteAPStatusID(ctx, st.ID)
 	require.NoError(t, err)
 	assert.True(t, imported.IsRemote)
 	assert.Equal(t, remoteProf.ID, imported.ProfileID)
+	assert.Equal(t, "Scenic mountain loop", imported.Notes)
+	assert.Len(t, imported.Records, 2)
+	require.Len(t, imported.Attachments, 1)
+	assert.Equal(t, model.WorkoutAttachmentKindRouteImage, imported.Attachments[0].Kind)
 }

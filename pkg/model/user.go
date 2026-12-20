@@ -272,7 +272,7 @@ func (u *User) ResetDefaults() {
 	u.PreferredUnits.ElevationRaw = "m"
 	u.PreferredUnits.WeightRaw = "kg"
 	u.PreferredUnits.HeightRaw = "cm"
-	u.DefaultWorkoutVisibility = WorkoutVisibilityPrivate
+	u.DefaultWorkoutVisibility = WorkoutVisibilityFollowers
 	u.StoreOriginalFile = true
 	u.DefaultMetricPreferences = DefaultMetricPreferences()
 	u.ManuallyApprovesFollowers = true
@@ -288,7 +288,7 @@ func (u *User) EffectiveDefaultMetricPreferences() MetricPreferences {
 
 func (u *User) EffectiveDefaultWorkoutVisibility() WorkoutVisibility {
 	if u == nil || !u.DefaultWorkoutVisibility.IsValid() {
-		return WorkoutVisibilityPrivate
+		return WorkoutVisibilityFollowers
 	}
 
 	return u.DefaultWorkoutVisibility

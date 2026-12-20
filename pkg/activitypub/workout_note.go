@@ -38,6 +38,9 @@ func BuildWorkoutNote(
 	actorIRI := cfg.LocalActorIRI(user.Profile.Username)
 	itemIRI := cfg.LocalOutboxItemIRI(user.Profile.Username, publicUUID)
 	workoutURL := fmt.Sprintf("%s/workouts/%d", cfg.Origin(), w.ID)
+	if w.PublicUUID != uuid.Nil {
+		workoutURL = fmt.Sprintf("%s/workouts/%s", cfg.Origin(), w.PublicUUID.String())
+	}
 	to, cc := AudienceForWorkout(actorIRI, audience)
 
 	textSummary := WorkoutNoteContentForAudience(w, audience)
@@ -95,6 +98,9 @@ func BuildWorkoutNote(
 	if fitURL != "" {
 		note["workoutFitFile"] = fitURL
 	}
+	if notes := strings.TrimSpace(w.Notes); notes != "" {
+		note["aepy:notes"] = notes
+	}
 	if w.SubType != "" {
 		note["aepy:workoutSubType"] = w.SubType
 	}
@@ -139,8 +145,10 @@ type RemoteWorkoutMeta struct {
 	URL           string
 	Name          string
 	Content       string
+	Notes         string
 	Published     time.Time
 	FitURL        string
+	RouteImageURL string
 	WorkoutType   string
 	TotalDistance float64
 	TotalDuration time.Duration
@@ -165,6 +173,7 @@ func ParseRemoteWorkoutNote(rawJSON []byte) (*RemoteWorkoutMeta, bool) {
 		To             []string        `json:"to"`
 		CC             []string        `json:"cc"`
 		WorkoutType    string          `json:"aepy:workoutType"`
+		Notes          string          `json:"aepy:notes"`
 		TotalDistance  float64         `json:"aepy:totalDistance"`
 		TotalDuration  float64         `json:"aepy:totalDuration"`
 		Location       string          `json:"aepy:location"`
@@ -177,12 +186,22 @@ func ParseRemoteWorkoutNote(rawJSON []byte) (*RemoteWorkoutMeta, bool) {
 	}
 
 	fitURL := strings.TrimSpace(raw.WorkoutFitFile)
+	routeImageURL := ""
 	atts, _ := ParseAttachments(raw.Attachment)
 	for _, att := range atts {
-		if strings.EqualFold(strings.TrimSpace(att.MediaType), FitMIMEType) && strings.TrimSpace(att.URL) != "" {
+		mediaType := strings.ToLower(strings.TrimSpace(att.MediaType))
+		attURL := strings.TrimSpace(att.URL)
+		if attURL == "" {
+			continue
+		}
+		if strings.EqualFold(mediaType, FitMIMEType) {
 			if fitURL == "" {
-				fitURL = strings.TrimSpace(att.URL)
+				fitURL = attURL
 			}
+			continue
+		}
+		if routeImageURL == "" && (strings.EqualFold(strings.TrimSpace(att.Type), "Image") || strings.HasPrefix(mediaType, "image/")) {
+			routeImageURL = attURL
 		}
 	}
 
@@ -204,8 +223,10 @@ func ParseRemoteWorkoutNote(rawJSON []byte) (*RemoteWorkoutMeta, bool) {
 		URL:           strings.TrimSpace(raw.URL),
 		Name:          strings.TrimSpace(raw.Name),
 		Content:       raw.Content,
+		Notes:         strings.TrimSpace(raw.Notes),
 		Published:     pub,
 		FitURL:        fitURL,
+		RouteImageURL: routeImageURL,
 		WorkoutType:   strings.TrimSpace(raw.WorkoutType),
 		TotalDistance: raw.TotalDistance,
 		TotalDuration: time.Duration(raw.TotalDuration * float64(time.Second)),

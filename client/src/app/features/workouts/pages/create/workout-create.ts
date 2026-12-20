@@ -266,6 +266,9 @@ export class WorkoutCreate implements OnInit {
   }
 
   public async submitFileUpload(): Promise<void> {
+    if (this.loading()) {
+      return;
+    }
     const files = this.uploadFiles();
     if (files.length === 0) {
       this.error.set(this.translate.instant('Please select at least one file'));
@@ -390,6 +393,9 @@ export class WorkoutCreate implements OnInit {
   }
 
   public async submitManualWorkout(): Promise<void> {
+    if (this.loading()) {
+      return;
+    }
     const type = this._manualWorkoutType();
 
     if (!type) {
