@@ -17,7 +17,7 @@ const RouteImageMIMEType = "image/png"
 const (
 	routeImageWidth       = 1200
 	routeImageHeight      = 630
-	routeImageMaxPoints   = 120
+	routeImageMaxPoints   = 4000
 	routeImagePadding     = 0.05
 	routeRouteStrokeWidth = 5.0
 )
@@ -51,9 +51,8 @@ func renderRoutePointsPNG(points []routePoint) ([]byte, error) {
 		return nil, ErrWorkoutMissingCoordinates
 	}
 
-	points = downsampleRoutePoints(points, routeImageMaxPoints)
-
 	bbox := routeBoundingBox(points)
+	points = simplifyRoutePoints(points, bbox)
 	bbox = padRouteBoundingBox(bbox, routeImagePadding)
 
 	ctx := sm.NewContext()
@@ -182,6 +181,98 @@ func padRouteBoundingBox(bbox routeBBox, factor float64) routeBBox {
 	bbox.maxLng = min(180.0, bbox.maxLng+lngPad)
 
 	return bbox
+}
+
+func simplifyRoutePoints(points []routePoint, bbox routeBBox) []routePoint {
+	if len(points) <= 2 {
+		return points
+	}
+
+	latSpan := bbox.maxLat - bbox.minLat
+	lngSpan := bbox.maxLng - bbox.minLng
+	degPerPixel := max(latSpan/float64(routeImageHeight), lngSpan/float64(routeImageWidth))
+	if degPerPixel <= 0 {
+		return downsampleRoutePoints(points, routeImageMaxPoints)
+	}
+
+	epsilon := degPerPixel * 0.5
+	simplified := points
+	for range 8 {
+		simplified = rdpSimplifyRoutePoints(points, epsilon)
+		if len(simplified) <= routeImageMaxPoints {
+			return simplified
+		}
+		epsilon *= 2
+	}
+
+	return downsampleRoutePoints(simplified, routeImageMaxPoints)
+}
+
+func rdpSimplifyRoutePoints(points []routePoint, epsilon float64) []routePoint {
+	n := len(points)
+	if n <= 2 || epsilon <= 0 {
+		return points
+	}
+
+	keep := make([]bool, n)
+	keep[0] = true
+	keep[n-1] = true
+
+	type indexRange struct {
+		start int
+		end   int
+	}
+	stack := []indexRange{{start: 0, end: n - 1}}
+
+	for len(stack) > 0 {
+		seg := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+
+		if seg.end-seg.start <= 1 {
+			continue
+		}
+
+		maxDist := -1.0
+		maxIdx := -1
+		a := points[seg.start]
+		b := points[seg.end]
+
+		for i := seg.start + 1; i < seg.end; i++ {
+			d := perpendicularDistance(points[i], a, b)
+			if d > maxDist {
+				maxDist = d
+				maxIdx = i
+			}
+		}
+
+		if maxDist > epsilon && maxIdx != -1 {
+			keep[maxIdx] = true
+			stack = append(stack,
+				indexRange{start: seg.start, end: maxIdx},
+				indexRange{start: maxIdx, end: seg.end},
+			)
+		}
+	}
+
+	result := make([]routePoint, 0, n)
+	for i, p := range points {
+		if keep[i] {
+			result = append(result, p)
+		}
+	}
+	return result
+}
+
+func perpendicularDistance(p, a, b routePoint) float64 {
+	dx := b.Lng - a.Lng
+	dy := b.Lat - a.Lat
+	if dx == 0 && dy == 0 {
+		return math.Hypot(p.Lng-a.Lng, p.Lat-a.Lat)
+	}
+
+	num := math.Abs(dy*p.Lng - dx*p.Lat + b.Lng*a.Lat - b.Lat*a.Lng)
+	den := math.Hypot(dx, dy)
+	return num / den
 }
 
 func downsampleRoutePoints(points []routePoint, maxPoints int) []routePoint {

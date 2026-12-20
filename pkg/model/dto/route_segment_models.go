@@ -129,6 +129,9 @@ func NewRouteSegmentResponse(rs *model.RouteSegment) RouteSegmentResponse {
 	previewURL := ""
 	if len(rs.CoverImage) > 0 || rs.CoverImageContentType != "" {
 		previewURL = fmt.Sprintf("/api/v2/route-segments/%d/preview", rs.ID)
+		if !rs.UpdatedAt.IsZero() {
+			previewURL += fmt.Sprintf("?v=%d", rs.UpdatedAt.UTC().Unix())
+		}
 	}
 
 	visibility := rs.Visibility
