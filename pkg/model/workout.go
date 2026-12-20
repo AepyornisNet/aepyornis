@@ -86,6 +86,21 @@ func (w *Workout) HasCustomType() bool {
 	return w.Type == WorkoutTypeGeneric
 }
 
+// IsIndoor reports whether the workout is an indoor or virtual activity.
+func (w *Workout) IsIndoor() bool {
+	if w == nil {
+		return false
+	}
+	if w.Type == WorkoutTypeVirtualActivity || w.Type == WorkoutTypeIndoorHandCycling {
+		return true
+	}
+	sub := strings.ToLower(strings.TrimSpace(w.SubType))
+	if sub == "spin" || sub == "treadmill" {
+		return true
+	}
+	return strings.Contains(sub, "indoor") || strings.Contains(sub, "virtual")
+}
+
 func (w *Workout) ExcludeFromRecords() bool {
 	if w == nil {
 		return false

@@ -107,3 +107,139 @@ func TestHeatmapController_GetWorkoutCoordinates(t *testing.T) {
 		assert.InDelta(t, 50.95786, resp.Results[0][0], 0.0001)
 	}
 }
+
+func TestHeatmapController_IncludeIndoor(t *testing.T) {
+	pool := createTestPool(t)
+
+	injector := do.New(repository.Package, service.Package)
+	provideTestDB(injector, pool)
+	do.ProvideValue(injector, slognil.NewLogger())
+	ctrl := NewHeatmapController(injector)
+
+	user := &model.User{
+		UserData: model.UserData{
+			Active: true,
+		},
+		UserSecrets: model.UserSecrets{
+			Email:    "heatmap-indoor@example.com",
+			Password: "pass",
+		},
+		Profile: model.Profile{Username: "heatmapindoor", DisplayName: "Heatmap Indoor"},
+	}
+	createTestUser(t, injector, user)
+
+	repo := do.MustInvoke[repository.Workout](injector)
+
+	outdoor := &model.Workout{
+		ProfileID: user.Profile.ID,
+		Type:      model.WorkoutTypeCycling,
+		SubType:   "road",
+		Date:      time.Now().UTC(),
+		Data: &model.WorkoutGeoMeta{
+			Center: model.MapCenter{Lat: 50.10, Lng: 4.10},
+		},
+		Records: []model.WorkoutRecord{
+			{Point: &gogis.Point{Lat: 50.10, Lng: 4.10}, SortOrder: 0},
+		},
+	}
+	require.NoError(t, repo.Save(context.Background(), outdoor))
+
+	indoorSubType := &model.Workout{
+		ProfileID: user.Profile.ID,
+		Type:      model.WorkoutTypeCycling,
+		SubType:   "indoor_cycling",
+		Date:      time.Now().UTC().Add(-time.Hour),
+		Data: &model.WorkoutGeoMeta{
+			Center: model.MapCenter{Lat: 51.20, Lng: 5.20},
+		},
+		Records: []model.WorkoutRecord{
+			{Point: &gogis.Point{Lat: 51.20, Lng: 5.20}, SortOrder: 0},
+		},
+	}
+	require.NoError(t, repo.Save(context.Background(), indoorSubType))
+
+	virtualType := &model.Workout{
+		ProfileID: user.Profile.ID,
+		Type:      model.WorkoutTypeVirtualActivity,
+		Date:      time.Now().UTC().Add(-2 * time.Hour),
+		Data: &model.WorkoutGeoMeta{
+			Center: model.MapCenter{Lat: 52.30, Lng: 6.30},
+		},
+		Records: []model.WorkoutRecord{
+			{Point: &gogis.Point{Lat: 52.30, Lng: 6.30}, SortOrder: 0},
+		},
+	}
+	require.NoError(t, repo.Save(context.Background(), virtualType))
+
+	e := echo.New()
+	e.Validator = validator.New()
+
+	// Coordinates exclude indoor workouts by default (raw and aggregated)
+	for _, path := range []string{"/workouts/coordinates", "/workouts/coordinates?cell_size=0.01"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		c := e.NewContext(req, rec)
+		c.Set("user_info", user)
+
+		require.NoError(t, ctrl.GetWorkoutCoordinates(c))
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		var resp dto.Response[[][]float64]
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Len(t, resp.Results, 1)
+		assert.InDelta(t, 50.10, resp.Results[0][0], 0.0001)
+	}
+
+	// Coordinates include indoor workouts when include_indoor=true
+	for _, path := range []string{"/workouts/coordinates?include_indoor=true", "/workouts/coordinates?cell_size=0.01&include_indoor=true"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		c := e.NewContext(req, rec)
+		c.Set("user_info", user)
+
+		require.NoError(t, ctrl.GetWorkoutCoordinates(c))
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		var resp dto.Response[[][]float64]
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Len(t, resp.Results, 3)
+	}
+
+	// Centers exclude indoor workouts by default
+	{
+		req := httptest.NewRequest(http.MethodGet, "/workouts/centers", nil)
+		rec := httptest.NewRecorder()
+		c := e.NewContext(req, rec)
+		c.Set("user_info", user)
+
+		require.NoError(t, ctrl.GetWorkoutCenters(c))
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		var resp struct {
+			Results struct {
+				Features []any `json:"features"`
+			} `json:"results"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Len(t, resp.Results.Features, 1)
+	}
+
+	// Centers include indoor workouts when include_indoor=true
+	{
+		req := httptest.NewRequest(http.MethodGet, "/workouts/centers?include_indoor=true", nil)
+		rec := httptest.NewRecorder()
+		c := e.NewContext(req, rec)
+		c.Set("user_info", user)
+
+		require.NoError(t, ctrl.GetWorkoutCenters(c))
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		var resp struct {
+			Results struct {
+				Features []any `json:"features"`
+			} `json:"results"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Len(t, resp.Results.Features, 3)
+	}
+}

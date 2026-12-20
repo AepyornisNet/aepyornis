@@ -144,6 +144,9 @@ func (hc *heatmapController) GetWorkoutCenters(c *echo.Context) error {
 	}
 
 	for _, w := range wos {
+		if !filters.IncludeIndoor && w.IsIndoor() {
+			continue
+		}
 		if w.Data == nil {
 			continue
 		}

@@ -2717,3 +2717,6 @@ msgstr "Partial"
 
 msgid "{{count}} file(s) failed to upload. See details below."
 msgstr "{{count}} file(s) failed to upload. See details below."
+
+msgid "Include indoor workouts"
+msgstr "Include indoor workouts"
