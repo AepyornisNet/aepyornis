@@ -106,4 +106,13 @@ func TestPublicAccessAndEnumerationPrevention(t *testing.T) {
 	// Anonymous route segment lookup by public_uuid succeeds, numeric ID is rejected (404)
 	assert.Equal(t, http.StatusOK, doGet("/api/v2/route-segments/"+rs.PublicUUID.String()).Code)
 	assert.Equal(t, http.StatusNotFound, doGet(fmt.Sprintf("/api/v2/route-segments/%d", rs.ID)).Code)
+
+	// Anonymous user avatar lookup succeeds once uploaded
+	profileRepo := do.MustInvoke[repository.Profile](a.injector)
+	_, err = profileRepo.UpsertAvatar(ctx, owner.Profile.ID, []byte("png-avatar"), "image/png")
+	require.NoError(t, err)
+	recAvatar := doGet("/api/v2/users/pubowner/avatar?v=123")
+	assert.Equal(t, http.StatusOK, recAvatar.Code)
+	assert.Equal(t, "image/png", recAvatar.Header().Get("Content-Type"))
+	assert.Equal(t, []byte("png-avatar"), recAvatar.Body.Bytes())
 }

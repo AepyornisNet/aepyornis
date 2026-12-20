@@ -69,15 +69,14 @@
                 class="d-flex align-items-center justify-content-between gap-2 border rounded p-2"
               >
                 <div class="d-flex align-items-center gap-2 min-w-0">
-                  @if (request.avatar_url) {
-                    <img
-                      alt=""
-                      class="rounded-circle object-fit-cover"
-                      height="36"
-                      width="36"
-                      [src]="request.avatar_url"
-                    />
-                  }
+                  <app-avatar
+                    [iconSize]="16"
+                    [size]="36"
+                    [user]="{
+                      name: request.display_name || request.username || request.actor_iri,
+                      icon_url: request.avatar_url,
+                    }"
+                  />
                   <div class="min-w-0">
                     <div class="fw-semibold text-truncate">
                       {{ request.display_name || request.username || request.actor_iri }}

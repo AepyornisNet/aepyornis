@@ -59,7 +59,13 @@ func BuildLocalActor(cfg OriginConfig, user *model.User) map[string]any {
 		},
 	}
 
-	if avatar := strings.TrimSpace(derefStr(user.Profile.AvatarRemoteURL)); avatar != "" {
+	if localPath := user.Profile.LocalAvatarPath(); localPath != "" {
+		doc["icon"] = map[string]any{
+			"type":      "Image",
+			"mediaType": "image/png",
+			"url":       cfg.Origin() + localPath,
+		}
+	} else if avatar := strings.TrimSpace(derefStr(user.Profile.AvatarRemoteURL)); avatar != "" {
 		doc["icon"] = map[string]any{
 			"type": "Image",
 			"url":  avatar,

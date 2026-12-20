@@ -34,6 +34,7 @@ type UserController interface {
 	GetRecordsRanking(c *echo.Context) error
 	GetClimbRecordsRanking(c *echo.Context) error
 	GetUserByID(c *echo.Context) error
+	GetUserAvatar(c *echo.Context) error
 }
 
 type userController struct {
@@ -45,6 +46,7 @@ type userController struct {
 	notify       service.NotificationService
 	followerRepo repository.Follower
 	modRepo      repository.APModeration
+	profileRepo  repository.Profile
 	statsRepo    repository.Statistics
 	userRepo     repository.User
 }
@@ -61,6 +63,7 @@ func NewUserController(injector do.Injector) UserController {
 		notify:       do.MustInvoke[service.NotificationService](injector),
 		followerRepo: do.MustInvoke[repository.Follower](injector),
 		modRepo:      modRepo,
+		profileRepo:  do.MustInvoke[repository.Profile](injector),
 		statsRepo:    do.MustInvoke[repository.Statistics](injector),
 		userRepo:     do.MustInvoke[repository.User](injector),
 	}
@@ -84,6 +87,36 @@ func (uc *userController) GetWhoami(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, resp)
+}
+
+// GetUserAvatar serves a local user's profile picture
+// @Summary      Get user avatar
+// @Tags         user
+// @Param        username  path  string  true  "Username"
+// @Produce      image/png
+// @Success      200  {string}  string  "avatar image bytes"
+// @Failure      404  {object}  dto.Response[string]
+// @Router       /users/{username}/avatar [get]
+func (uc *userController) GetUserAvatar(c *echo.Context) error {
+	username := strings.TrimSpace(c.Param("username"))
+	if username == "" {
+		return renderApiError(c, http.StatusNotFound, errors.New("avatar not found"))
+	}
+
+	content, contentType, _, err := uc.profileRepo.GetAvatarByUsername(c.Request().Context(), username)
+	if err != nil || len(content) == 0 {
+		return renderApiError(c, http.StatusNotFound, errors.New("avatar not found"))
+	}
+	if strings.TrimSpace(contentType) == "" {
+		contentType = "image/png"
+	}
+
+	if strings.TrimSpace(c.QueryParam("v")) != "" {
+		c.Response().Header().Set("Cache-Control", "public, max-age=3600")
+	} else {
+		c.Response().Header().Set("Cache-Control", "no-cache")
+	}
+	return c.Blob(http.StatusOK, contentType, content)
 }
 
 // GetTotals returns user's workout totals
@@ -1035,7 +1068,7 @@ func (uc *userController) buildLocalProfileSummary(
 		ActorURL:                  targetActorIRI,
 		ActorIRI:                  targetActorIRI,
 		Bio:                       bio,
-		IconURL:                   "",
+		IconURL:                   targetUser.Profile.EffectiveAvatarURL(),
 		IsExternal:                false,
 		IsOwn:                     viewer.ID == targetUser.ID,
 		IsFollowing:               isFollowing,

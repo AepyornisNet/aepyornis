@@ -2628,3 +2628,27 @@ msgstr "{{num}} years"
 #: client/src/app/features/statistics/pages/climb-ranking/climb-ranking.html
 msgid "← Back to records"
 msgstr "← Back to records"
+
+msgid "Profile picture"
+msgstr "Profile picture"
+
+msgid "Upload picture"
+msgstr "Upload picture"
+
+msgid "Remove picture"
+msgstr "Remove picture"
+
+msgid "PNG, JPEG, or GIF up to 5 MB."
+msgstr "PNG, JPEG, or GIF up to 5 MB."
+
+msgid "Profile picture updated successfully"
+msgstr "Profile picture updated successfully"
+
+msgid "Failed to update profile picture: {{message}}"
+msgstr "Failed to update profile picture: {{message}}"
+
+msgid "Profile picture removed"
+msgstr "Profile picture removed"
+
+msgid "Failed to remove profile picture: {{message}}"
+msgstr "Failed to remove profile picture: {{message}}"

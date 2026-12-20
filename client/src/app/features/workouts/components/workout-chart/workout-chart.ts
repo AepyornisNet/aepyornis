@@ -411,31 +411,31 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
             backgroundColor: getMetricDef(metric, metricIndex).color,
             ...(metric === 'heart-rate'
               ? {
-                segment: {
-                  borderColor: (ctx: ScriptableLineSegmentContext): string =>
-                    this.zoneColor(
-                      mapData,
-                      'hr-zone',
-                      ctx.p0DataIndex,
-                      HR_ZONE_COLORS,
-                      getMetricDef('heart-rate').color,
-                    ),
-                },
-              }
+                  segment: {
+                    borderColor: (ctx: ScriptableLineSegmentContext): string =>
+                      this.zoneColor(
+                        mapData,
+                        'hr-zone',
+                        ctx.p0DataIndex,
+                        HR_ZONE_COLORS,
+                        getMetricDef('heart-rate').color,
+                      ),
+                  },
+                }
               : {}),
             ...(metric === 'power'
               ? {
-                segment: {
-                  borderColor: (ctx: ScriptableLineSegmentContext): string =>
-                    this.zoneColor(
-                      mapData,
-                      'zone',
-                      ctx.p0DataIndex,
-                      FTP_ZONE_COLORS,
-                      getMetricDef('power').color,
-                    ),
-                },
-              }
+                  segment: {
+                    borderColor: (ctx: ScriptableLineSegmentContext): string =>
+                      this.zoneColor(
+                        mapData,
+                        'zone',
+                        ctx.p0DataIndex,
+                        FTP_ZONE_COLORS,
+                        getMetricDef('power').color,
+                      ),
+                  },
+                }
               : {}),
           });
           this.datasetMetricKeys.push(metric);

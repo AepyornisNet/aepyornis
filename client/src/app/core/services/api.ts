@@ -900,6 +900,16 @@ export class Api {
     return this.http.put<APIResponse<FullUserProfile>>(`${this.baseUrl}/profile`, profile);
   }
 
+  public uploadProfileAvatar(file: File): Observable<APIResponse<FullUserProfile>> {
+    const formData = new FormData();
+    formData.append('file', file);
+    return this.http.post<APIResponse<FullUserProfile>>(`${this.baseUrl}/profile/avatar`, formData);
+  }
+
+  public deleteProfileAvatar(): Observable<APIResponse<FullUserProfile>> {
+    return this.http.delete<APIResponse<FullUserProfile>>(`${this.baseUrl}/profile/avatar`);
+  }
+
   public applyMetricPreferences(
     purgeDisabledData: boolean,
   ): Observable<APIResponse<{ updated_workouts: number }>> {

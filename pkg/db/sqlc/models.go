@@ -278,6 +278,14 @@ type Profile struct {
 	ManuallyApprovesFollowers bool
 	LastFetchedAt             *time.Time
 	PublicKeyFetchedAt        *time.Time
+	AvatarUpdatedAt           *time.Time
+}
+
+type ProfileAvatar struct {
+	ProfileID   int64
+	Content     []byte
+	ContentType string
+	UpdatedAt   time.Time
 }
 
 type RouteSegment struct {

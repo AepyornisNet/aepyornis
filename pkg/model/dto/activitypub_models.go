@@ -40,9 +40,7 @@ func NewFollowRequestResponse(f model.Follower, actorIRI string) FollowRequestRe
 		} else {
 			resp.Handle = f.Profile.Username
 		}
-		if f.Profile.AvatarRemoteURL != nil {
-			resp.AvatarURL = *f.Profile.AvatarRemoteURL
-		}
+		resp.AvatarURL = f.Profile.EffectiveAvatarURL()
 		if resp.ActorIRI == "" {
 			resp.ActorIRI = f.Profile.ActorURL()
 		}

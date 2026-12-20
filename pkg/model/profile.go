@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -27,18 +28,19 @@ type Profile struct {
 
 	Local bool `json:"local"` // Whether the profile belongs to a user from this instance
 
-	Username        string  `gorm:"not null;type:varchar(128);uniqueIndex:idx_profiles_username_domain,priority:1" json:"username"` // The user's username
-	Domain          *string `gorm:"type:varchar(255);uniqueIndex:idx_profiles_username_domain,priority:2" json:"domain,omitempty"`  // The profile domain for remote accounts
-	DisplayName     string  `gorm:"type:varchar(64);not null" json:"display_name"`                                                  // The user's name
-	Birthdate       *Date   `json:"birthdate,omitempty"`                                                                            // The user's birthdate
-	URL             *string `json:"url,omitempty"`
-	InboxURL        *string `json:"inbox_url,omitempty"`
-	OutboxURL       *string `json:"outbox_url,omitempty"`
-	FollowersURL    *string `json:"followers_url,omitempty"`
-	SharedInboxURL  *string `json:"shared_inbox_url,omitempty"`
-	FollowingURL    *string `json:"following_url,omitempty"`
-	Summary         string  `json:"summary"`
-	AvatarRemoteURL *string `json:"avatar_remote_url,omitempty"`
+	Username        string     `gorm:"not null;type:varchar(128);uniqueIndex:idx_profiles_username_domain,priority:1" json:"username"` // The user's username
+	Domain          *string    `gorm:"type:varchar(255);uniqueIndex:idx_profiles_username_domain,priority:2" json:"domain,omitempty"`  // The profile domain for remote accounts
+	DisplayName     string     `gorm:"type:varchar(64);not null" json:"display_name"`                                                  // The user's name
+	Birthdate       *Date      `json:"birthdate,omitempty"`                                                                            // The user's birthdate
+	URL             *string    `json:"url,omitempty"`
+	InboxURL        *string    `json:"inbox_url,omitempty"`
+	OutboxURL       *string    `json:"outbox_url,omitempty"`
+	FollowersURL    *string    `json:"followers_url,omitempty"`
+	SharedInboxURL  *string    `json:"shared_inbox_url,omitempty"`
+	FollowingURL    *string    `json:"following_url,omitempty"`
+	Summary         string     `json:"summary"`
+	AvatarRemoteURL *string    `json:"avatar_remote_url,omitempty"`
+	AvatarUpdatedAt *time.Time `json:"avatar_updated_at,omitempty"`
 
 	Workouts  []Workout   `json:"-"` // The profiles's workouts
 	Equipment []Equipment `json:"-"` // The profiles's equipment
@@ -178,6 +180,32 @@ func (p *Profile) ActorURL() string {
 		return fmt.Sprintf("https://%s/ap/users/%s", strings.TrimSpace(*p.Domain), strings.TrimSpace(p.Username))
 	}
 
+	return ""
+}
+
+// LocalAvatarPath returns the relative API path for a local profile's uploaded avatar.
+func (p *Profile) LocalAvatarPath() string {
+	if p == nil || !p.IsLocal() || p.AvatarUpdatedAt == nil {
+		return ""
+	}
+	username := strings.TrimSpace(p.Username)
+	if username == "" {
+		return ""
+	}
+	return "/api/v2/users/" + url.PathEscape(username) + "/avatar?v=" + strconv.FormatInt(p.AvatarUpdatedAt.UTC().Unix(), 10)
+}
+
+// EffectiveAvatarURL returns the best available avatar URL for local or remote profiles.
+func (p *Profile) EffectiveAvatarURL() string {
+	if p == nil {
+		return ""
+	}
+	if localPath := p.LocalAvatarPath(); localPath != "" {
+		return localPath
+	}
+	if p.AvatarRemoteURL != nil {
+		return strings.TrimSpace(*p.AvatarRemoteURL)
+	}
 	return ""
 }
 

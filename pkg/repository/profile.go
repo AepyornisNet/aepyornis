@@ -22,6 +22,9 @@ type Profile interface {
 	ListRemoteByDomain(ctx context.Context, domain string, limit, offset int) ([]model.Profile, error)
 	UpdatePublicKey(ctx context.Context, profileID uint64, publicKey, keyID string, fetchedAt time.Time) error
 	MarkWorkoutsDirty(ctx context.Context, profileID uint64) error
+	UpsertAvatar(ctx context.Context, profileID uint64, content []byte, contentType string) (time.Time, error)
+	GetAvatarByUsername(ctx context.Context, username string) ([]byte, string, time.Time, error)
+	DeleteAvatar(ctx context.Context, profileID uint64) error
 }
 
 type profileRepository struct {
@@ -192,6 +195,61 @@ func (r *profileRepository) UpdatePublicKey(ctx context.Context, profileID uint6
 	}))
 }
 
+func (r *profileRepository) UpsertAvatar(ctx context.Context, profileID uint64, content []byte, contentType string) (time.Time, error) {
+	if profileID == 0 || len(content) == 0 || strings.TrimSpace(contentType) == "" {
+		return time.Time{}, ErrInvalidInput
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	err := r.txm.WithTx(ctx, func(txCtx context.Context, q *sqlc.Queries) error {
+		if err := q.UpsertProfileAvatar(txCtx, sqlc.UpsertProfileAvatarParams{
+			ProfileID:   uint64ToInt64(profileID),
+			Content:     content,
+			ContentType: strings.TrimSpace(contentType),
+			UpdatedAt:   now,
+		}); err != nil {
+			return err
+		}
+		return q.UpdateProfileAvatarTimestamp(txCtx, sqlc.UpdateProfileAvatarTimestampParams{
+			ID:              uint64ToInt64(profileID),
+			AvatarUpdatedAt: &now,
+			UpdatedAt:       &now,
+		})
+	})
+	if err != nil {
+		return time.Time{}, mapDBError(err)
+	}
+	return now, nil
+}
+
+func (r *profileRepository) GetAvatarByUsername(ctx context.Context, username string) ([]byte, string, time.Time, error) {
+	trimmed := strings.TrimSpace(username)
+	if trimmed == "" {
+		return nil, "", time.Time{}, ErrNotFound
+	}
+	row, err := r.queries.GetProfileAvatarByUsername(ctx, trimmed)
+	if err != nil {
+		return nil, "", time.Time{}, mapDBError(err)
+	}
+	return row.Content, row.ContentType, row.UpdatedAt, nil
+}
+
+func (r *profileRepository) DeleteAvatar(ctx context.Context, profileID uint64) error {
+	if profileID == 0 {
+		return ErrInvalidInput
+	}
+	now := time.Now().UTC()
+	return mapDBError(r.txm.WithTx(ctx, func(txCtx context.Context, q *sqlc.Queries) error {
+		if err := q.DeleteProfileAvatar(txCtx, uint64ToInt64(profileID)); err != nil {
+			return err
+		}
+		return q.UpdateProfileAvatarTimestamp(txCtx, sqlc.UpdateProfileAvatarTimestampParams{
+			ID:              uint64ToInt64(profileID),
+			AvatarUpdatedAt: nil,
+			UpdatedAt:       &now,
+		})
+	}))
+}
+
 func findExistingRemoteProfileSQLC(ctx context.Context, q *sqlc.Queries, p *model.Profile) (*model.Profile, error) {
 	if p.URL != nil && strings.TrimSpace(*p.URL) != "" {
 		u := strings.TrimSpace(*p.URL)
@@ -237,6 +295,7 @@ func profileCreateParams(p *model.Profile, now time.Time) sqlc.CreateProfilePara
 		FollowingUrl:              p.FollowingURL,
 		Summary:                   p.Summary,
 		AvatarRemoteUrl:           p.AvatarRemoteURL,
+		AvatarUpdatedAt:           p.AvatarUpdatedAt,
 		PublicKey:                 ptrString(p.PublicKey),
 		PrivateKey:                ptrString(p.PrivateKey),
 		KeyID:                     p.KeyID,
@@ -264,6 +323,7 @@ func profileUpdateParams(p *model.Profile, now time.Time) sqlc.UpdateProfilePara
 		FollowingUrl:              p.FollowingURL,
 		Summary:                   p.Summary,
 		AvatarRemoteUrl:           p.AvatarRemoteURL,
+		AvatarUpdatedAt:           p.AvatarUpdatedAt,
 		PublicKey:                 ptrString(p.PublicKey),
 		PrivateKey:                ptrString(p.PrivateKey),
 		KeyID:                     p.KeyID,
@@ -294,6 +354,7 @@ func mapProfileFromSQLC(row sqlc.Profile) *model.Profile {
 		FollowingURL:              row.FollowingUrl,
 		Summary:                   row.Summary,
 		AvatarRemoteURL:           row.AvatarRemoteUrl,
+		AvatarUpdatedAt:           row.AvatarUpdatedAt,
 		PublicKey:                 derefString(row.PublicKey),
 		PrivateKey:                derefString(row.PrivateKey),
 		KeyID:                     row.KeyID,

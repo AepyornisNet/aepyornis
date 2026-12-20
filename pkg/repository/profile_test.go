@@ -113,3 +113,44 @@ func TestProfileRepository_NoEmptyUsernameCollision(t *testing.T) {
 	assert.Equal(t, "one", p1.Username)
 	assert.Equal(t, "two", p2.Username)
 }
+
+func TestProfileRepository_AvatarLifecycle(t *testing.T) {
+	pool := dbpkg.TestPool(t)
+	injector := do.New(Package)
+	dbpkg.Provide(injector, pool)
+	userRepo := do.MustInvoke[User](injector)
+	profileRepo := do.MustInvoke[Profile](injector)
+	ctx := context.Background()
+
+	u := &model.User{
+		UserData:    model.UserData{Active: true},
+		UserSecrets: model.UserSecrets{Email: "avatar-repo@local.example"},
+		Profile:     model.Profile{Username: "avatarrepo", DisplayName: "Avatar Repo"},
+	}
+	require.NoError(t, userRepo.Create(ctx, u))
+
+	ts, err := profileRepo.UpsertAvatar(ctx, u.Profile.ID, []byte("png-bytes"), "image/png")
+	require.NoError(t, err)
+	assert.False(t, ts.IsZero())
+
+	loaded, err := profileRepo.GetByID(ctx, u.Profile.ID)
+	require.NoError(t, err)
+	require.NotNil(t, loaded.AvatarUpdatedAt)
+	assert.Contains(t, loaded.EffectiveAvatarURL(), "/api/v2/users/avatarrepo/avatar?v=")
+
+	content, ct, updatedAt, err := profileRepo.GetAvatarByUsername(ctx, "AvatarRepo")
+	require.NoError(t, err)
+	assert.Equal(t, []byte("png-bytes"), content)
+	assert.Equal(t, "image/png", ct)
+	assert.False(t, updatedAt.IsZero())
+
+	require.NoError(t, profileRepo.DeleteAvatar(ctx, u.Profile.ID))
+
+	afterDelete, err := profileRepo.GetByID(ctx, u.Profile.ID)
+	require.NoError(t, err)
+	assert.Nil(t, afterDelete.AvatarUpdatedAt)
+	assert.Empty(t, afterDelete.EffectiveAvatarURL())
+
+	_, _, _, err = profileRepo.GetAvatarByUsername(ctx, "avatarrepo")
+	require.ErrorIs(t, err, ErrNotFound)
+}

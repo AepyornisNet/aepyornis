@@ -31,6 +31,7 @@ type UserProfileResponse struct {
 	ActivityPub               bool                   `json:"activity_pub"`
 	ManuallyApprovesFollowers bool                   `json:"manually_approves_followers"`
 	Bio                       string                 `json:"bio"`
+	IconURL                   string                 `json:"icon_url"`
 	ActorIRI                  string                 `json:"actor_iri,omitempty"`
 	HasAPKeys                 bool                   `json:"has_ap_keys"`
 	PublicKeyFingerprint      string                 `json:"public_key_fingerprint,omitempty"`
@@ -170,10 +171,7 @@ func NewUserSummaryResponseFromProfile(p *model.Profile) *UserSummaryResponse {
 		}
 	}
 
-	iconURL := ""
-	if p.AvatarRemoteURL != nil && strings.TrimSpace(*p.AvatarRemoteURL) != "" {
-		iconURL = strings.TrimSpace(*p.AvatarRemoteURL)
-	}
+	iconURL := p.EffectiveAvatarURL()
 
 	isExternal := !p.Local || domain != ""
 
@@ -257,6 +255,7 @@ func NewUserProfileResponse(u *model.User) UserProfileResponse {
 		ActivityPub:               u.ActivityPub,
 		ManuallyApprovesFollowers: u.ManuallyApprovesFollowers,
 		Bio:                       u.Bio,
+		IconURL:                   u.Profile.EffectiveAvatarURL(),
 		ActorIRI:                  actorIRI,
 		HasAPKeys:                 hasAPKeys,
 		PublicKeyFingerprint:      fingerprint,

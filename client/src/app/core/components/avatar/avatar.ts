@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 
 import { AppIcon } from '../app-icon/app-icon';
 
@@ -18,10 +18,11 @@ export class Avatar {
   public readonly user = input<AvatarUser | null | undefined>(null);
   public readonly size = input<number>(44);
   public readonly iconSize = input<number>(20);
+  private readonly failedUrl = signal<string | null>(null);
 
   public readonly hasImage = computed(() => {
-    const source = this.user()?.icon_url;
-    return !!(source && source.trim().length > 0);
+    const source = this.user()?.icon_url?.trim();
+    return Boolean(source && source !== this.failedUrl());
   });
 
   public readonly initial = computed(() =>
@@ -29,4 +30,8 @@ export class Avatar {
   );
 
   public readonly sizePx = computed(() => `${this.size()}px`);
+
+  public onImageError(): void {
+    this.failedUrl.set(this.user()?.icon_url?.trim() || null);
+  }
 }

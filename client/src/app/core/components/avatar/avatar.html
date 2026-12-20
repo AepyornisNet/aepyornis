@@ -5,6 +5,7 @@
     [src]="user()!.icon_url!"
     [style.height]="sizePx()"
     [style.width]="sizePx()"
+    (error)="onImageError()"
   />
 } @else {
   <div

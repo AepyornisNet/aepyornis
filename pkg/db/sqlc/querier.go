@@ -84,6 +84,7 @@ type Querier interface {
 	DeleteIntervalRecordsByWorkoutID(ctx context.Context, workoutID int64) error
 	DeleteMeasurementByID(ctx context.Context, arg DeleteMeasurementByIDParams) error
 	DeleteOAuthClientByClientID(ctx context.Context, clientID string) (int64, error)
+	DeleteProfileAvatar(ctx context.Context, profileID int64) error
 	DeleteRouteImageAttachment(ctx context.Context, workoutID int64) error
 	DeleteRouteSegment(ctx context.Context, id int64) (int64, error)
 	DeleteRouteSegmentMatchesBySegmentID(ctx context.Context, routeSegmentID int64) error
@@ -138,6 +139,7 @@ type Querier interface {
 	GetOutboxEntryForWorkout(ctx context.Context, workoutID int64) (ApStatus, error)
 	GetOverviewCounts(ctx context.Context, expiresAt time.Time) (GetOverviewCountsRow, error)
 	GetPersonalRecordMetrics(ctx context.Context, arg GetPersonalRecordMetricsParams) (GetPersonalRecordMetricsRow, error)
+	GetProfileAvatarByUsername(ctx context.Context, lower string) (GetProfileAvatarByUsernameRow, error)
 	GetProfileByID(ctx context.Context, id int64) (Profile, error)
 	GetProfileByURL(ctx context.Context, url *string) (Profile, error)
 	GetProfileByUserID(ctx context.Context, userID *int64) (Profile, error)
@@ -293,6 +295,7 @@ type Querier interface {
 	UpdateEquipment(ctx context.Context, arg UpdateEquipmentParams) (Equipment, error)
 	UpdateInboxEventStatus(ctx context.Context, arg UpdateInboxEventStatusParams) error
 	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (Profile, error)
+	UpdateProfileAvatarTimestamp(ctx context.Context, arg UpdateProfileAvatarTimestampParams) error
 	UpdateProfilePublicKey(ctx context.Context, arg UpdateProfilePublicKeyParams) error
 	UpdateReplyContentByObjectID(ctx context.Context, arg UpdateReplyContentByObjectIDParams) (int64, error)
 	UpdateRouteSegment(ctx context.Context, arg UpdateRouteSegmentParams) (UpdateRouteSegmentRow, error)
@@ -306,6 +309,7 @@ type Querier interface {
 	UpsertFollower(ctx context.Context, arg UpsertFollowerParams) (Follower, error)
 	UpsertHammerheadConnection(ctx context.Context, arg UpsertHammerheadConnectionParams) (HammerheadConnection, error)
 	UpsertMeasurement(ctx context.Context, arg UpsertMeasurementParams) (Measurement, error)
+	UpsertProfileAvatar(ctx context.Context, arg UpsertProfileAvatarParams) error
 	UpsertUserBlock(ctx context.Context, arg UpsertUserBlockParams) (ApUserBlock, error)
 	UpsertUserNotificationSettings(ctx context.Context, arg UpsertUserNotificationSettingsParams) (UserNotificationSetting, error)
 	UpsertWebpushSubscription(ctx context.Context, arg UpsertWebpushSubscriptionParams) (UserWebpushSubscription, error)

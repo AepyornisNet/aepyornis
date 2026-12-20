@@ -1172,13 +1172,10 @@ func NewWorkoutReplyResponse(r *model.APStatus) WorkoutReplyResponse {
 		if name := strings.TrimSpace(r.Profile.DisplayName); name != "" {
 			res.ActorName = &name
 		}
-		if r.Profile.AvatarRemoteURL != nil && strings.TrimSpace(*r.Profile.AvatarRemoteURL) != "" {
-			avatarURL := strings.TrimSpace(*r.Profile.AvatarRemoteURL)
+		if avatarURL := r.Profile.EffectiveAvatarURL(); avatarURL != "" {
 			res.AvatarURL = &avatarURL
 		}
-		if r.Profile != nil {
-			res.User = NewUserSummaryResponseFromProfile(r.Profile)
-		}
+		res.User = NewUserSummaryResponseFromProfile(r.Profile)
 	}
 	return res
 }
@@ -1208,13 +1205,10 @@ func NewWorkoutLikeResponse(l *model.APStatusLike) WorkoutLikeResponse {
 		if name := strings.TrimSpace(l.Profile.DisplayName); name != "" {
 			res.ActorName = &name
 		}
-		if l.Profile.AvatarRemoteURL != nil && strings.TrimSpace(*l.Profile.AvatarRemoteURL) != "" {
-			avatarURL := strings.TrimSpace(*l.Profile.AvatarRemoteURL)
+		if avatarURL := l.Profile.EffectiveAvatarURL(); avatarURL != "" {
 			res.AvatarURL = &avatarURL
 		}
-		if l.Profile != nil {
-			res.User = NewUserSummaryResponseFromProfile(l.Profile)
-		}
+		res.User = NewUserSummaryResponseFromProfile(l.Profile)
 	}
 
 	return res

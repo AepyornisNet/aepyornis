@@ -222,7 +222,7 @@ func (a *App) apiV2Routes(e *echo.Group) {
 
 	a.registerAuthController(apiGroupPublic, apiGroup)
 	a.registerOAuthController(e, apiGroup)
-	a.registerUserController(apiGroupOptional, apiGroup)
+	a.registerUserController(apiGroupPublic, apiGroupOptional, apiGroup)
 	a.registerNotificationController(apiGroup)
 	a.registerWorkoutController(apiGroupOptional, apiGroup)
 	a.registerHeatmapController(apiGroup)

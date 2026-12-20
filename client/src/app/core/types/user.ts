@@ -167,6 +167,7 @@ export type FullUserProfile = {
   email: string;
   username: string;
   name: string;
+  icon_url?: string;
   birthdate?: string;
   activity_pub: boolean;
   manually_approves_followers?: boolean;
@@ -193,6 +194,7 @@ export type UserUpdateRequest = {
 
 export type ProfileUpdateRequest = {
   name: string;
+  icon_url?: string;
   birthdate?: string;
   preferred_units: UserPreferredUnits;
   language: string;

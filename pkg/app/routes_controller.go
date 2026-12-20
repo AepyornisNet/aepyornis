@@ -43,9 +43,10 @@ func (a *App) registerActivityPubController(e *echo.Group) {
 	v1Group.GET("/files/trails/:uuid/:filename", arsc.GetTrailFile)
 }
 
-func (a *App) registerUserController(apiGroupOptional, apiGroup *echo.Group) {
+func (a *App) registerUserController(apiGroupPublic, apiGroupOptional, apiGroup *echo.Group) {
 	uc := controller.NewUserController(a.injector)
 
+	apiGroupPublic.GET("/users/:username/avatar", uc.GetUserAvatar)
 	apiGroup.GET("/whoami", uc.GetWhoami)
 	apiGroupOptional.GET("/user-profile", uc.GetUserProfileByHandle)
 	apiGroup.GET("/user-profile/search", uc.SearchProfiles)
@@ -124,6 +125,8 @@ func (a *App) registerProfileController(apiGroup *echo.Group) {
 	profileGroup := apiGroup.Group("/profile")
 	profileGroup.GET("", pc.GetProfile)
 	profileGroup.PUT("", pc.UpdateProfile)
+	profileGroup.POST("/avatar", pc.UploadAvatar)
+	profileGroup.DELETE("/avatar", pc.DeleteAvatar)
 	profileGroup.POST("/change-password", pc.ChangePassword)
 	profileGroup.POST("/reset-api-key", pc.ResetAPIKey)
 	profileGroup.POST("/enable-activity-pub", pc.EnableActivityPub)

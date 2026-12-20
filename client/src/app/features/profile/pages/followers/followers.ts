@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
+import { Avatar } from '../../../../core/components/avatar/avatar';
 import { ProfileStore } from '../../services/profile-store';
 
 @Component({
   selector: 'app-profile-followers',
-  imports: [FormsModule, RouterLink, TranslatePipe],
+  imports: [FormsModule, RouterLink, TranslatePipe, Avatar],
   templateUrl: './followers.html',
   styleUrl: './followers.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -28,6 +28,7 @@ export class ProfileStore {
   public readonly profile = signal<FullUserProfile | null>(null);
   public readonly loading = signal(true);
   public readonly saving = signal(false);
+  public readonly uploadingAvatar = signal(false);
   public readonly error = signal<string | null>(null);
   public readonly successMessage = signal<string | null>(null);
   public readonly changingPassword = signal(false);
@@ -204,6 +205,50 @@ export class ProfileStore {
       );
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  public async uploadAvatar(file: File): Promise<void> {
+    this.uploadingAvatar.set(true);
+    this.error.set(null);
+    this.successMessage.set(null);
+
+    try {
+      const response = await firstValueFrom(this.api.uploadProfileAvatar(file));
+      if (response?.results) {
+        this.profile.set(response.results);
+        this.successMessage.set(this.translate.instant('Profile picture updated successfully'));
+      }
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to update profile picture: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.uploadingAvatar.set(false);
+    }
+  }
+
+  public async deleteAvatar(): Promise<void> {
+    this.uploadingAvatar.set(true);
+    this.error.set(null);
+    this.successMessage.set(null);
+
+    try {
+      const response = await firstValueFrom(this.api.deleteProfileAvatar());
+      if (response?.results) {
+        this.profile.set(response.results);
+        this.successMessage.set(this.translate.instant('Profile picture removed'));
+      }
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to remove profile picture: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.uploadingAvatar.set(false);
     }
   }
 

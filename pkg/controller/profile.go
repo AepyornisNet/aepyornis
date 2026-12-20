@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -27,6 +28,8 @@ import (
 type ProfileController interface {
 	GetProfile(c *echo.Context) error
 	UpdateProfile(c *echo.Context) error
+	UploadAvatar(c *echo.Context) error
+	DeleteAvatar(c *echo.Context) error
 	ChangePassword(c *echo.Context) error
 	ResetAPIKey(c *echo.Context) error
 	EnableActivityPub(c *echo.Context) error
@@ -147,6 +150,7 @@ func (pc *profileController) UpdateProfile(c *echo.Context) error {
 	if displayName == "" {
 		return renderApiError(c, http.StatusBadRequest, errors.New("display name is required"))
 	}
+	nameChanged := user.Profile.DisplayName != displayName
 	user.Profile.DisplayName = displayName
 	user.PreferredUnits = updateData.PreferredUnits
 	user.Language = updateData.Language
@@ -183,6 +187,105 @@ func (pc *profileController) UpdateProfile(c *echo.Context) error {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
+	if nameChanged && pc.cfg != nil && pc.cfg.IsActivityPubEnabled() && user.ActivityPubEnabled() && pc.deliverySvc != nil {
+		pc.fanoutProfileUpdate(c.Request().Context(), c, user)
+	}
+
+	resp := dto.Response[dto.UserProfileResponse]{
+		Results: dto.NewUserProfileResponse(user),
+	}
+
+	if !pc.cfg.AutoImportEnabled {
+		resp.Results.Profile.AutoImportDirectory = ""
+	}
+
+	if user.APIActive {
+		resp.Results.Profile.APIKey = user.APIKey
+	}
+
+	return c.JSON(http.StatusOK, resp)
+}
+
+// UploadAvatar uploads and sets the current user's profile picture
+// @Summary      Upload profile avatar
+// @Tags         profile
+// @Security     ApiKeyAuth
+// @Security     ApiKeyQuery
+// @Security     CookieAuth
+// @Accept       multipart/form-data
+// @Produce      json
+// @Success      200  {object}  dto.Response[dto.UserProfileResponse]
+// @Failure      400  {object}  dto.Response[string]
+// @Failure      500  {object}  dto.Response[string]
+// @Router       /profile/avatar [post]
+func (pc *profileController) UploadAvatar(c *echo.Context) error {
+	user := currentUser(c)
+
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		fileHeader, err = c.FormFile("avatar")
+		if err != nil {
+			return renderApiError(c, http.StatusBadRequest, errors.New("avatar image file is required"))
+		}
+	}
+
+	src, err := fileHeader.Open()
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+	defer func() { _ = src.Close() }()
+
+	rawBytes, err := io.ReadAll(io.LimitReader(src, service.MaxAvatarUploadBytes+1))
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	normalized, contentType, err := service.NormalizeAvatarImage(rawBytes)
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	ctx := c.Request().Context()
+	updatedAt, err := pc.profileRepo.UpsertAvatar(ctx, user.Profile.ID, normalized, contentType)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+	user.Profile.AvatarUpdatedAt = &updatedAt
+
+	if pc.cfg != nil && pc.cfg.IsActivityPubEnabled() && user.ActivityPubEnabled() && pc.deliverySvc != nil {
+		pc.fanoutProfileUpdate(ctx, c, user)
+	}
+
+	return pc.renderProfileResponse(c, user)
+}
+
+// DeleteAvatar removes the current user's profile picture
+// @Summary      Delete profile avatar
+// @Tags         profile
+// @Security     ApiKeyAuth
+// @Security     ApiKeyQuery
+// @Security     CookieAuth
+// @Produce      json
+// @Success      200  {object}  dto.Response[dto.UserProfileResponse]
+// @Failure      500  {object}  dto.Response[string]
+// @Router       /profile/avatar [delete]
+func (pc *profileController) DeleteAvatar(c *echo.Context) error {
+	user := currentUser(c)
+	ctx := c.Request().Context()
+
+	if err := pc.profileRepo.DeleteAvatar(ctx, user.Profile.ID); err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+	user.Profile.AvatarUpdatedAt = nil
+
+	if pc.cfg != nil && pc.cfg.IsActivityPubEnabled() && user.ActivityPubEnabled() && pc.deliverySvc != nil {
+		pc.fanoutProfileUpdate(ctx, c, user)
+	}
+
+	return pc.renderProfileResponse(c, user)
+}
+
+func (pc *profileController) renderProfileResponse(c *echo.Context, user *model.User) error {
 	resp := dto.Response[dto.UserProfileResponse]{
 		Results: dto.NewUserProfileResponse(user),
 	}
