@@ -1,13 +1,27 @@
-<div class="container my-5">
-  <div class="d-flex justify-content-between align-items-center mb-4">
-    <div>
-      <h1 class="display-4 mb-0">
-        <app-icon name="route-segment" size="48" />
-        {{ 'Create route segment' | translate }}
-      </h1>
-      <p class="text-muted">{{ 'Upload a GPX file to create a route segment' | translate }}</p>
+<div class="app-page-narrow">
+  <section class="app-hero app-hero-compact">
+    <div class="app-hero-top">
+      <div class="app-hero-main">
+        <div class="app-hero-identity">
+          <div class="app-hero-emblem">
+            <app-icon name="route-segment" size="24" />
+          </div>
+          <div class="min-w-0">
+            <h1 class="app-hero-title">{{ 'Create route segment' | translate }}</h1>
+            <div class="app-hero-subtitle">
+              {{ 'Upload a GPX file to create a route segment' | translate }}
+            </div>
+          </div>
+        </div>
+        <div class="app-hero-controls">
+          <button class="app-btn app-btn-secondary" type="button" (click)="goBack()">
+            <app-icon name="back" size="14" />
+            <span>{{ 'Cancel' | translate }}</span>
+          </button>
+        </div>
+      </div>
     </div>
-  </div>
+  </section>
 
   @if (error()) {
     <div class="alert alert-danger" role="alert">
@@ -16,136 +30,130 @@
   }
 
   <div class="row">
-    <div class="col-lg-8">
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <form [formRoot]="routeSegmentForm" (ngSubmit)="createRouteSegment()">
-            <app-file-upload-list
-              accept=".gpx"
-              [disabled]="creating()"
-              [helpText]="'Select one or more GPX files' | translate"
-              [label]="'GPX file' | translate"
-              [nameLabel]="'Route segment name' | translate"
-              [namePlaceholder]="'Route segment name' | translate"
-              [optionalName]="false"
-              [(items)]="uploadFiles"
-            />
+    <div class="col-lg-9">
+      <section class="app-surface app-section">
+        <form [formRoot]="routeSegmentForm">
+          <app-file-upload-list
+            accept=".gpx"
+            [disabled]="creating()"
+            [helpText]="'Select one or more GPX files' | translate"
+            [label]="'GPX file' | translate"
+            [nameLabel]="'Route segment name' | translate"
+            [namePlaceholder]="'Route segment name' | translate"
+            [optionalName]="false"
+            [(items)]="uploadFiles"
+          />
 
-            <div class="row">
-              <div class="col-md-6 mb-3">
-                <label class="form-label" for="category">{{ 'Category' | translate }}</label>
-                <select class="form-select" id="category" [formField]="routeSegmentForm.category">
-                  <option value="">{{ 'Not specified' | translate }}</option>
-                  @for (t of availableTypes(); track t) {
-                    <option [value]="t">{{ sportLabel(t) | translate }}</option>
-                  }
-                </select>
-              </div>
-              <div class="col-md-6 mb-3">
-                <label class="form-label" for="difficulty">{{ 'Difficulty' | translate }}</label>
-                <select
-                  class="form-select"
-                  id="difficulty"
-                  [formField]="routeSegmentForm.difficulty"
-                >
-                  <option value="">{{ 'Not specified' | translate }}</option>
-                  <option value="easy">{{ 'Easy' | translate }}</option>
-                  <option value="moderate">{{ 'Moderate' | translate }}</option>
-                  <option value="difficult">{{ 'Difficult' | translate }}</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="mb-3">
-              <label class="form-label" for="visibility">{{ 'Visibility' | translate }}</label>
-              <select class="form-select" id="visibility" [formField]="routeSegmentForm.visibility">
-                <option value="public">{{ 'Public' | translate }}</option>
-                <option value="followers">{{ 'Followers' | translate }}</option>
-                <option value="private">{{ 'Private' | translate }}</option>
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <label class="form-label" for="category">{{ 'Category' | translate }}</label>
+              <select class="form-select" id="category" [formField]="routeSegmentForm.category">
+                <option value="">{{ 'Not specified' | translate }}</option>
+                @for (t of availableTypes(); track t) {
+                  <option [value]="t">{{ sportLabel(t) | translate }}</option>
+                }
               </select>
             </div>
-
-            <div class="mb-3">
-              <label class="form-label" for="description">{{ 'Description' | translate }}</label>
-              <textarea
-                class="form-control"
-                id="description"
-                rows="3"
-                [formField]="routeSegmentForm.description"
-                [placeholder]="'Detailed description of the route segment' | translate"
-              ></textarea>
+            <div class="col-md-6 mb-3">
+              <label class="form-label" for="difficulty">{{ 'Difficulty' | translate }}</label>
+              <select class="form-select" id="difficulty" [formField]="routeSegmentForm.difficulty">
+                <option value="">{{ 'Not specified' | translate }}</option>
+                <option value="easy">{{ 'Easy' | translate }}</option>
+                <option value="moderate">{{ 'Moderate' | translate }}</option>
+                <option value="difficult">{{ 'Difficult' | translate }}</option>
+              </select>
             </div>
+          </div>
 
-            <div class="mb-3">
-              <div class="form-check">
-                <input
-                  class="form-check-input"
-                  id="bidirectional"
-                  type="checkbox"
-                  [formField]="routeSegmentForm.bidirectional"
-                />
-                <label class="form-check-label" for="bidirectional">
-                  <app-icon name="bidirectional" size="16" />
-                  {{ 'Bidirectional' | translate }}
-                </label>
-                <div class="form-text">
-                  {{ 'Check if the route can be traversed in both directions' | translate }}
-                </div>
+          <div class="mb-3">
+            <label class="form-label" for="visibility">{{ 'Visibility' | translate }}</label>
+            <select class="form-select" id="visibility" [formField]="routeSegmentForm.visibility">
+              <option value="public">{{ 'Public' | translate }}</option>
+              <option value="followers">{{ 'Followers' | translate }}</option>
+              <option value="private">{{ 'Private' | translate }}</option>
+            </select>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="description">{{ 'Description' | translate }}</label>
+            <textarea
+              class="form-control"
+              id="description"
+              rows="3"
+              [formField]="routeSegmentForm.description"
+              [placeholder]="'Detailed description of the route segment' | translate"
+            ></textarea>
+          </div>
+
+          <div class="mb-3">
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                id="bidirectional"
+                type="checkbox"
+                [formField]="routeSegmentForm.bidirectional"
+              />
+              <label class="form-check-label" for="bidirectional">
+                <app-icon name="bidirectional" size="16" />
+                {{ 'Bidirectional' | translate }}
+              </label>
+              <div class="form-text">
+                {{ 'Check if the route can be traversed in both directions' | translate }}
               </div>
             </div>
+          </div>
 
-            <div class="mb-3">
-              <div class="form-check">
-                <input
-                  class="form-check-input"
-                  id="circular"
-                  type="checkbox"
-                  [formField]="routeSegmentForm.circular"
-                />
-                <label class="form-check-label" for="circular">
-                  <app-icon name="circular" size="16" />
-                  {{ 'Circular' | translate }}
-                </label>
-                <div class="form-text">
-                  {{ 'Check if the route is a loop circuit' | translate }}
-                </div>
+          <div class="mb-3">
+            <div class="form-check">
+              <input
+                class="form-check-input"
+                id="circular"
+                type="checkbox"
+                [formField]="routeSegmentForm.circular"
+              />
+              <label class="form-check-label" for="circular">
+                <app-icon name="circular" size="16" />
+                {{ 'Circular' | translate }}
+              </label>
+              <div class="form-text">
+                {{ 'Check if the route is a loop circuit' | translate }}
               </div>
             </div>
+          </div>
 
-            <div class="mb-3">
-              <label class="form-label" for="notes">{{ 'Notes' | translate }}</label>
-              <textarea
-                class="form-control"
-                id="notes"
-                rows="4"
-                [formField]="routeSegmentForm.notes"
-              ></textarea>
-            </div>
+          <div class="mb-4">
+            <label class="form-label" for="notes">{{ 'Notes' | translate }}</label>
+            <textarea
+              class="form-control"
+              id="notes"
+              rows="4"
+              [formField]="routeSegmentForm.notes"
+            ></textarea>
+          </div>
 
-            <div class="d-grid gap-2">
-              <button
-                class="btn btn-primary btn-lg"
-                type="submit"
-                [disabled]="creating() || !hasFiles() || routeSegmentForm().invalid()"
-              >
-                @if (creating()) {
-                  <span
-                    aria-hidden="true"
-                    class="spinner-border spinner-border-sm me-2"
-                    role="status"
-                  ></span>
-                  <span>{{ 'Creating' | translate }}</span>
-                } @else {
-                  <span>{{ 'Create route segment' | translate }}</span>
-                }
-              </button>
-              <button class="btn btn-outline-secondary" type="button" (click)="goBack()">
-                <span>{{ 'Cancel' | translate }}</span>
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
+          <div class="app-actions-bar">
+            <button
+              class="app-btn app-btn-primary app-btn-lg"
+              type="submit"
+              [disabled]="creating() || !hasFiles() || routeSegmentForm().invalid()"
+            >
+              @if (creating()) {
+                <span
+                  aria-hidden="true"
+                  class="spinner-border spinner-border-sm"
+                  role="status"
+                ></span>
+                <span>{{ 'Creating' | translate }}</span>
+              } @else {
+                <span>{{ 'Create route segment' | translate }}</span>
+              }
+            </button>
+            <button class="app-btn app-btn-secondary" type="button" (click)="goBack()">
+              <span>{{ 'Cancel' | translate }}</span>
+            </button>
+          </div>
+        </form>
+      </section>
     </div>
   </div>
 </div>

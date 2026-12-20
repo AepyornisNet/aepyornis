@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -377,6 +378,10 @@ func NewWorkoutResponse(w *model.Workout) WorkoutResponse {
 	wr.PauseDuration = &pauseDurationSecs
 
 	if len(w.Attachments) > 0 {
+		workoutRef := strconv.FormatUint(w.ID, 10)
+		if w.PublicUUID != uuid.Nil {
+			workoutRef = w.PublicUUID.String()
+		}
 		wr.Attachments = make([]WorkoutAttachmentItem, 0, len(w.Attachments))
 		for _, attachment := range w.Attachments {
 			wr.Attachments = append(wr.Attachments, WorkoutAttachmentItem{
@@ -385,7 +390,7 @@ func NewWorkoutResponse(w *model.Workout) WorkoutResponse {
 				Filename:    attachment.Filename,
 				ContentType: attachment.ContentType,
 				Order:       attachment.SortOrder,
-				URL:         fmt.Sprintf("/api/v2/workouts/%d/attachments/%d", w.ID, attachment.ID),
+				URL:         fmt.Sprintf("/api/v2/workouts/%s/attachments/%d", workoutRef, attachment.ID),
 			})
 		}
 	}

@@ -1,24 +1,24 @@
 <aside class="feed-sidebar d-flex flex-column gap-3">
-  <div class="feed-scope-selection">
-    <button
-      class="btn w-100 mb-2"
-      type="button"
-      [class.btn-outline-primary]="feedScope() !== 'following'"
-      [class.btn-primary]="feedScope() === 'following'"
-      (click)="setFeedScope('following')"
-    >
-      {{ 'Following' | translate }}
-    </button>
+  <div class="app-surface p-2">
+    <div class="app-segmented-nav w-100">
+      <button
+        class="app-seg-item flex-fill justify-content-center"
+        type="button"
+        [class.active]="feedScope() === 'following'"
+        (click)="setFeedScope('following')"
+      >
+        {{ 'Following' | translate }}
+      </button>
 
-    <button
-      class="btn w-100"
-      type="button"
-      [class.btn-outline-primary]="feedScope() !== 'global'"
-      [class.btn-primary]="feedScope() === 'global'"
-      (click)="setFeedScope('global')"
-    >
-      {{ 'Global' | translate }}
-    </button>
+      <button
+        class="app-seg-item flex-fill justify-content-center"
+        type="button"
+        [class.active]="feedScope() === 'global'"
+        (click)="setFeedScope('global')"
+      >
+        {{ 'Global' | translate }}
+      </button>
+    </div>
   </div>
 
   <app-feed-calendar />

@@ -1,15 +1,15 @@
-<nav class="nav nav-pills gap-2 mb-4 statistics-nav">
+<nav class="app-segmented-nav">
   <a
-    class="nav-link"
+    class="app-seg-item"
     routerLink="/statistics"
     routerLinkActive="active"
     [routerLinkActiveOptions]="{ exact: true }"
   >
-    <app-icon name="statistics" size="16" />
-    Overview
+    <app-icon name="statistics" size="14" />
+    <span>Overview</span>
   </a>
-  <a class="nav-link" routerLink="/statistics/records" routerLinkActive="active">
-    <app-icon name="best" size="16" />
-    Records
+  <a class="app-seg-item" routerLink="/statistics/records" routerLinkActive="active">
+    <app-icon name="best" size="14" />
+    <span>Records</span>
   </a>
 </nav>

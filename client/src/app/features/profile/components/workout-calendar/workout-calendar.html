@@ -1,19 +1,24 @@
-<div class="card shadow-sm">
-  <div class="card-header d-flex align-items-center justify-content-between gap-2 flex-wrap">
-    <h5 class="mb-0">{{ 'Calendar' | translate }}</h5>
-    <div class="btn-group" role="group" [attr.aria-label]="'Calendar navigation' | translate">
-      <button class="btn btn-sm btn-outline-secondary" type="button" (click)="previousMonth()">
+<section class="app-surface app-section">
+  <div class="app-section-head">
+    <span class="app-eyebrow">{{ 'Calendar' | translate }}</span>
+    <div
+      class="app-segmented-nav app-segmented-sm"
+      role="group"
+      [attr.aria-label]="'Calendar navigation' | translate"
+    >
+      <button class="app-seg-item" type="button" (click)="previousMonth()">
         {{ 'Previous' | translate }}
       </button>
-      <button class="btn btn-sm btn-outline-secondary" type="button" (click)="goToToday()">
+      <button class="app-seg-item" type="button" (click)="goToToday()">
         {{ 'Today' | translate }}
       </button>
-      <button class="btn btn-sm btn-outline-secondary" type="button" (click)="nextMonth()">
+      <button class="app-seg-item" type="button" (click)="nextMonth()">
         {{ 'Next' | translate }}
       </button>
     </div>
   </div>
-  <div class="card-body">
+
+  <div>
     @if (loading()) {
       <div class="text-center py-5">
         <div class="spinner-border text-primary" role="status">
@@ -27,7 +32,7 @@
       </div>
     }
     @if (!loading() && !error()) {
-      <h6 class="text-center mb-3">
+      <h6 class="text-center fw-bold mb-3">
         {{ monthLabel() }}
       </h6>
       <div class="profile-calendar-theme">
@@ -41,4 +46,4 @@
       </div>
     }
   </div>
-</div>
+</section>

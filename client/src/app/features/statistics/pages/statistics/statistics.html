@@ -1,52 +1,66 @@
-<div class="container my-5">
-  <h1 class="display-4 mb-3">
-    <app-icon name="statistics" size="32" />
-    {{ 'Statistics' | translate }}
-  </h1>
-
-  <app-statistics-nav />
-
-  <div class="card mb-4">
-    <div class="card-body">
-      <form class="row g-3" [formRoot]="filterSignalForm" (ngSubmit)="onFilterChange()">
-        <div class="col-md-4">
-          <label class="form-label" for="since">{{ 'Since' | translate }}</label>
-          <select
-            class="form-select"
-            id="since"
-            [formField]="filterSignalForm.since"
-            (change)="onFilterChange()"
-          >
-            @for (option of sinceOptions; track option.key) {
-              <option [value]="option.key">{{ option.label | async }}</option>
-            }
-          </select>
+<div class="app-page">
+  <section class="app-hero app-hero-compact">
+    <div class="app-hero-top">
+      <div class="app-hero-main">
+        <div class="app-hero-identity">
+          <div class="app-hero-emblem">
+            <app-icon name="statistics" size="24" />
+          </div>
+          <div class="min-w-0">
+            <h1 class="app-hero-title">{{ 'Statistics' | translate }}</h1>
+          </div>
         </div>
-        <div class="col-md-4">
-          <label class="form-label" for="per">{{ 'Per' | translate }}</label>
-          <select
-            class="form-select"
-            id="per"
-            [formField]="filterSignalForm.per"
-            (change)="onFilterChange()"
-          >
-            @for (option of perOptions; track option.key) {
-              <option [value]="option.key">{{ option.label | async }}</option>
-            }
-          </select>
+        <div class="app-hero-controls">
+          <app-statistics-nav />
         </div>
-        <div class="col-md-4 d-flex align-items-end">
-          <button class="btn btn-primary" type="submit" [disabled]="filterSignalForm().invalid()">
-            {{ 'Refresh' | translate }}
-          </button>
-        </div>
-      </form>
+      </div>
     </div>
-  </div>
+  </section>
+
+  <section class="app-surface app-section mb-4">
+    <form class="row g-3 align-items-end" [formRoot]="filterSignalForm">
+      <div class="col-md-4">
+        <label class="form-label" for="since">{{ 'Since' | translate }}</label>
+        <select
+          class="form-select"
+          id="since"
+          [formField]="filterSignalForm.since"
+          (change)="onFilterChange()"
+        >
+          @for (option of sinceOptions; track option.key) {
+            <option [value]="option.key">{{ option.label | async }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="per">{{ 'Per' | translate }}</label>
+        <select
+          class="form-select"
+          id="per"
+          [formField]="filterSignalForm.per"
+          (change)="onFilterChange()"
+        >
+          @for (option of perOptions; track option.key) {
+            <option [value]="option.key">{{ option.label | async }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-4 d-flex justify-content-md-end">
+        <button
+          class="app-btn app-btn-primary"
+          type="submit"
+          [disabled]="filterSignalForm().invalid()"
+        >
+          <app-icon name="refresh" size="14" />
+          <span>{{ 'Refresh' | translate }}</span>
+        </button>
+      </div>
+    </form>
+  </section>
 
   @if (loading()) {
-    <div class="text-center my-5">
-      <div class="spinner-border" role="status">
+    <div class="app-state-center">
+      <div class="spinner-border text-primary" role="status">
         <span class="visually-hidden">{{ 'Loading' | translate }}</span>
       </div>
     </div>
@@ -61,121 +75,109 @@
   @if (!loading() && statistics()) {
     <div class="row g-4">
       <div class="col-lg-6">
-        <div class="card">
-          <div class="card-header">
-            <h3 class="card-title">
-              <app-icon name="workout" size="24" />
-              {{ 'Workouts' | translate }}
-            </h3>
+        <section class="app-surface app-section">
+          <div class="app-section-head">
+            <span class="app-eyebrow">
+              <app-icon name="workout" size="14" />
+              <span>{{ 'Workouts' | translate }}</span>
+            </span>
           </div>
-          <div class="card-body">
-            <app-statistic-chart
-              [preferredUnits]="preferredUnits() || undefined"
-              [stats]="statistics()"
-              [type]="'workouts'"
-            />
-          </div>
-        </div>
+          <app-statistic-chart
+            [preferredUnits]="preferredUnits() || undefined"
+            [stats]="statistics()"
+            [type]="'workouts'"
+          />
+        </section>
       </div>
 
       <div class="col-lg-6">
-        <div class="card">
-          <div class="card-header">
-            <h3 class="card-title">
-              <app-icon name="duration" size="24" />
-              {{ 'Duration' | translate }}
-            </h3>
+        <section class="app-surface app-section">
+          <div class="app-section-head">
+            <span class="app-eyebrow">
+              <app-icon name="duration" size="14" />
+              <span>{{ 'Duration' | translate }}</span>
+            </span>
           </div>
-          <div class="card-body">
-            <app-statistic-chart
-              [filterNoDuration]="true"
-              [preferredUnits]="preferredUnits() || undefined"
-              [stats]="statistics()"
-              [type]="'duration_seconds'"
-              [unit]="'duration'"
-            />
-          </div>
-        </div>
+          <app-statistic-chart
+            [filterNoDuration]="true"
+            [preferredUnits]="preferredUnits() || undefined"
+            [stats]="statistics()"
+            [type]="'duration_seconds'"
+            [unit]="'duration'"
+          />
+        </section>
       </div>
 
       <div class="col-lg-6">
-        <div class="card">
-          <div class="card-header">
-            <h3 class="card-title">
-              <app-icon name="distance" size="24" />
-              {{ 'Distance' | translate }}
-            </h3>
+        <section class="app-surface app-section">
+          <div class="app-section-head">
+            <span class="app-eyebrow">
+              <app-icon name="distance" size="14" />
+              <span>{{ 'Distance' | translate }}</span>
+            </span>
           </div>
-          <div class="card-body">
-            <app-statistic-chart
-              [filterNoDuration]="true"
-              [preferredUnits]="preferredUnits() || undefined"
-              [stats]="statistics()"
-              [type]="'distance'"
-              [unit]="'distance'"
-            />
-          </div>
-        </div>
+          <app-statistic-chart
+            [filterNoDuration]="true"
+            [preferredUnits]="preferredUnits() || undefined"
+            [stats]="statistics()"
+            [type]="'distance'"
+            [unit]="'distance'"
+          />
+        </section>
       </div>
 
       <div class="col-lg-6">
-        <div class="card">
-          <div class="card-header">
-            <h3 class="card-title">
-              <app-icon name="speed" size="24" />
-              {{ 'Average speed' | translate }}
-            </h3>
+        <section class="app-surface app-section">
+          <div class="app-section-head">
+            <span class="app-eyebrow">
+              <app-icon name="speed" size="14" />
+              <span>{{ 'Average speed' | translate }}</span>
+            </span>
           </div>
-          <div class="card-body">
-            <app-statistic-chart
-              [filterNoDuration]="true"
-              [preferredUnits]="preferredUnits() || undefined"
-              [stats]="statistics()"
-              [type]="'average_speed'"
-              [unit]="'speed'"
-            />
-          </div>
-        </div>
+          <app-statistic-chart
+            [filterNoDuration]="true"
+            [preferredUnits]="preferredUnits() || undefined"
+            [stats]="statistics()"
+            [type]="'average_speed'"
+            [unit]="'speed'"
+          />
+        </section>
       </div>
 
       <div class="col-lg-6">
-        <div class="card">
-          <div class="card-header">
-            <h3 class="card-title">
-              <app-icon name="speed" size="24" />
-              Average Speed (No Pause)
-            </h3>
+        <section class="app-surface app-section">
+          <div class="app-section-head">
+            <span class="app-eyebrow">
+              <app-icon name="speed" size="14" />
+              <span>Average Speed (No Pause)</span>
+            </span>
           </div>
-          <div class="card-body">
-            <app-statistic-chart
-              [filterNoDuration]="true"
-              [preferredUnits]="preferredUnits() || undefined"
-              [stats]="statistics()"
-              [type]="'average_speed_no_pause'"
-              [unit]="'speed'"
-            />
-          </div>
-        </div>
+          <app-statistic-chart
+            [filterNoDuration]="true"
+            [preferredUnits]="preferredUnits() || undefined"
+            [stats]="statistics()"
+            [type]="'average_speed_no_pause'"
+            [unit]="'speed'"
+          />
+        </section>
       </div>
 
       <div class="col-lg-6">
-        <div class="card">
-          <div class="card-header">
-            <h3 class="card-title">
-              <app-icon name="max-speed" size="24" />
-              Max Speed
-            </h3>
+        <section class="app-surface app-section">
+          <div class="app-section-head">
+            <span class="app-eyebrow">
+              <app-icon name="max-speed" size="14" />
+              <span>Max Speed</span>
+            </span>
           </div>
-          <div class="card-body">
-            <app-statistic-chart
-              [filterNoDuration]="true"
-              [preferredUnits]="preferredUnits() || undefined"
-              [stats]="statistics()"
-              [type]="'max_speed'"
-              [unit]="'speed'"
-            />
-          </div>
-        </div>
+          <app-statistic-chart
+            [filterNoDuration]="true"
+            [preferredUnits]="preferredUnits() || undefined"
+            [stats]="statistics()"
+            [type]="'max_speed'"
+            [unit]="'speed'"
+          />
+        </section>
       </div>
     </div>
   }

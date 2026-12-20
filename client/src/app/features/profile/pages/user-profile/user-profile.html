@@ -1,155 +1,155 @@
-@if (!loading() && !error()) {
-  @if (profileSummary(); as profile) {
-    <div class="topbar shadow-sm bg-body mb-4">
-      <div class="container-fluid py-3 px-4">
-        <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
-          <div class="d-flex align-items-start gap-3">
-            <app-avatar [iconSize]="30" [size]="72" [user]="profile" />
+<div class="app-page">
+  @if (!loading() && !error()) {
+    @if (profileSummary(); as profile) {
+      <section class="app-hero">
+        <div class="app-hero-top">
+          <div class="app-hero-main">
+            <div class="app-hero-identity">
+              <app-avatar [iconSize]="30" [size]="72" [user]="profile" />
 
-            <div>
-              <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
-                <h2 class="h4 mb-0">{{ profile.name || profile.username }}</h2>
-                @if (profile.is_external) {
-                  <span class="badge text-bg-info">{{ 'Remote' | translate }}</span>
-                }
-              </div>
+              <div class="min-w-0">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <h1 class="app-hero-title">{{ profile.name || profile.username }}</h1>
+                  @if (profile.is_external) {
+                    <span class="app-chip app-chip-info">{{ 'Remote' | translate }}</span>
+                  }
+                </div>
 
-              <div class="text-muted d-flex align-items-center flex-wrap gap-2 mb-1">
-                <span>{{ profile.handle }}</span>
-                <button
-                  class="btn btn-sm btn-outline-secondary"
-                  type="button"
-                  [title]="'Copy to clipboard' | translate"
-                  (click)="copyToClipboard(profile.handle)"
-                >
-                  <app-icon name="content-copy" size="16" />
-                </button>
-                @if (profile.is_external && (profile.remote_url || profile.actor_url)) {
-                  <a
-                    class="btn btn-sm btn-outline-secondary"
-                    rel="noopener noreferrer"
-                    target="_blank"
-                    [href]="profile.remote_url || profile.actor_url"
+                <div class="app-hero-subtitle">
+                  <span>{{ profile.handle }}</span>
+                  <button
+                    class="app-btn app-btn-secondary app-btn-sm app-btn-icon"
+                    type="button"
+                    [title]="'Copy to clipboard' | translate"
+                    (click)="copyToClipboard(profile.handle)"
                   >
-                    {{ 'Open remote profile' | translate }}
-                  </a>
+                    <app-icon name="content-copy" size="13" />
+                  </button>
+                  @if (profile.is_external && (profile.remote_url || profile.actor_url)) {
+                    <a
+                      class="app-btn app-btn-secondary app-btn-sm"
+                      rel="noopener noreferrer"
+                      target="_blank"
+                      [href]="profile.remote_url || profile.actor_url"
+                    >
+                      {{ 'Open remote profile' | translate }}
+                    </a>
+                  }
+                </div>
+
+                @if (profile.bio) {
+                  <p class="small text-body-secondary mb-0 mt-2">{{ profile.bio }}</p>
                 }
               </div>
-              @if (profile.bio) {
-                <p class="small mb-0 mt-1">{{ profile.bio }}</p>
+            </div>
+
+            <div class="app-hero-controls">
+              @if (!profile.is_external && profile.is_own) {
+                <a class="app-btn app-btn-primary" routerLink="/profile/settings/general">
+                  <app-icon name="edit" size="14" />
+                  <span>{{ 'Edit profile' | translate }}</span>
+                </a>
+              } @else if (isAuthenticated()) {
+                <button
+                  class="app-btn"
+                  type="button"
+                  [class.app-btn-primary]="!profile.is_following"
+                  [class.app-btn-secondary]="profile.is_following"
+                  [disabled]="followActionBusy()"
+                  (click)="toggleFollow()"
+                >
+                  @if (profile.follow_status === 'pending') {
+                    {{ 'Requested' | translate }}
+                  } @else {
+                    {{ (profile.is_following ? 'Unfollow' : 'Follow') | translate }}
+                  }
+                </button>
+                <button
+                  class="app-btn app-btn-secondary"
+                  type="button"
+                  [disabled]="followActionBusy() || profile.is_muted"
+                  (click)="blockUser('mute')"
+                >
+                  {{ (profile.is_muted ? 'Muted' : 'Mute') | translate }}
+                </button>
+                <button
+                  class="app-btn app-btn-danger"
+                  type="button"
+                  [disabled]="followActionBusy() || profile.is_blocked"
+                  (click)="blockUser('block')"
+                >
+                  {{ (profile.is_blocked ? 'Blocked' : 'Block') | translate }}
+                </button>
               }
             </div>
           </div>
-
-          <div class="d-flex gap-2 flex-wrap">
-            @if (!profile.is_external && profile.is_own) {
-              <a class="btn btn-outline-primary" routerLink="/profile/settings/general">
-                {{ 'Edit profile' | translate }}
-              </a>
-            } @else if (isAuthenticated()) {
-              <button
-                class="btn"
-                type="button"
-                [class.btn-outline-secondary]="profile.is_following"
-                [class.btn-primary]="!profile.is_following"
-                [disabled]="followActionBusy()"
-                (click)="toggleFollow()"
-              >
-                @if (profile.follow_status === 'pending') {
-                  {{ 'Requested' | translate }}
-                } @else {
-                  {{ (profile.is_following ? 'Unfollow' : 'Follow') | translate }}
-                }
-              </button>
-              <button
-                class="btn btn-outline-secondary"
-                type="button"
-                [disabled]="followActionBusy() || profile.is_muted"
-                (click)="blockUser('mute')"
-              >
-                {{ (profile.is_muted ? 'Muted' : 'Mute') | translate }}
-              </button>
-              <button
-                class="btn btn-outline-danger"
-                type="button"
-                [disabled]="followActionBusy() || profile.is_blocked"
-                (click)="blockUser('block')"
-              >
-                {{ (profile.is_blocked ? 'Blocked' : 'Block') | translate }}
-              </button>
-            }
-          </div>
         </div>
 
-        <div class="row g-3 mt-2">
-          <div class="col-6 col-md-2">
-            <div class="fw-semibold">{{ profile.posts_count }}</div>
-            <small class="text-muted">{{ 'Posts' | translate }}</small>
+        <div class="app-metrics-bar">
+          <div class="app-metric-item">
+            <div class="app-metric-label">{{ 'Posts' | translate }}</div>
+            <div class="app-metric-value">{{ profile.posts_count }}</div>
           </div>
-          <div class="col-6 col-md-2">
-            <div class="fw-semibold">{{ profile.followers_count }}</div>
-            <small class="text-muted">{{ 'Followers' | translate }}</small>
+          <div class="app-metric-item">
+            <div class="app-metric-label">{{ 'Followers' | translate }}</div>
+            <div class="app-metric-value">{{ profile.followers_count }}</div>
           </div>
-          <div class="col-6 col-md-2">
-            <div class="fw-semibold">{{ profile.following_count }}</div>
-            <small class="text-muted">{{ 'Following' | translate }}</small>
+          <div class="app-metric-item">
+            <div class="app-metric-label">{{ 'Following' | translate }}</div>
+            <div class="app-metric-value">{{ profile.following_count }}</div>
           </div>
-          <div class="col-12 col-md-4">
-            <div class="fw-semibold">{{ profile.member_since | date: 'mediumDate' }}</div>
-            <small class="text-muted">{{ 'Member since' | translate }}</small>
+          <div class="app-metric-item">
+            <div class="app-metric-label">{{ 'Member since' | translate }}</div>
+            <div class="app-metric-value fs-5">{{ profile.member_since | date: 'mediumDate' }}</div>
           </div>
         </div>
+      </section>
+    }
+  }
+
+  @if (loading()) {
+    <div class="app-state-center">
+      <div class="spinner-border text-primary" role="status">
+        <span class="visually-hidden">{{ 'Loading' | translate }}</span>
       </div>
     </div>
   }
-}
 
-<div class="container-fluid my-3">
-  <div class="row">
-    <div class="col-12">
-      @if (loading()) {
-        <div class="text-center py-5">
-          <div class="spinner-border text-primary" role="status">
-            <span class="visually-hidden">{{ 'Loading' | translate }}</span>
-          </div>
+  @if (error()) {
+    <div class="alert alert-danger" role="alert">
+      {{ error() }}
+    </div>
+  }
+
+  @if (successMessage()) {
+    <div class="alert alert-success" role="alert">
+      {{ successMessage() }}
+    </div>
+  }
+
+  @if (!loading() && !error()) {
+    @if (!profileSummary()?.is_external) {
+      <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+          <app-key-metrics [totals]="totals()" />
         </div>
-      }
 
-      @if (error()) {
-        <div class="alert alert-danger" role="alert">
-          {{ error() }}
+        <div class="col-lg-6">
+          <app-workout-calendar [handle]="currentHandle()" />
         </div>
-      }
+      </div>
+    }
 
-      @if (successMessage()) {
-        <div class="alert alert-success" role="alert">
-          {{ successMessage() }}
-        </div>
-      }
+    <div class="row g-4">
+      <div [class]="profileSummary()?.is_external ? 'col-12' : 'col-12 col-xl-8'">
+        <app-recent-activity [handle]="currentHandle()" />
+      </div>
 
-      @if (!loading() && !error()) {
-        @if (!profileSummary()?.is_external) {
-          <div class="row mb-4">
-            <div class="col-lg-6 mb-4 mb-lg-0">
-              <app-key-metrics [totals]="totals()" />
-            </div>
-
-            <div class="col-lg-6">
-              <app-workout-calendar [handle]="currentHandle()" />
-            </div>
-          </div>
-
-          <div class="mb-4">
-            <app-records [records]="records()" />
-          </div>
-        }
-
-        <div class="row mb-4">
-          <div class="col-12 col-xl-8">
-            <app-recent-activity [handle]="currentHandle()" />
-          </div>
-        </div>
+      @if (!profileSummary()?.is_external) {
+        <aside class="col-12 col-xl-4 app-rail">
+          <app-records [records]="records()" />
+        </aside>
       }
     </div>
-  </div>
+  }
 </div>

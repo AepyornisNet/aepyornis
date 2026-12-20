@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
@@ -23,6 +24,7 @@ type ApOutboxController interface {
 	OutboxItem(c *echo.Context) error
 	OutboxFit(c *echo.Context) error
 	OutboxRouteImage(c *echo.Context) error
+	OutboxAttachment(c *echo.Context) error
 	OutboxReplies(c *echo.Context) error
 }
 
@@ -358,6 +360,49 @@ func (ac *apOutboxController) OutboxRouteImage(c *echo.Context) error {
 	contentType := attachment.ContentType
 	if contentType == "" {
 		contentType = model.RouteImageMIMEType
+	}
+
+	c.Response().Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))
+	return c.Blob(http.StatusOK, contentType, attachment.Content)
+}
+
+// OutboxAttachment serves a workout image attachment for an authorized ActivityPub outbox entry.
+func (ac *apOutboxController) OutboxAttachment(c *echo.Context) error {
+	entry, err := ac.loadAuthorizedEntry(c)
+	if err != nil {
+		return renderApiError(c, err.(*echo.HTTPError).Code, err)
+	}
+
+	var wid uint64
+	if entry.WorkoutID != nil {
+		wid = *entry.WorkoutID
+	} else if entry.APStatusWorkout != nil {
+		wid = entry.APStatusWorkout.WorkoutID
+	}
+	if wid == 0 {
+		return renderApiError(c, http.StatusNotFound, errors.New("attachment not found"))
+	}
+
+	attID, err := strconv.ParseUint(strings.TrimSpace(c.Param("attachment_id")), 10, 64)
+	if err != nil || attID == 0 {
+		return renderApiError(c, http.StatusNotFound, errors.New("attachment not found"))
+	}
+
+	attachment, attachmentErr := ac.workoutRepo.GetAttachmentByID(c.Request().Context(), wid, attID)
+	if attachmentErr != nil {
+		if errors.Is(attachmentErr, repository.ErrNotFound) {
+			return renderApiError(c, http.StatusNotFound, errors.New("attachment not found"))
+		}
+		return renderApiError(c, http.StatusInternalServerError, attachmentErr)
+	}
+
+	filename := strings.TrimSpace(attachment.Filename)
+	if filename == "" {
+		filename = "workout-photo.jpg"
+	}
+	contentType := strings.TrimSpace(attachment.ContentType)
+	if contentType == "" {
+		contentType = "image/jpeg"
 	}
 
 	c.Response().Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filename))

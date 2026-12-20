@@ -1,6 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
 
 import { Router, RouterLink } from '@angular/router';
+import {
+  NgbDropdown,
+  NgbDropdownItem,
+  NgbDropdownMenu,
+  NgbDropdownToggle,
+} from '@ng-bootstrap/ng-bootstrap';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { Api } from '../../../../core/services/api';
 import { Workout, WorkoutDetail } from '../../../../core/types/workout';
@@ -9,7 +15,15 @@ import { saveHttpResponse } from '../../../../core/utils/file-saver';
 
 @Component({
   selector: 'app-workout-actions',
-  imports: [AppIcon, TranslatePipe, RouterLink],
+  imports: [
+    AppIcon,
+    TranslatePipe,
+    RouterLink,
+    NgbDropdown,
+    NgbDropdownToggle,
+    NgbDropdownMenu,
+    NgbDropdownItem,
+  ],
   templateUrl: './workout-actions.html',
   styleUrl: './workout-actions.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

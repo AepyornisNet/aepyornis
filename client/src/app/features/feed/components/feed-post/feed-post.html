@@ -1,6 +1,6 @@
 @if (workoutState(); as workout) {
-  <div class="card shadow-sm mb-3 activity-card">
-    <div class="card-body">
+  <div class="app-surface app-section mb-3 activity-card">
+    <div>
       <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
         <div class="d-flex align-items-start gap-2 flex-grow-1">
           <app-avatar [size]="44" [user]="workout.user" />
@@ -66,18 +66,49 @@
         }
       </div>
 
-      @if (workout.attachments && workout.attachments.length > 0) {
+      @if (routeImage(); as routeAtt) {
         <a
-          class="d-block mt-3 text-decoration-none"
+          class="feed-route-link d-block mt-3 text-decoration-none"
           [routerLink]="['/workouts', workout.public_uuid || workout.id]"
         >
           <img
-            class="img-fluid rounded"
+            class="feed-route-img img-fluid w-100 rounded-3"
             loading="lazy"
-            [alt]="workout.attachments[0].filename || workout.name"
-            [src]="workout.attachments[0].url"
+            [alt]="routeAtt.filename || workout.name"
+            [src]="routeAtt.url"
           />
         </a>
+      }
+
+      @if (visiblePhotos().length > 0) {
+        <div
+          class="feed-media-grid"
+          [class.feed-media-count-1]="visiblePhotos().length === 1"
+          [class.feed-media-count-2]="visiblePhotos().length === 2"
+          [class.feed-media-count-3]="visiblePhotos().length === 3"
+          [class.feed-media-count-4]="visiblePhotos().length >= 4"
+          [class.mt-2]="!!routeImage()"
+          [class.mt-3]="!routeImage()"
+        >
+          @for (att of visiblePhotos(); track att.id; let idx = $index) {
+            <button
+              class="feed-media-tile"
+              type="button"
+              [attr.aria-label]="att.filename || workout.name"
+              (click)="openMediaLightbox(idx)"
+            >
+              <img
+                class="feed-media-img"
+                loading="lazy"
+                [alt]="att.filename || workout.name"
+                [src]="att.url"
+              />
+              @if (idx === 3 && extraPhotosCount() > 0) {
+                <span class="feed-media-more">+{{ extraPhotosCount() }}</span>
+              }
+            </button>
+          }
+        </div>
       }
 
       <div
@@ -188,18 +219,20 @@
           }
         </div>
 
-        <form class="mt-3" [formRoot]="replySignalForm" (ngSubmit)="submitReply()">
-          <div class="input-group input-group-sm">
-            <input
-              class="form-control"
-              type="text"
-              [formField]="replySignalForm.content"
-              [placeholder]="('Add a comment' | translate) + '...'"
-            />
-            <button class="btn btn-primary" type="submit" [disabled]="!canSubmitReply()">
-              {{ 'Post Comment' | translate }}
-            </button>
-          </div>
+        <form class="mt-3 d-flex gap-2" [formRoot]="replySignalForm" (ngSubmit)="submitReply()">
+          <input
+            class="form-control form-control-sm"
+            type="text"
+            [formField]="replySignalForm.content"
+            [placeholder]="('Add a comment' | translate) + '...'"
+          />
+          <button
+            class="app-btn app-btn-primary app-btn-sm"
+            type="submit"
+            [disabled]="!canSubmitReply()"
+          >
+            {{ 'Post Comment' | translate }}
+          </button>
         </form>
       }
     </div>
@@ -219,3 +252,10 @@
     />
   </div>
 </ng-template>
+
+<app-image-lightbox
+  [activeIndex]="lightboxIndex()"
+  [images]="lightboxImages()"
+  (closed)="closeMediaLightbox()"
+  (indexChanged)="lightboxIndex.set($event)"
+/>

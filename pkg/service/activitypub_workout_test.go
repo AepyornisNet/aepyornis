@@ -1,8 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -125,11 +129,21 @@ func TestActivityPubWorkoutService_SyncAndImportRemote(t *testing.T) {
 	require.Len(t, directParsed, 1)
 	require.Len(t, directParsed[0].Records, 2)
 
+	photoImg := image.NewRGBA(image.Rect(0, 0, 64, 48))
+	photoImg.Set(0, 0, color.RGBA{R: 200, G: 100, B: 50, A: 255})
+	var photoBuf bytes.Buffer
+	require.NoError(t, png.Encode(&photoBuf, photoImg))
+
 	hitFit := false
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/route-image" {
+		switch r.URL.Path {
+		case "/route-image":
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = w.Write([]byte("fake-png-route-image"))
+			return
+		case "/attachments/7":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(photoBuf.Bytes())
 			return
 		}
 		hitFit = true
@@ -147,6 +161,7 @@ func TestActivityPubWorkoutService_SyncAndImportRemote(t *testing.T) {
 
 	fitURL := ts.URL + "/fit"
 	routeImageURL := ts.URL + "/route-image"
+	photoURL := ts.URL + "/attachments/7"
 	noteObj := map[string]any{
 		"id":               ts.URL + "/ap/users/remote/outbox/1",
 		"type":             "Note",
@@ -159,7 +174,8 @@ func TestActivityPubWorkoutService_SyncAndImportRemote(t *testing.T) {
 		"workoutFitFile":   fitURL,
 		"to":               []string{activitypub.PublicCollectionIRI},
 		"attachment": []map[string]any{
-			{"type": "Image", "mediaType": "image/png", "url": routeImageURL},
+			{"type": "Image", "mediaType": "image/png", "url": routeImageURL, "name": "Remote Cycling route preview"},
+			{"type": "Image", "mediaType": "image/png", "url": photoURL, "name": "summit.png"},
 			{"type": "Document", "mediaType": activitypub.FitMIMEType, "url": fitURL},
 		},
 	}
@@ -189,6 +205,7 @@ func TestActivityPubWorkoutService_SyncAndImportRemote(t *testing.T) {
 	assert.Equal(t, remoteProf.ID, imported.ProfileID)
 	assert.Equal(t, "Scenic mountain loop", imported.Notes)
 	assert.Len(t, imported.Records, 2)
-	require.Len(t, imported.Attachments, 1)
+	require.Len(t, imported.Attachments, 2)
 	assert.Equal(t, model.WorkoutAttachmentKindRouteImage, imported.Attachments[0].Kind)
+	assert.Equal(t, model.WorkoutAttachmentKindImage, imported.Attachments[1].Kind)
 }

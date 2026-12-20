@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 import { TranslatePipe } from '@ngx-translate/core';
 import { RouterLink } from '@angular/router';
+import { AppIcon } from '../../../../core/components/app-icon/app-icon';
+import { getSportLabel } from '../../../../core/i18n/sport-labels';
 import { WorkoutRecord } from '../../../../core/types/workout';
 import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
 import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
@@ -12,6 +14,7 @@ import { FormatDatePipe } from '../../../../core/pipes/format-date.pipe';
 @Component({
   selector: 'app-records',
   imports: [
+    AppIcon,
     RouterLink,
     TranslatePipe,
     FormatSpeedPipe,
@@ -25,6 +28,7 @@ import { FormatDatePipe } from '../../../../core/pipes/format-date.pipe';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Records {
+  public readonly sportLabel = getSportLabel;
   public readonly records = input<WorkoutRecord[]>([]);
 
   public readonly activeRecords = computed((): WorkoutRecord[] =>

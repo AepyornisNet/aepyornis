@@ -1,17 +1,16 @@
-<div class="base-list-container">
-  <!-- Topbar - styled like navbar -->
-  <nav class="topbar shadow-sm bg-body mb-4">
-    <div class="container-fluid py-3">
-      <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-        <!-- Left side: Title and search -->
-        <div class="d-flex align-items-center gap-3 flex-grow-1">
-          <h1 class="display-4 mb-0">{{ config().title | translate }}</h1>
+<div class="base-list-container app-page" [class.is-full-width]="fullWidth()">
+  <!-- Compact Page Masthead -->
+  <section class="app-hero app-hero-compact">
+    <div class="app-hero-top">
+      <div class="app-hero-main">
+        <div class="d-flex align-items-center gap-3 flex-wrap flex-grow-1 min-w-0">
+          <h1 class="app-hero-title">{{ config().title | translate }}</h1>
 
           @if (config().enableSearch) {
             <div class="search-box">
-              <div class="input-group">
+              <div class="input-group input-group-sm">
                 <span class="input-group-text">
-                  <app-icon name="info" size="16" />
+                  <app-icon name="search" size="14" />
                 </span>
                 <input
                   class="form-control"
@@ -25,38 +24,39 @@
           }
         </div>
 
-        <!-- Right side: Actions -->
-        <div class="d-flex align-items-center gap-2">
+        <div class="app-hero-controls">
           <ng-content select="[topActions]" />
 
           @if (config().enableFilters) {
             <button
-              class="btn btn-outline-secondary"
+              class="app-btn app-btn-secondary"
+              type="button"
               [class.active]="showFilters()"
               [title]="'Toggle filters' | translate"
               (click)="toggleFilters()"
             >
-              <app-icon name="settings" size="16" />
-              <span class="d-none d-md-inline ms-1">{{ 'Filters' | translate }}</span>
+              <app-icon name="settings" size="15" />
+              <span class="d-none d-md-inline">{{ 'Filters' | translate }}</span>
             </button>
           }
 
           @if (config().enableMultiSelect) {
             <button
-              class="btn btn-outline-secondary"
+              class="app-btn app-btn-secondary"
+              type="button"
               [class.active]="multiSelectActive()"
               [title]="'Toggle multi-select' | translate"
               (click)="toggleMultiSelect()"
             >
-              <app-icon name="check" size="16" />
-              <span class="d-none d-md-inline ms-1">{{ 'Select' | translate }}</span>
+              <app-icon name="check" size="15" />
+              <span class="d-none d-md-inline">{{ 'Select' | translate }}</span>
             </button>
           }
 
           @if (config().addButtonText) {
-            <button class="btn btn-success" (click)="onAddClick()">
-              <app-icon name="add" size="16" />
-              <span class="ms-1">{{ config().addButtonText | translate }}</span>
+            <button class="app-btn app-btn-primary" type="button" (click)="onAddClick()">
+              <app-icon name="add" size="15" />
+              <span>{{ config().addButtonText | translate }}</span>
             </button>
           }
         </div>
@@ -64,20 +64,21 @@
 
       <!-- Multi-select info bar and actions -->
       @if (multiSelectActive() && hasSelection()) {
-        <div class="selection-bar alert alert-info mt-3 mb-0">
+        <div class="selection-bar mt-3">
           <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <span>
-              <strong>{{ selectionCount() }}</strong>
+            <span class="small">
+              <strong class="app-tabular">{{ selectionCount() }}</strong>
               {{
                 selectionCount() === 1
                   ? ('item selected' | translate)
                   : ('items selected' | translate)
               }}
             </span>
-            <div class="d-flex gap-2">
+            <div class="app-actions-bar">
               <ng-content select="[bulkActions]" />
               <button
-                class="btn btn-sm btn-outline-secondary"
+                class="app-btn app-btn-ghost app-btn-sm"
+                type="button"
                 [title]="'Clear selection' | translate"
                 (click)="clearSelection()"
               >
@@ -88,24 +89,22 @@
         </div>
       }
     </div>
-  </nav>
+  </section>
 
   <!-- Filter area (projected content) -->
   @if (showFilters()) {
-    <div class="container-fluid mb-4">
-      <div class="filters-container">
-        <ng-content select="[filters]" />
-      </div>
+    <div class="mb-4 filters-container">
+      <ng-content select="[filters]" />
     </div>
   }
 
   <!-- Content container -->
-  <div class="container-fluid d-flex flex-column flex-grow-1">
+  <div class="d-flex flex-column flex-grow-1">
     <ng-content select="[beforeTable]" />
 
     <!-- Loading state -->
     @if (loading()) {
-      <div class="text-center py-5">
+      <div class="app-state-center">
         <div class="spinner-border text-primary" role="status">
           <span class="visually-hidden">{{ 'Loading' | translate }}</span>
         </div>
@@ -122,10 +121,8 @@
     <!-- Content -->
     @if (!loading() && !error()) {
       @if (!hasItems()) {
-        <div class="card border-0 shadow-sm">
-          <div class="card-body text-center py-5">
-            <p class="text-muted mb-0">{{ emptyMessage() | translate }}</p>
-          </div>
+        <div class="app-surface app-section text-center py-5">
+          <p class="text-body-secondary mb-0">{{ emptyMessage() | translate }}</p>
         </div>
       } @else {
         <!-- Table content (projected) -->

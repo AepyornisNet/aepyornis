@@ -17,6 +17,10 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { Avatar } from '../../../../core/components/avatar/avatar';
+import {
+  ImageLightbox,
+  LightboxImage,
+} from '../../../../core/components/image-lightbox/image-lightbox';
 import { Api } from '../../../../core/services/api';
 import { User } from '../../../../core/services/user';
 import { UserSummary } from '../../../../core/types/user';
@@ -27,7 +31,16 @@ import { Like } from '../../../../core/types/like';
 
 @Component({
   selector: 'app-feed-post',
-  imports: [FormField, FormRoot, RouterLink, AppIcon, Avatar, TranslatePipe, LikesList],
+  imports: [
+    FormField,
+    FormRoot,
+    RouterLink,
+    AppIcon,
+    Avatar,
+    ImageLightbox,
+    TranslatePipe,
+    LikesList,
+  ],
   templateUrl: './feed-post.html',
   styleUrl: './feed-post.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -68,6 +81,35 @@ export class FeedPost {
   public readonly replies = signal<WorkoutReply[]>([]);
   public readonly workoutLikes = linkedSignal<Like[]>(() => this.workout().recent_likes || []);
   public readonly loadingLikes = signal(false);
+  public readonly lightboxIndex = signal<number | null>(null);
+
+  public readonly routeImage = computed(
+    () =>
+      (this.workoutState()?.attachments ?? []).find((att) => att.kind === 'route_image') ?? null,
+  );
+  public readonly userPhotos = computed(() =>
+    (this.workoutState()?.attachments ?? []).filter((att) => att.kind === 'image'),
+  );
+  public readonly visiblePhotos = computed(() => this.userPhotos().slice(0, 4));
+  public readonly extraPhotosCount = computed(() => Math.max(0, this.userPhotos().length - 4));
+  public readonly lightboxImages = computed<LightboxImage[]>(() => {
+    const workoutName = this.workoutState()?.name || '';
+    return this.userPhotos().map((att) => ({
+      id: att.id,
+      url: att.url,
+      alt: att.filename || workoutName,
+      caption: att.filename,
+      canDelete: false,
+    }));
+  });
+
+  public openMediaLightbox(index: number): void {
+    this.lightboxIndex.set(index);
+  }
+
+  public closeMediaLightbox(): void {
+    this.lightboxIndex.set(null);
+  }
 
   public formatDate(dateString: string): string {
     return new Date(dateString).toLocaleDateString();

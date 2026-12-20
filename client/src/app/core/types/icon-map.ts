@@ -46,7 +46,7 @@ export const ICON_MAP: Record<string, string> = {
   steps: 'ionFootsteps',
   scale: 'ionScale',
   height: 'faSolidRulerVertical', // Using FA icon as mdi-human-male-height not available
-  trophy: 'faSolidTyrophy',
+  trophy: 'faSolidTrophy',
 
   // Misc Icons
   welcome: 'faSolidChevronRight',
@@ -58,6 +58,11 @@ export const ICON_MAP: Record<string, string> = {
   worst: 'faSolidArrowDownLong',
   up: 'faSolidChevronUp',
   down: 'faSolidChevronDown',
+  'chevron-left': 'faSolidChevronLeft',
+  'chevron-right': 'faSolidChevronRight',
+  camera: 'faSolidCamera',
+  image: 'faSolidImage',
+  upload: 'faSolidUpload',
   metrics: 'faRectangleList',
   translate: 'faSolidLanguage',
   expand: 'faSolidArrowsLeftRight',
@@ -104,6 +109,7 @@ export const ICON_MAP: Record<string, string> = {
   // Utility Icons
   close: 'faSolidXmark',
   edit: 'faSolidPenToSquare',
+  more: 'faSolidEllipsis',
   back: 'faSolidArrowLeft',
   view: 'faSolidEye',
   'auto-update': 'faSolidArrowsRotate',

@@ -1,104 +1,126 @@
 @if (activeRecords().length > 0) {
-  <div class="row">
+  <div class="d-flex flex-column gap-3">
     @for (record of activeRecords(); track record.workout_type) {
-      <div class="col-lg-6 mb-3">
-        <div class="card shadow-sm">
-          <div class="card-header">
-            @let sport = record.workout_type | translate;
-            <h5 class="mb-0">{{ 'Records for {{sport}}' | translate: { sport } }}</h5>
-          </div>
-          <div class="card-body">
-            <table class="table table-sm">
-              <tbody>
-                @if (record.average_speed) {
-                  <tr>
-                    <td>{{ 'Average speed' | translate }}</td>
-                    <td class="text-end">
-                      <strong>{{
-                        record.average_speed.value | formatSpeed: record.workout_type
-                      }}</strong>
-                    </td>
-                    <td class="text-end text-muted">
-                      <a [routerLink]="['/workouts', record.average_speed.workout_id]">
-                        {{ record.average_speed.date | formatDate }}
-                      </a>
-                    </td>
-                  </tr>
-                }
-                @if (record.average_speed_no_pause) {
-                  <tr>
-                    <td>{{ 'Average (no pause)' | translate }}</td>
-                    <td class="text-end">
-                      <strong>{{
-                        record.average_speed_no_pause.value | formatSpeed: record.workout_type
-                      }}</strong>
-                    </td>
-                    <td class="text-end text-muted">
-                      <a [routerLink]="['/workouts', record.average_speed_no_pause.workout_id]">
-                        {{ record.average_speed_no_pause.date | formatDate }}
-                      </a>
-                    </td>
-                  </tr>
-                }
-                @if (record.max_speed) {
-                  <tr>
-                    <td>{{ 'Max speed' | translate }}</td>
-                    <td class="text-end">
-                      <strong>{{
-                        record.max_speed.value | formatSpeed: record.workout_type
-                      }}</strong>
-                    </td>
-                    <td class="text-end text-muted">
-                      <a [routerLink]="['/workouts', record.max_speed.workout_id]">
-                        {{ record.max_speed.date | formatDate }}
-                      </a>
-                    </td>
-                  </tr>
-                }
-                @if (record.distance) {
-                  <tr>
-                    <td>{{ 'Distance' | translate }}</td>
-                    <td class="text-end">
-                      <strong>{{ record.distance.value | formatDistance }}</strong>
-                    </td>
-                    <td class="text-end text-muted">
-                      <a [routerLink]="['/workouts', record.distance.workout_id]">
-                        {{ record.distance.date | formatDate }}
-                      </a>
-                    </td>
-                  </tr>
-                }
-                @if (record.total_up) {
-                  <tr>
-                    <td>{{ 'Elevation' | translate }}</td>
-                    <td class="text-end">
-                      <strong>{{ record.total_up.value | formatElevation }}</strong>
-                    </td>
-                    <td class="text-end text-muted">
-                      <a [routerLink]="['/workouts', record.total_up.workout_id]">
-                        {{ record.total_up.date | formatDate }}
-                      </a>
-                    </td>
-                  </tr>
-                }
-                @if (record.duration) {
-                  <tr>
-                    <td>{{ 'Duration' | translate }}</td>
-                    <td class="text-end">
-                      <strong>{{ record.duration.value | formatDuration }}</strong>
-                    </td>
-                    <td class="text-end text-muted">
-                      <a [routerLink]="['/workouts', record.duration.workout_id]">
-                        {{ record.duration.date | formatDate }}
-                      </a>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+      <section class="app-surface app-section">
+        <div class="app-section-head">
+          @let sport = sportLabel(record.workout_type) | translate;
+          <div class="d-flex align-items-center gap-2">
+            <div class="app-hero-emblem" style="width: 2rem; height: 2rem; border-radius: 0.6rem">
+              <app-icon size="15" [name]="record.workout_type" />
+            </div>
+            <span class="app-eyebrow">
+              {{ 'Records for {{sport}}' | translate: { sport } }}
+            </span>
           </div>
         </div>
-      </div>
+
+        <div class="app-meta-list">
+          @if (record.average_speed) {
+            <div class="app-meta-row">
+              <span class="app-meta-key d-inline-flex align-items-center gap-2">
+                <app-icon name="speed" size="14" />
+                <span>{{ 'Average speed' | translate }}</span>
+              </span>
+              <span class="app-meta-val d-inline-flex align-items-center gap-2 app-tabular">
+                <strong>{{ record.average_speed.value | formatSpeed: record.workout_type }}</strong>
+                <a
+                  class="small text-body-secondary text-decoration-none"
+                  [routerLink]="['/workouts', record.average_speed.workout_id]"
+                >
+                  {{ record.average_speed.date | formatDate }}
+                </a>
+              </span>
+            </div>
+          }
+          @if (record.average_speed_no_pause) {
+            <div class="app-meta-row">
+              <span class="app-meta-key d-inline-flex align-items-center gap-2">
+                <app-icon name="speed" size="14" />
+                <span>{{ 'Average (no pause)' | translate }}</span>
+              </span>
+              <span class="app-meta-val d-inline-flex align-items-center gap-2 app-tabular">
+                <strong>{{
+                  record.average_speed_no_pause.value | formatSpeed: record.workout_type
+                }}</strong>
+                <a
+                  class="small text-body-secondary text-decoration-none"
+                  [routerLink]="['/workouts', record.average_speed_no_pause.workout_id]"
+                >
+                  {{ record.average_speed_no_pause.date | formatDate }}
+                </a>
+              </span>
+            </div>
+          }
+          @if (record.max_speed) {
+            <div class="app-meta-row">
+              <span class="app-meta-key d-inline-flex align-items-center gap-2">
+                <app-icon name="max-speed" size="14" />
+                <span>{{ 'Max speed' | translate }}</span>
+              </span>
+              <span class="app-meta-val d-inline-flex align-items-center gap-2 app-tabular">
+                <strong>{{ record.max_speed.value | formatSpeed: record.workout_type }}</strong>
+                <a
+                  class="small text-body-secondary text-decoration-none"
+                  [routerLink]="['/workouts', record.max_speed.workout_id]"
+                >
+                  {{ record.max_speed.date | formatDate }}
+                </a>
+              </span>
+            </div>
+          }
+          @if (record.distance) {
+            <div class="app-meta-row">
+              <span class="app-meta-key d-inline-flex align-items-center gap-2">
+                <app-icon name="distance" size="14" />
+                <span>{{ 'Distance' | translate }}</span>
+              </span>
+              <span class="app-meta-val d-inline-flex align-items-center gap-2 app-tabular">
+                <strong>{{ record.distance.value | formatDistance }}</strong>
+                <a
+                  class="small text-body-secondary text-decoration-none"
+                  [routerLink]="['/workouts', record.distance.workout_id]"
+                >
+                  {{ record.distance.date | formatDate }}
+                </a>
+              </span>
+            </div>
+          }
+          @if (record.total_up) {
+            <div class="app-meta-row">
+              <span class="app-meta-key d-inline-flex align-items-center gap-2">
+                <app-icon name="elevation" size="14" />
+                <span>{{ 'Elevation' | translate }}</span>
+              </span>
+              <span class="app-meta-val d-inline-flex align-items-center gap-2 app-tabular">
+                <strong>{{ record.total_up.value | formatElevation }}</strong>
+                <a
+                  class="small text-body-secondary text-decoration-none"
+                  [routerLink]="['/workouts', record.total_up.workout_id]"
+                >
+                  {{ record.total_up.date | formatDate }}
+                </a>
+              </span>
+            </div>
+          }
+          @if (record.duration) {
+            <div class="app-meta-row">
+              <span class="app-meta-key d-inline-flex align-items-center gap-2">
+                <app-icon name="duration" size="14" />
+                <span>{{ 'Duration' | translate }}</span>
+              </span>
+              <span class="app-meta-val d-inline-flex align-items-center gap-2 app-tabular">
+                <strong>{{ record.duration.value | formatDuration }}</strong>
+                <a
+                  class="small text-body-secondary text-decoration-none"
+                  [routerLink]="['/workouts', record.duration.workout_id]"
+                >
+                  {{ record.duration.date | formatDate }}
+                </a>
+              </span>
+            </div>
+          }
+        </div>
+      </section>
     }
   </div>
 }

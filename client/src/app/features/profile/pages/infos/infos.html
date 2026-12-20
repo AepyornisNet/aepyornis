@@ -1,89 +1,85 @@
-<div class="card shadow-sm mb-4">
-  <div class="card-header">
-    <h3 class="h5 mb-0">{{ 'Profile picture' | translate }}</h3>
+<section class="app-surface app-section mb-4">
+  <div class="app-section-head">
+    <span class="app-eyebrow">{{ 'Profile picture' | translate }}</span>
   </div>
-  <div class="card-body">
-    <div class="d-flex align-items-center gap-3 flex-wrap">
-      <app-avatar [iconSize]="30" [size]="72" [user]="store.profile()" />
 
-      <div class="d-flex flex-column gap-2">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-          <label
-            class="btn btn-outline-primary btn-sm mb-0"
-            [class.disabled]="store.uploadingAvatar()"
-          >
-            @if (store.uploadingAvatar()) {
-              <span
-                aria-hidden="true"
-                class="spinner-border spinner-border-sm me-1"
-                role="status"
-              ></span>
-            }
-            {{ 'Upload picture' | translate }}
-            <input
-              accept="image/png,image/jpeg,image/gif"
-              class="d-none"
-              type="file"
-              [disabled]="store.uploadingAvatar()"
-              (change)="onAvatarSelected($event)"
-            />
-          </label>
+  <div class="d-flex align-items-center gap-3 flex-wrap">
+    <app-avatar [iconSize]="30" [size]="72" [user]="store.profile()" />
 
-          @if (store.profile()?.icon_url) {
-            <button
-              class="btn btn-outline-danger btn-sm"
-              type="button"
-              [disabled]="store.uploadingAvatar()"
-              (click)="store.deleteAvatar()"
-            >
-              {{ 'Remove picture' | translate }}
-            </button>
+    <div class="d-flex flex-column gap-2">
+      <div class="app-actions-bar">
+        <label
+          class="app-btn app-btn-secondary app-btn-sm mb-0"
+          [class.disabled]="store.uploadingAvatar()"
+        >
+          @if (store.uploadingAvatar()) {
+            <span aria-hidden="true" class="spinner-border spinner-border-sm" role="status"></span>
           }
-        </div>
-        <small class="text-muted">
-          {{ 'PNG, JPEG, or GIF up to 5 MB.' | translate }}
-        </small>
-      </div>
-    </div>
-  </div>
-</div>
-
-<form [formRoot]="store.profileForm" (ngSubmit)="store.saveProfile()">
-  <div class="card shadow-sm mb-4">
-    <div class="card-header">
-      <h3 class="h5 mb-0">{{ 'Personal info' | translate }}</h3>
-    </div>
-    <div class="card-body">
-      <div class="mb-3">
-        <label class="form-label" for="name">{{ 'Display name' | translate }}</label>
-        <input class="form-control" id="name" type="text" [formField]="store.profileForm.name" />
-      </div>
-
-      <div class="mb-3">
-        <label class="form-label" for="birthdate">
-          {{ 'Birthdate' | translate }}
-          <small class="text-muted">{{ '(used to estimate max heart rate)' | translate }}</small>
+          <span>{{ 'Upload picture' | translate }}</span>
+          <input
+            accept="image/png,image/jpeg,image/gif"
+            class="d-none"
+            type="file"
+            [disabled]="store.uploadingAvatar()"
+            (change)="onAvatarSelected($event)"
+          />
         </label>
-        <input
-          class="form-control"
-          id="birthdate"
-          type="date"
-          [formField]="store.profileForm.birthdate"
-        />
+
+        @if (store.profile()?.icon_url) {
+          <button
+            class="app-btn app-btn-danger app-btn-sm"
+            type="button"
+            [disabled]="store.uploadingAvatar()"
+            (click)="store.deleteAvatar()"
+          >
+            {{ 'Remove picture' | translate }}
+          </button>
+        }
       </div>
+      <small class="text-body-secondary">
+        {{ 'PNG, JPEG, or GIF up to 5 MB.' | translate }}
+      </small>
     </div>
   </div>
+</section>
+
+<form [formRoot]="store.profileForm">
+  <section class="app-surface app-section mb-4">
+    <div class="app-section-head">
+      <span class="app-eyebrow">{{ 'Personal info' | translate }}</span>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label" for="name">{{ 'Display name' | translate }}</label>
+      <input class="form-control" id="name" type="text" [formField]="store.profileForm.name" />
+    </div>
+
+    <div>
+      <label class="form-label" for="birthdate">
+        {{ 'Birthdate' | translate }}
+        <small class="text-body-secondary fw-normal">{{
+          '(used to estimate max heart rate)' | translate
+        }}</small>
+      </label>
+      <input
+        class="form-control"
+        id="birthdate"
+        type="date"
+        [formField]="store.profileForm.birthdate"
+      />
+    </div>
+  </section>
 
   <button
-    class="btn btn-primary"
+    class="app-btn app-btn-primary"
     type="submit"
     [disabled]="store.saving() || store.profileForm().invalid()"
   >
     @if (store.saving()) {
-      <span aria-hidden="true" class="spinner-border spinner-border-sm me-2" role="status"></span>
-      {{ 'Saving...' | translate }}
+      <span aria-hidden="true" class="spinner-border spinner-border-sm" role="status"></span>
+      <span>{{ 'Saving...' | translate }}</span>
     } @else {
-      {{ 'Update profile' | translate }}
+      <span>{{ 'Update profile' | translate }}</span>
     }
   </button>
 </form>

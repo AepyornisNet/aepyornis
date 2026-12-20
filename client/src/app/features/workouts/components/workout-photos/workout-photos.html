@@ -1,0 +1,131 @@
+<div
+  class="workout-photos"
+  [class.app-section]="!embedded()"
+  [class.app-surface]="!embedded()"
+  [class.workout-photos-embedded]="embedded()"
+>
+  <div class="app-section-head" [class.mb-2]="embedded()">
+    <div class="d-flex align-items-center gap-2">
+      <span class="app-eyebrow">
+        <app-icon name="camera" size="14" />
+        <span>{{ 'Photos' | translate }}</span>
+      </span>
+      @if (displayPhotos().length > 0) {
+        <span class="app-count-pill">{{ displayPhotos().length }}</span>
+      }
+    </div>
+
+    @if (canManage() && remainingSlots() > 0) {
+      <label class="app-btn app-btn-secondary app-btn-sm mb-0" [class.disabled]="isBusy()">
+        @if (uploading()) {
+          <span aria-hidden="true" class="spinner-border spinner-border-sm" role="status"></span>
+        } @else {
+          <app-icon name="upload" size="13" />
+        }
+        <span>{{ 'Add photos' | translate }}</span>
+        <input
+          accept="image/png,image/jpeg,image/gif"
+          class="d-none"
+          multiple
+          type="file"
+          [disabled]="isBusy()"
+          (change)="onFileInputChange($event)"
+        />
+      </label>
+    }
+  </div>
+
+  <div>
+    @if (error()) {
+      <div class="alert alert-danger py-2 small mb-3" role="alert">
+        {{ error() }}
+      </div>
+    }
+
+    @if (displayPhotos().length > 0) {
+      <div
+        class="photo-grid"
+        [class.photo-grid-compact]="embedded()"
+        [class.photo-grid-single]="!embedded() && displayPhotos().length === 1"
+      >
+        @for (photo of displayPhotos(); track photo.key; let idx = $index) {
+          <div
+            class="photo-tile"
+            role="button"
+            tabindex="0"
+            (click)="openLightbox(idx)"
+            (keydown.enter)="openLightbox(idx)"
+            (keydown.space)="$event.preventDefault(); openLightbox(idx)"
+          >
+            <img
+              class="photo-img"
+              loading="lazy"
+              [alt]="photo.filename || workoutName()"
+              [src]="photo.url"
+            />
+            @if (canManage() && !disabled()) {
+              <button
+                class="photo-delete-btn app-btn app-btn-danger-solid app-btn-sm app-btn-icon"
+                type="button"
+                [attr.aria-label]="'Remove photo' | translate"
+                [disabled]="photo.id !== undefined && deletingId() === photo.id"
+                [title]="'Remove photo' | translate"
+                (click)="removePhoto(photo, $event)"
+              >
+                @if (photo.id !== undefined && deletingId() === photo.id) {
+                  <span
+                    aria-hidden="true"
+                    class="spinner-border spinner-border-sm"
+                    role="status"
+                  ></span>
+                } @else {
+                  <app-icon name="delete" size="13" />
+                }
+              </button>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    @if (canManage() && remainingSlots() > 0) {
+      <label
+        class="photo-dropzone"
+        [class.is-disabled]="isBusy()"
+        [class.is-dragging]="dragging()"
+        [class.mt-3]="displayPhotos().length > 0"
+        (dragleave)="onDragLeave($event)"
+        (dragover)="onDragOver($event)"
+        (drop)="onDrop($event)"
+      >
+        <input
+          accept="image/png,image/jpeg,image/gif"
+          class="d-none"
+          multiple
+          type="file"
+          [disabled]="isBusy()"
+          (change)="onFileInputChange($event)"
+        />
+        <app-icon class="text-body-secondary mb-1" name="image" size="22" />
+        <span class="fw-medium small">
+          {{ 'Drop photos here or click to upload' | translate }}
+        </span>
+        <span class="text-body-secondary x-small">
+          {{
+            'PNG, JPEG, or GIF up to 10 MB ({{remaining}} remaining)'
+              | translate: { remaining: remainingSlots() }
+          }}
+        </span>
+      </label>
+    }
+  </div>
+</div>
+
+<app-image-lightbox
+  [activeIndex]="lightboxIndex()"
+  [deleting]="deletingId() !== null"
+  [images]="lightboxImages()"
+  (closed)="closeLightbox()"
+  (deleteRequested)="onLightboxDelete($event)"
+  (indexChanged)="lightboxIndex.set($event)"
+/>

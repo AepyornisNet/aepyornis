@@ -56,6 +56,25 @@ func BuildWorkoutNote(
 			Name:      w.Name + " route preview",
 		})
 	}
+	for _, att := range w.Attachments {
+		if att.Kind != model.WorkoutAttachmentKindImage || att.ID == 0 {
+			continue
+		}
+		ct := strings.TrimSpace(att.ContentType)
+		if ct == "" {
+			ct = "image/jpeg"
+		}
+		name := strings.TrimSpace(att.Filename)
+		if name == "" {
+			name = w.Name + " photo"
+		}
+		attachments = append(attachments, Attachment{
+			Type:      "Image",
+			MediaType: ct,
+			URL:       fmt.Sprintf("%s/attachments/%d", itemIRI, att.ID),
+			Name:      name,
+		})
+	}
 
 	fitURL := ""
 	if w.Data != nil || len(w.Records) > 0 || w.Stats != nil {
@@ -149,6 +168,7 @@ type RemoteWorkoutMeta struct {
 	Published     time.Time
 	FitURL        string
 	RouteImageURL string
+	ImageURLs     []string
 	WorkoutType   string
 	TotalDistance float64
 	TotalDuration time.Duration
@@ -159,7 +179,7 @@ type RemoteWorkoutMeta struct {
 
 // ParseRemoteWorkoutNote parses a Note JSON payload and returns (meta, true) ONLY if
 // it explicitly represents a workout (FIT attachment, workoutFitFile, or aepy:workoutType).
-func ParseRemoteWorkoutNote(rawJSON []byte) (*RemoteWorkoutMeta, bool) {
+func ParseRemoteWorkoutNote(rawJSON []byte) (*RemoteWorkoutMeta, bool) { //nolint:gocyclo // parses workout note metadata, FIT attachment, route image, and user photos
 	var raw struct {
 		ID             string          `json:"id"`
 		Type           string          `json:"type"`
@@ -187,6 +207,7 @@ func ParseRemoteWorkoutNote(rawJSON []byte) (*RemoteWorkoutMeta, bool) {
 
 	fitURL := strings.TrimSpace(raw.WorkoutFitFile)
 	routeImageURL := ""
+	var imageURLs []string
 	atts, _ := ParseAttachments(raw.Attachment)
 	for _, att := range atts {
 		mediaType := strings.ToLower(strings.TrimSpace(att.MediaType))
@@ -200,9 +221,20 @@ func ParseRemoteWorkoutNote(rawJSON []byte) (*RemoteWorkoutMeta, bool) {
 			}
 			continue
 		}
-		if routeImageURL == "" && (strings.EqualFold(strings.TrimSpace(att.Type), "Image") || strings.HasPrefix(mediaType, "image/")) {
-			routeImageURL = attURL
+		if strings.EqualFold(strings.TrimSpace(att.Type), "Image") || strings.HasPrefix(mediaType, "image/") {
+			attName := strings.ToLower(strings.TrimSpace(att.Name))
+			if routeImageURL == "" && (strings.HasSuffix(strings.ToLower(attURL), "/route-image") || strings.HasSuffix(attName, "route preview")) {
+				routeImageURL = attURL
+				continue
+			}
+			if len(imageURLs) < 10 {
+				imageURLs = append(imageURLs, attURL)
+			}
 		}
+	}
+	if routeImageURL == "" && len(imageURLs) > 0 && strings.Contains(strings.ToLower(imageURLs[0]), "route") {
+		routeImageURL = imageURLs[0]
+		imageURLs = imageURLs[1:]
 	}
 
 	isWorkout := fitURL != "" || strings.TrimSpace(raw.WorkoutType) != ""
@@ -227,6 +259,7 @@ func ParseRemoteWorkoutNote(rawJSON []byte) (*RemoteWorkoutMeta, bool) {
 		Published:     pub,
 		FitURL:        fitURL,
 		RouteImageURL: routeImageURL,
+		ImageURLs:     imageURLs,
 		WorkoutType:   strings.TrimSpace(raw.WorkoutType),
 		TotalDistance: raw.TotalDistance,
 		TotalDuration: time.Duration(raw.TotalDuration * float64(time.Second)),

@@ -72,7 +72,9 @@ type RouteSegmentResponse struct {
 	PublicUUID        string                       `json:"public_uuid,omitempty"`
 	ProfileID         uint64                       `json:"profile_id"`
 	ProfileName       string                       `json:"profile_name,omitempty"`
+	ProfileUsername   string                       `json:"profile_username,omitempty"`
 	ProfileHandle     string                       `json:"profile_handle,omitempty"`
+	ProfileAvatarURL  string                       `json:"profile_avatar_url,omitempty"`
 	Name              string                       `json:"name"`
 	Notes             string                       `json:"notes,omitempty"`
 	Category          string                       `json:"category,omitempty"`
@@ -110,9 +112,13 @@ func NewRouteSegmentResponse(rs *model.RouteSegment) RouteSegmentResponse {
 	matchCount := len(rs.RouteSegmentMatches)
 
 	profileName := ""
+	profileUsername := ""
 	profileHandle := ""
+	profileAvatarURL := ""
 	if rs.Profile != nil {
 		profileName = rs.Profile.DisplayName
+		profileUsername = rs.Profile.Username
+		profileAvatarURL = rs.Profile.EffectiveAvatarURL()
 		if rs.Profile.Domain != nil && strings.TrimSpace(*rs.Profile.Domain) != "" {
 			profileHandle = "@" + rs.Profile.Username + "@" + strings.TrimSpace(*rs.Profile.Domain)
 		} else if rs.Profile.Username != "" {
@@ -135,7 +141,9 @@ func NewRouteSegmentResponse(rs *model.RouteSegment) RouteSegmentResponse {
 		PublicUUID:        rs.PublicUUID.String(),
 		ProfileID:         rs.ProfileID,
 		ProfileName:       profileName,
+		ProfileUsername:   profileUsername,
 		ProfileHandle:     profileHandle,
+		ProfileAvatarURL:  profileAvatarURL,
 		Name:              rs.Name,
 		Notes:             rs.Notes,
 		Category:          rs.Category,

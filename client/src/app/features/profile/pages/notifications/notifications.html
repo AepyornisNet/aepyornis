@@ -1,110 +1,89 @@
 <form [formRoot]="notificationForm">
-  <div class="card shadow-sm mb-4">
-    <div class="card-header">
-      <h3 class="h5 mb-0">{{ 'Notifications' | translate }}</h3>
+  <section class="app-surface app-section mb-4">
+    <div class="app-section-head">
+      <span class="app-eyebrow">{{ 'Notifications' | translate }}</span>
     </div>
-    <div class="card-body">
-      @if (loadingNotificationSettings()) {
-        <div class="text-center py-4">
-          <div class="spinner-border text-primary" role="status">
-            <span class="visually-hidden">{{ 'Loading' | translate }}</span>
-          </div>
+
+    @if (loadingNotificationSettings()) {
+      <div class="text-center py-4">
+        <div class="spinner-border text-primary" role="status">
+          <span class="visually-hidden">{{ 'Loading' | translate }}</span>
         </div>
-      } @else if (availableNotificationProviders().length > 0) {
-        <div class="table-responsive notification-settings">
-          <table class="table table-sm align-middle mb-0">
-            <thead>
-              <tr>
-                <th class="notification-type" scope="col">
-                  {{ 'Notification type' | translate }}
+      </div>
+    } @else if (availableNotificationProviders().length > 0) {
+      <div class="app-table-wrap notification-settings">
+        <table class="app-table">
+          <thead>
+            <tr>
+              <th class="notification-type" scope="col">
+                {{ 'Notification type' | translate }}
+              </th>
+              @for (provider of availableNotificationProviders(); track provider.key) {
+                <th class="text-center notification-channel" scope="col">
+                  {{ provider.label | translate }}
                 </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (type of notificationTypes; track type.key) {
+              <tr>
+                <td class="notification-type">
+                  <span class="d-block fw-semibold">{{ type.label | translate }}</span>
+                  <span class="small text-body-secondary">
+                    {{ type.description | translate }}
+                  </span>
+                </td>
                 @for (provider of availableNotificationProviders(); track provider.key) {
-                  <th class="text-center notification-channel" scope="col">
-                    {{ provider.label | translate }}
-                  </th>
+                  <td class="text-center notification-channel">
+                    <input
+                      class="form-check-input"
+                      type="checkbox"
+                      [attr.aria-label]="
+                        (type.label | translate) + ' - ' + (provider.label | translate)
+                      "
+                      [formField]="notificationForm[type.key][provider.key]"
+                      [id]="'notification_' + provider.key + '_' + type.key"
+                    />
+                  </td>
                 }
               </tr>
-            </thead>
-            <tbody>
-              @for (type of notificationTypes; track type.key) {
-                <tr>
-                  <th class="notification-type" scope="row">
-                    <span class="d-block fw-semibold">{{ type.label | translate }}</span>
-                    <span class="small text-muted fw-normal">
-                      {{ type.description | translate }}
-                    </span>
-                  </th>
-                  @for (provider of availableNotificationProviders(); track provider.key) {
-                    <td class="text-center notification-channel">
-                      <input
-                        class="form-check-input"
-                        type="checkbox"
-                        [attr.aria-label]="
-                          (type.label | translate) + ' - ' + (provider.label | translate)
-                        "
-                        [formField]="notificationForm[type.key][provider.key]"
-                        [id]="'notification_' + provider.key + '_' + type.key"
-                      />
-                    </td>
-                  }
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      } @else {
-        <div class="text-muted small">
-          {{ 'No notification channels are configured on this server.' | translate }}
-        </div>
-      }
-    </div>
-  </div>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="text-body-secondary small">
+        {{ 'No notification channels are configured on this server.' | translate }}
+      </div>
+    }
+  </section>
 
   @if (appConfig.getAppInfo()()?.webpush_public_key) {
-    <div class="card shadow-sm mb-4">
-      <div class="card-header">
-        <h3 class="h5 mb-0">{{ 'Push notifications' | translate }}</h3>
+    <section class="app-surface app-section mb-4">
+      <div class="app-section-head">
+        <span class="app-eyebrow">{{ 'Push notifications' | translate }}</span>
       </div>
-      <div class="card-body">
-        <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-3">
-          <div>
-            <div class="fw-semibold">{{ 'This device' | translate }}</div>
-            <div class="small text-muted">
-              {{ 'Allow browser push notifications for the enabled push types.' | translate }}
-            </div>
-          </div>
 
-          @if (isSubscribed()) {
-            <div class="d-flex align-items-center gap-2">
-              <span
-                class="badge bg-success-subtle text-success border border-success-subtle d-inline-flex align-items-center gap-1 py-2 px-3"
-              >
-                <app-icon name="check" size="16" />
-                {{ 'Enabled on this device' | translate }}
-              </span>
-              <button
-                class="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1"
-                type="button"
-                [disabled]="requestingWebPush()"
-                (click)="unsubscribeWebpush()"
-              >
-                @if (requestingWebPush()) {
-                  <span
-                    aria-hidden="true"
-                    class="spinner-border spinner-border-sm"
-                    role="status"
-                  ></span>
-                } @else {
-                  {{ 'Disable' | translate }}
-                }
-              </button>
-            </div>
-          } @else {
+      <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-3">
+        <div>
+          <div class="fw-semibold">{{ 'This device' | translate }}</div>
+          <div class="small text-body-secondary">
+            {{ 'Allow browser push notifications for the enabled push types.' | translate }}
+          </div>
+        </div>
+
+        @if (isSubscribed()) {
+          <div class="app-actions-bar">
+            <span class="app-chip app-chip-public">
+              <app-icon name="check" size="13" />
+              {{ 'Enabled on this device' | translate }}
+            </span>
             <button
-              class="btn btn-outline-primary d-inline-flex align-items-center gap-2"
+              class="app-btn app-btn-danger app-btn-sm"
               type="button"
-              [disabled]="!canRequestWebPush() || requestingWebPush()"
-              (click)="requestWebpush()"
+              [disabled]="requestingWebPush()"
+              (click)="unsubscribeWebpush()"
             >
               @if (requestingWebPush()) {
                 <span
@@ -112,20 +91,38 @@
                   class="spinner-border spinner-border-sm"
                   role="status"
                 ></span>
-                {{ 'Enabling...' | translate }}
               } @else {
-                <app-icon name="bell" size="16" />
-                {{ 'Enable on this device' | translate }}
+                {{ 'Disable' | translate }}
               }
             </button>
-          }
-        </div>
+          </div>
+        } @else {
+          <button
+            class="app-btn app-btn-primary"
+            type="button"
+            [disabled]="!canRequestWebPush() || requestingWebPush()"
+            (click)="requestWebpush()"
+          >
+            @if (requestingWebPush()) {
+              <span
+                aria-hidden="true"
+                class="spinner-border spinner-border-sm"
+                role="status"
+              ></span>
+              <span>{{ 'Enabling...' | translate }}</span>
+            } @else {
+              <app-icon name="bell" size="14" />
+              <span>{{ 'Enable on this device' | translate }}</span>
+            }
+          </button>
+        }
+      </div>
 
-        @if (webpushSubscriptions().length > 0) {
-          <hr class="my-3" />
-          <h4 class="h6 mb-2">{{ 'Registered push endpoints' | translate }}</h4>
-          <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0">
+      @if (webpushSubscriptions().length > 0) {
+        <div class="pt-3 border-top">
+          <div class="app-eyebrow mb-2">{{ 'Registered push endpoints' | translate }}</div>
+          <div class="app-table-wrap">
+            <table class="app-table">
               <thead>
                 <tr>
                   <th scope="col">{{ 'Endpoint service' | translate }}</th>
@@ -137,16 +134,16 @@
                 @for (sub of webpushSubscriptions(); track sub.id) {
                   <tr>
                     <td>
-                      <span class="badge bg-secondary-subtle text-secondary border">
+                      <span class="app-chip">
                         {{ formatEndpointDomain(sub.endpoint) }}
                       </span>
                     </td>
-                    <td class="small text-muted text-truncate" style="max-width: 250px">
+                    <td class="small text-body-secondary text-truncate" style="max-width: 250px">
                       {{ sub.user_agent || '-' }}
                     </td>
                     <td class="text-end">
                       <button
-                        class="btn btn-outline-danger btn-sm"
+                        class="app-btn app-btn-danger app-btn-sm"
                         type="button"
                         [disabled]="requestingWebPush()"
                         (click)="unsubscribeWebpush(sub.endpoint)"
@@ -159,13 +156,13 @@
               </tbody>
             </table>
           </div>
-        }
-      </div>
-    </div>
+        </div>
+      }
+    </section>
   }
 
   <button
-    class="btn btn-primary"
+    class="app-btn app-btn-primary"
     type="submit"
     [disabled]="
       savingNotificationSettings() ||
@@ -175,10 +172,10 @@
     "
   >
     @if (savingNotificationSettings()) {
-      <span aria-hidden="true" class="spinner-border spinner-border-sm me-2" role="status"></span>
-      {{ 'Saving...' | translate }}
+      <span aria-hidden="true" class="spinner-border spinner-border-sm" role="status"></span>
+      <span>{{ 'Saving...' | translate }}</span>
     } @else {
-      {{ 'Save notification settings' | translate }}
+      <span>{{ 'Save notification settings' | translate }}</span>
     }
   </button>
 </form>

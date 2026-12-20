@@ -1,1 +1,91 @@
-// Key metrics specific styles (if needed)
+:host {
+  display: block;
+  height: 100%;
+}
+
+.km-outlet {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+
+  ::ng-deep .tab-pane.active {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+  }
+}
+
+.km-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  flex: 1 1 auto;
+  border-top: 1px solid var(--app-divider);
+  background: var(--app-surface-subtle);
+}
+
+.km-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 1.75rem 1.25rem;
+  border-right: 1px solid var(--app-divider);
+  border-bottom: 1px solid var(--app-divider);
+
+  &:nth-child(2n) {
+    border-right: 0;
+  }
+
+  &:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+}
+
+.km-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.75rem;
+}
+
+.km-icon-primary {
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+}
+
+.km-icon-success {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+}
+
+.km-icon-info {
+  background: rgba(14, 165, 233, 0.14);
+  color: #0ea5e9;
+}
+
+.km-icon-warn {
+  background: rgba(234, 179, 8, 0.14);
+  color: #eab308;
+}
+
+.km-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--bs-secondary-color);
+}
+
+.km-value {
+  margin-top: 0.35rem;
+  font-size: clamp(1.75rem, 2.5vw, 2.35rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}

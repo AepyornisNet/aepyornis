@@ -68,6 +68,10 @@ type Workout interface {
 	GetAttachmentByID(ctx context.Context, workoutID, attachmentID uint64) (*model.WorkoutAttachment, error)
 	UpsertRouteImageAttachment(ctx context.Context, workoutID uint64, filename, contentType string, content []byte, checksum []byte) (*model.WorkoutAttachment, error)
 	DeleteRouteImageAttachment(ctx context.Context, workoutID uint64) error
+	CountImageAttachments(ctx context.Context, workoutID uint64) (int64, error)
+	AddImageAttachment(ctx context.Context, workoutID uint64, filename, contentType string, content, checksum []byte) (*model.WorkoutAttachment, error)
+	DeleteImageAttachment(ctx context.Context, workoutID, attachmentID uint64) error
+	ReplaceImageAttachments(ctx context.Context, workoutID uint64, images []model.WorkoutAttachment) error
 	CanRead(ctx context.Context, viewer *model.User, workoutID uint64) (bool, error)
 	AudienceMap(ctx context.Context, viewer *model.User, workouts []*model.Workout) (map[uint64]model.WorkoutVisibility, error)
 }
@@ -863,6 +867,94 @@ func (r *workoutRepository) UpsertRouteImageAttachment(ctx context.Context, work
 
 func (r *workoutRepository) DeleteRouteImageAttachment(ctx context.Context, workoutID uint64) error {
 	return mapDBError(r.queries.DeleteRouteImageAttachment(ctx, uint64ToInt64(workoutID)))
+}
+
+func (r *workoutRepository) CountImageAttachments(ctx context.Context, workoutID uint64) (int64, error) {
+	count, err := r.queries.CountWorkoutImagesByWorkoutID(ctx, uint64ToInt64(workoutID))
+	return count, mapDBError(err)
+}
+
+func (r *workoutRepository) AddImageAttachment(ctx context.Context, workoutID uint64, filename, contentType string, content, checksum []byte) (*model.WorkoutAttachment, error) {
+	if workoutID == 0 || len(content) == 0 {
+		return nil, ErrInvalidInput
+	}
+	now := time.Now().UTC()
+	var created *model.WorkoutAttachment
+	err := r.txm.WithTx(ctx, func(txCtx context.Context, q *sqlc.Queries) error {
+		maxOrder, mErr := q.GetMaxAttachmentSortOrderByWorkoutID(txCtx, uint64ToInt64(workoutID))
+		if mErr != nil {
+			return mErr
+		}
+		inserted, iErr := q.InsertWorkoutAttachment(txCtx, sqlc.InsertWorkoutAttachmentParams{
+			CreatedAt:   &now,
+			UpdatedAt:   &now,
+			WorkoutID:   uint64ToInt64(workoutID),
+			Kind:        model.WorkoutAttachmentKindImage,
+			Filename:    filename,
+			Content:     content,
+			Checksum:    checksum,
+			ContentType: contentType,
+			SortOrder:   int64(maxOrder) + 1,
+		})
+		if iErr != nil {
+			return iErr
+		}
+		created = mapWorkoutAttachmentFromSQLC(inserted)
+		return nil
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return created, nil
+}
+
+func (r *workoutRepository) DeleteImageAttachment(ctx context.Context, workoutID, attachmentID uint64) error {
+	if workoutID == 0 || attachmentID == 0 {
+		return ErrInvalidInput
+	}
+	rows, err := r.queries.DeleteWorkoutImageAttachmentByID(ctx, sqlc.DeleteWorkoutImageAttachmentByIDParams{
+		ID:        uint64ToInt64(attachmentID),
+		WorkoutID: uint64ToInt64(workoutID),
+	})
+	if err != nil {
+		return mapDBError(err)
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *workoutRepository) ReplaceImageAttachments(ctx context.Context, workoutID uint64, images []model.WorkoutAttachment) error {
+	if workoutID == 0 {
+		return ErrInvalidInput
+	}
+	now := time.Now().UTC()
+	return mapDBError(r.txm.WithTx(ctx, func(txCtx context.Context, q *sqlc.Queries) error {
+		if err := q.DeleteWorkoutImageAttachmentsByWorkoutID(txCtx, uint64ToInt64(workoutID)); err != nil {
+			return err
+		}
+		for i, img := range images {
+			if len(img.Content) == 0 {
+				continue
+			}
+			img.Normalize()
+			if _, err := q.InsertWorkoutAttachment(txCtx, sqlc.InsertWorkoutAttachmentParams{
+				CreatedAt:   &now,
+				UpdatedAt:   &now,
+				WorkoutID:   uint64ToInt64(workoutID),
+				Kind:        model.WorkoutAttachmentKindImage,
+				Filename:    img.Filename,
+				Content:     img.Content,
+				Checksum:    img.Checksum,
+				ContentType: img.ContentType,
+				SortOrder:   int64(i + 1),
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
 }
 
 func (r *workoutRepository) CanRead(ctx context.Context, viewer *model.User, workoutID uint64) (bool, error) {

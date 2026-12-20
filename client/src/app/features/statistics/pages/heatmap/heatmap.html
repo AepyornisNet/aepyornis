@@ -23,7 +23,7 @@
     />
 
     @if (showFilters()) {
-      <div class="map-filters card shadow-sm">
+      <div class="map-filters app-surface p-3">
         @if (availableTypes().length > 1) {
           <div class="mb-2">
             <label class="form-label mb-1" for="workout-type">{{ 'Sport' | translate }}</label>
@@ -77,7 +77,7 @@
     }
 
     @if (showSettings()) {
-      <div class="map-controls card shadow-sm">
+      <div class="map-controls app-surface p-3">
         <div class="mb-2">
           <label class="form-label mb-1" for="radius">Radius</label>
           <input

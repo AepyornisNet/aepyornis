@@ -48,6 +48,7 @@ type Querier interface {
 	CountRouteSegments(ctx context.Context, arg CountRouteSegmentsParams) (int64, error)
 	CountUsers(ctx context.Context) (int64, error)
 	CountVisibleWorkoutsByProfile(ctx context.Context, arg CountVisibleWorkoutsByProfileParams) (int64, error)
+	CountWorkoutImagesByWorkoutID(ctx context.Context, workoutID int64) (int64, error)
 	CountWorkoutLikesMap(ctx context.Context, workoutIds []int64) ([]CountWorkoutLikesMapRow, error)
 	CountWorkoutsByProfileAndFilters(ctx context.Context, arg CountWorkoutsByProfileAndFiltersParams) (int64, error)
 	CreateAPStatus(ctx context.Context, arg CreateAPStatusParams) (ApStatus, error)
@@ -100,6 +101,8 @@ type Querier interface {
 	DeleteWorkoutEventsByWorkoutID(ctx context.Context, workoutID int64) error
 	DeleteWorkoutFileByWorkoutID(ctx context.Context, workoutID int64) error
 	DeleteWorkoutGeoMetaByWorkoutID(ctx context.Context, workoutID int64) error
+	DeleteWorkoutImageAttachmentByID(ctx context.Context, arg DeleteWorkoutImageAttachmentByIDParams) (int64, error)
+	DeleteWorkoutImageAttachmentsByWorkoutID(ctx context.Context, workoutID int64) error
 	DeleteWorkoutLapsByWorkoutID(ctx context.Context, workoutID int64) error
 	DeleteWorkoutRecordsByWorkoutID(ctx context.Context, workoutID int64) error
 	DeleteWorkoutStatsByID(ctx context.Context, id int64) error
@@ -133,6 +136,7 @@ type Querier interface {
 	GetHighestWorkoutType(ctx context.Context, profileID int64) (string, error)
 	GetIntervalRecordsWithRank(ctx context.Context, arg GetIntervalRecordsWithRankParams) ([]GetIntervalRecordsWithRankRow, error)
 	GetLatestMeasurementValuesAt(ctx context.Context, arg GetLatestMeasurementValuesAtParams) (GetLatestMeasurementValuesAtRow, error)
+	GetMaxAttachmentSortOrderByWorkoutID(ctx context.Context, workoutID int64) (int32, error)
 	GetMeasurementByUserIDAndDate(ctx context.Context, arg GetMeasurementByUserIDAndDateParams) (Measurement, error)
 	GetOAuthClientByClientID(ctx context.Context, clientID string) (OauthClient, error)
 	GetOutboxEntryByUUIDAndProfile(ctx context.Context, arg GetOutboxEntryByUUIDAndProfileParams) (ApStatus, error)

@@ -2,13 +2,12 @@
   @if (breakdown() || loading()) {
     <div class="breakdown-header mb-3">
       <div class="d-flex justify-content-end align-items-center">
-        <div class="btn-group btn-group-sm" role="group">
+        <div class="app-segmented-nav app-segmented-sm" role="group">
           @if (workoutHasLaps()) {
             <button
-              class="btn"
+              class="app-seg-item"
               type="button"
-              [class.btn-outline-secondary]="breakdownMode() !== 'laps'"
-              [class.btn-primary]="breakdownMode() === 'laps'"
+              [class.active]="breakdownMode() === 'laps'"
               (click)="useLaps()"
             >
               {{ 'Laps' | translate }}
@@ -17,10 +16,9 @@
 
           @for (interval of availableIntervals(); track interval) {
             <button
-              class="btn"
+              class="app-seg-item"
               type="button"
-              [class.btn-outline-secondary]="!isIntervalActive(interval)"
-              [class.btn-primary]="isIntervalActive(interval)"
+              [class.active]="isIntervalActive(interval)"
               (click)="setIntervalDistance(interval)"
             >
               {{ interval }} {{ distanceUnit() }}
@@ -31,12 +29,12 @@
     </div>
 
     @if (loading()) {
-      <div class="text-center text-muted small mb-2">{{ 'Loading' | translate }}</div>
+      <div class="text-center text-body-secondary small mb-2">{{ 'Loading' | translate }}</div>
     }
 
     @if (breakdown()?.items?.length) {
       <div class="table-responsive">
-        <table class="table table-sm table-hover breakdown-table">
+        <table class="app-table breakdown-table">
           <thead>
             <tr>
               <th>{{ 'Index' | translate }}</th>

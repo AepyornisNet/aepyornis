@@ -1,6 +1,6 @@
-<div class="container my-5">
+<div class="app-page">
   @if (loading()) {
-    <div class="text-center py-5">
+    <div class="app-state-center">
       <div class="spinner-border text-primary" role="status">
         <span class="visually-hidden">{{ 'Loading' | translate }}</span>
       </div>
@@ -13,147 +13,182 @@
     </div>
   }
 
-  @if (!loading() && equipment()) {
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <div>
-        <h1 class="display-4 mb-0">{{ equipment()!.name }}</h1>
-        @if (equipment()!.active) {
-          <span class="badge bg-success">{{ 'Active' | translate }}</span>
-        } @else {
-          <span class="badge bg-secondary">{{ 'Inactive' | translate }}</span>
-        }
-      </div>
-      <div class="btn-group" role="group">
-        <button class="btn btn-outline-secondary" (click)="openEditModal()">
-          {{ 'Edit' | translate }}
-        </button>
-        <button class="btn btn-outline-danger" (click)="openDeleteModal()">
-          {{ 'Delete' | translate }}
-        </button>
-      </div>
-    </div>
-
-    <div class="row">
-      <div class="col-lg-6">
-        <!-- Equipment Details Card -->
-        <div class="card shadow-sm mb-4">
-          <div class="card-header">
-            <h5 class="mb-0">{{ 'Details' | translate }}</h5>
-          </div>
-          <div class="card-body">
-            <table class="table table-sm">
-              <tbody>
-                <tr>
-                  <th style="width: 40%">{{ 'Name' | translate }}</th>
-                  <td>{{ equipment()!.name }}</td>
-                </tr>
-                <tr>
-                  <th>{{ 'Created' | translate }}</th>
-                  <td>{{ formatDate(equipment()!.created_at) }}</td>
-                </tr>
-                <tr>
-                  <th>{{ 'Last updated' | translate }}</th>
-                  <td>{{ formatDate(equipment()!.updated_at) }}</td>
-                </tr>
-                <tr>
-                  <th>{{ 'Active' | translate }}</th>
-                  <td>
-                    @if (equipment()!.active) {
-                      <span class="text-success">{{ 'Yes' | translate }}</span>
-                    } @else {
-                      <span class="text-secondary">{{ 'No' | translate }}</span>
-                    }
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Description Card -->
-        @if (equipment()!.description) {
-          <div class="card shadow-sm mb-4">
-            <div class="card-header">
-              <h5 class="mb-0">{{ 'Description' | translate }}</h5>
-            </div>
-            <div class="card-body">
-              <p class="card-text">{{ equipment()!.description }}</p>
-            </div>
-          </div>
-        }
-
-        <!-- Notes Card -->
-        @if (equipment()!.notes) {
-          <div class="card shadow-sm mb-4">
-            <div class="card-header">
-              <h5 class="mb-0">{{ 'Notes' | translate }}</h5>
-            </div>
-            <div class="card-body">
-              <div class="card-text" style="white-space: pre-wrap">{{ equipment()!.notes }}</div>
-            </div>
-          </div>
-        }
-
-        <!-- Default Workout Types -->
-        @if (equipment()!.default_for && equipment()!.default_for!.length > 0) {
-          <div class="card shadow-sm mb-4">
-            <div class="card-header">
-              <h5 class="mb-0">{{ 'Default For Workout Types' | translate }}</h5>
-            </div>
-            <div class="card-body">
-              <div class="d-flex flex-wrap gap-2">
-                @for (type of equipment()!.default_for!; track type) {
-                  <span class="badge bg-primary">{{ sportLabel(type) | translate }}</span>
-                }
-              </div>
-            </div>
-          </div>
-        }
-      </div>
-
-      <div class="col-lg-6">
-        <!-- Usage statistics -->
-        <div class="card shadow-sm mb-4">
-          <div class="card-header">
-            <h5 class="mb-0">{{ 'Usage Statistics' | translate }}</h5>
-          </div>
-          <div class="card-body">
-            @if (equipment()!.usage && equipment()!.usage!.workouts > 0) {
-              <table class="table table-sm mb-0">
-                <tbody>
-                  <tr>
-                    <th style="width: 45%">{{ 'Total workouts' | translate }}</th>
-                    <td>{{ equipment()!.usage!.workouts }}</td>
-                  </tr>
-                  <tr>
-                    <th>{{ 'Total distance' | translate }}</th>
-                    <td>{{ formatDistance(equipment()!.usage!.distance) }} km</td>
-                  </tr>
-                  <tr>
-                    <th>{{ 'Total duration' | translate }}</th>
-                    <td>{{ formatDuration(equipment()!.usage!.duration_seconds) }}</td>
-                  </tr>
-                  <tr>
-                    <th>{{ 'Total repetitions' | translate }}</th>
-                    <td>{{ equipment()!.usage!.repetitions || 0 }}</td>
-                  </tr>
-                  <tr>
-                    <th>{{ 'Last used' | translate }}</th>
-                    <td>
-                      @if (equipment()!.usage!.last_used_at) {
-                        {{ formatDate(equipment()!.usage!.last_used_at!) }}
-                      } @else {
-                        <span class="text-muted">-</span>
-                      }
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+  @if (!loading() && equipment(); as eq) {
+    <section class="app-hero">
+      <div class="app-hero-top">
+        <div class="app-hero-meta">
+          <span class="app-hero-meta-item">
+            <app-icon name="date" size="13" />
+            <span>{{ 'Created' | translate }}: {{ formatDate(eq.created_at) }}</span>
+          </span>
+          <div class="app-hero-chips">
+            @if (eq.active) {
+              <span class="app-chip app-chip-public">{{ 'Active' | translate }}</span>
             } @else {
-              <p class="text-muted mb-0">{{ 'No usage data yet.' | translate }}</p>
+              <span class="app-chip app-chip-private">{{ 'Inactive' | translate }}</span>
             }
           </div>
         </div>
+
+        <div class="app-hero-main">
+          <div class="app-hero-identity">
+            <div class="app-hero-emblem">
+              <app-icon name="equipment" size="26" />
+            </div>
+            <div class="min-w-0">
+              <h1 class="app-hero-title">{{ eq.name }}</h1>
+              @if (eq.description) {
+                <div class="app-hero-subtitle">{{ eq.description }}</div>
+              }
+            </div>
+          </div>
+
+          <div class="app-hero-controls">
+            <button class="app-btn app-btn-secondary" type="button" (click)="goBack()">
+              <app-icon name="back" size="14" />
+              <span>{{ 'Equipment' | translate }}</span>
+            </button>
+            <button class="app-btn app-btn-primary" type="button" (click)="openEditModal()">
+              <app-icon name="edit" size="14" />
+              <span>{{ 'Edit' | translate }}</span>
+            </button>
+            <button class="app-btn app-btn-danger" type="button" (click)="openDeleteModal()">
+              <app-icon name="delete" size="14" />
+              <span>{{ 'Delete' | translate }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      @if (eq.usage && eq.usage.workouts > 0) {
+        <div class="app-metrics-bar">
+          <div class="app-metric-item">
+            <div class="app-metric-label">
+              <app-icon name="workout" size="13" />
+              <span>{{ 'Total workouts' | translate }}</span>
+            </div>
+            <div class="app-metric-value">{{ eq.usage.workouts }}</div>
+          </div>
+
+          <div class="app-metric-item">
+            <div class="app-metric-label">
+              <app-icon name="distance" size="13" />
+              <span>{{ 'Total distance' | translate }}</span>
+            </div>
+            <div class="app-metric-value">{{ formatDistance(eq.usage.distance) }} km</div>
+          </div>
+
+          <div class="app-metric-item">
+            <div class="app-metric-label">
+              <app-icon name="duration" size="13" />
+              <span>{{ 'Total duration' | translate }}</span>
+            </div>
+            <div class="app-metric-value">{{ formatDuration(eq.usage.duration_seconds) }}</div>
+          </div>
+
+          @if (eq.usage.repetitions) {
+            <div class="app-metric-item">
+              <div class="app-metric-label">
+                <app-icon name="repetitions" size="13" />
+                <span>{{ 'Total repetitions' | translate }}</span>
+              </div>
+              <div class="app-metric-value">{{ eq.usage.repetitions }}</div>
+            </div>
+          }
+
+          @if (eq.usage.last_used_at) {
+            <div class="app-metric-item">
+              <div class="app-metric-label">
+                <app-icon name="date" size="13" />
+                <span>{{ 'Last used' | translate }}</span>
+              </div>
+              <div class="app-metric-value fs-5">{{ formatDate(eq.usage.last_used_at) }}</div>
+            </div>
+          }
+        </div>
+      }
+    </section>
+
+    <div class="row g-4">
+      <div class="col-lg-6 app-column">
+        <section class="app-surface app-section">
+          <div class="app-section-head">
+            <span class="app-eyebrow">
+              <app-icon name="info" size="14" />
+              <span>{{ 'Details' | translate }}</span>
+            </span>
+          </div>
+
+          <div class="app-meta-list">
+            <div class="app-meta-row">
+              <span class="app-meta-key">{{ 'Name' | translate }}</span>
+              <span class="app-meta-val">{{ eq.name }}</span>
+            </div>
+            <div class="app-meta-row">
+              <span class="app-meta-key">{{ 'Created' | translate }}</span>
+              <span class="app-meta-val">{{ formatDate(eq.created_at) }}</span>
+            </div>
+            <div class="app-meta-row">
+              <span class="app-meta-key">{{ 'Last updated' | translate }}</span>
+              <span class="app-meta-val">{{ formatDate(eq.updated_at) }}</span>
+            </div>
+            <div class="app-meta-row">
+              <span class="app-meta-key">{{ 'Active' | translate }}</span>
+              <span class="app-meta-val">
+                @if (eq.active) {
+                  <span class="app-chip app-chip-public">{{ 'Yes' | translate }}</span>
+                } @else {
+                  <span class="app-chip app-chip-private">{{ 'No' | translate }}</span>
+                }
+              </span>
+            </div>
+          </div>
+        </section>
+
+        @if (eq.default_for && eq.default_for.length > 0) {
+          <section class="app-surface app-section">
+            <div class="app-section-head">
+              <span class="app-eyebrow">
+                <app-icon name="workout" size="14" />
+                <span>{{ 'Default For Workout Types' | translate }}</span>
+              </span>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              @for (type of eq.default_for; track type) {
+                <span class="app-chip app-chip-accent">
+                  <app-icon size="13" [name]="type" />
+                  <span>{{ sportLabel(type) | translate }}</span>
+                </span>
+              }
+            </div>
+          </section>
+        }
+      </div>
+
+      <div class="col-lg-6 app-column">
+        @if (eq.notes) {
+          <section class="app-surface app-section app-notes-surface">
+            <div class="app-section-head">
+              <span class="app-eyebrow">
+                <app-icon name="note" size="14" />
+                <span>{{ 'Notes' | translate }}</span>
+              </span>
+            </div>
+            <p class="app-notes-body mb-0">{{ eq.notes }}</p>
+          </section>
+        }
+
+        @if (!eq.usage || eq.usage.workouts === 0) {
+          <section class="app-surface app-section">
+            <div class="app-section-head">
+              <span class="app-eyebrow">
+                <app-icon name="statistics" size="14" />
+                <span>{{ 'Usage Statistics' | translate }}</span>
+              </span>
+            </div>
+            <p class="text-body-secondary small mb-0">{{ 'No usage data yet.' | translate }}</p>
+          </section>
+        }
       </div>
     </div>
   }
@@ -173,10 +208,10 @@
     />
   </div>
   <div class="modal-footer">
-    <button class="btn btn-secondary" type="button" (click)="modal.dismiss()">
+    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
       {{ 'Cancel' | translate }}
     </button>
-    <button class="btn btn-primary" type="button" (click)="editForm.onSubmit()">
+    <button class="app-btn app-btn-primary" type="button" (click)="editForm.onSubmit()">
       {{ 'Update' | translate }}
     </button>
   </div>
@@ -193,13 +228,13 @@
     <p>
       <strong>{{ equipment()?.name }}</strong>
     </p>
-    <p class="text-danger">{{ 'This Action Cannot Be Undone' | translate }}</p>
+    <p class="text-danger mb-0">{{ 'This Action Cannot Be Undone' | translate }}</p>
   </div>
   <div class="modal-footer">
-    <button class="btn btn-secondary" type="button" (click)="modal.dismiss()">
+    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
       {{ 'Cancel' | translate }}
     </button>
-    <button class="btn btn-danger" type="button" (click)="deleteEquipment()">
+    <button class="app-btn app-btn-danger-solid" type="button" (click)="deleteEquipment()">
       {{ 'Delete' | translate }}
     </button>
   </div>
