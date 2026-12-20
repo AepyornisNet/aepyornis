@@ -4,16 +4,22 @@ import { DatePipe } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { Api } from '../../../../core/services/api';
 import { Totals, WorkoutRecord } from '../../../../core/types/workout';
+import { RouteSegment } from '../../../../core/types/route-segment';
+import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
+import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
+import { getSportLabel } from '../../../../core/i18n/sport-labels';
 import { WorkoutCalendar } from '../../components/workout-calendar/workout-calendar';
 import { KeyMetrics } from '../../components/key-metrics/key-metrics';
 import { Records } from '../../components/records/records';
 import { RecentActivity } from '../../../feed/components/recent-activity/recent-activity';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { ActivityPubProfileSummary } from '../../../../core/types/user';
+import { ActivityPubProfileSummary, UserSummary } from '../../../../core/types/user';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { Avatar } from '../../../../core/components/avatar/avatar';
 import { User } from '../../../../core/services/user';
+
+type ProfileTab = 'activity' | 'route-segments' | 'followers' | 'following';
 
 @Component({
   selector: 'app-user-profile',
@@ -27,6 +33,8 @@ import { User } from '../../../../core/services/user';
     AppIcon,
     Avatar,
     DatePipe,
+    FormatDistancePipe,
+    FormatElevationPipe,
   ],
   templateUrl: './user-profile.html',
   styleUrl: './user-profile.scss',
@@ -46,6 +54,27 @@ export class UserProfile implements OnInit {
   public readonly loading = signal(true);
   public readonly error = signal<string | null>(null);
   public readonly successMessage = signal<string | null>(null);
+  public readonly activeTab = signal<ProfileTab>('activity');
+
+  public readonly routeSegments = signal<RouteSegment[]>([]);
+  public readonly routeSegmentsPage = signal(1);
+  public readonly routeSegmentsTotalPages = signal(1);
+  public readonly routeSegmentsTotalCount = signal<number | null>(null);
+  public readonly loadingRouteSegments = signal(false);
+  private routeSegmentsLoaded = false;
+
+  public readonly followers = signal<UserSummary[]>([]);
+  public readonly followersPage = signal(1);
+  public readonly followersTotalPages = signal(1);
+  public readonly loadingFollowers = signal(false);
+  private followersLoaded = false;
+
+  public readonly following = signal<UserSummary[]>([]);
+  public readonly followingPage = signal(1);
+  public readonly followingTotalPages = signal(1);
+  public readonly loadingFollowing = signal(false);
+  private followingLoaded = false;
+
   public isAuthenticated(): boolean {
     return this.user.isAuthenticated();
   }
@@ -59,8 +88,107 @@ export class UserProfile implements OnInit {
         this.currentHandle.set(handle);
       }
 
+      this.resetTabState();
       this.loadProfileData(handle);
     });
+  }
+
+  public selectTab(tab: ProfileTab): void {
+    this.activeTab.set(tab);
+    if (tab === 'route-segments' && !this.routeSegmentsLoaded) {
+      void this.loadRouteSegments(1);
+    } else if (tab === 'followers' && !this.followersLoaded) {
+      void this.loadFollowers(1);
+    } else if (tab === 'following' && !this.followingLoaded) {
+      void this.loadFollowing(1);
+    }
+  }
+
+  public sportLabel(sport?: string): string {
+    return getSportLabel(sport);
+  }
+
+  public async loadRouteSegments(page = 1): Promise<void> {
+    const handle = this.targetQueryHandle();
+    if (!handle) {
+      return;
+    }
+    this.loadingRouteSegments.set(true);
+    try {
+      const res = await firstValueFrom(this.api.getRouteSegments({ handle, page, per_page: 10 }));
+      this.routeSegments.set(res?.results ?? []);
+      this.routeSegmentsPage.set(res?.page ?? page);
+      this.routeSegmentsTotalPages.set(Math.max(1, res?.total_pages ?? 1));
+      this.routeSegmentsTotalCount.set(res?.total_count ?? 0);
+      this.routeSegmentsLoaded = true;
+    } catch (err) {
+      console.error('Failed to load user route segments:', err);
+    } finally {
+      this.loadingRouteSegments.set(false);
+    }
+  }
+
+  public async loadFollowers(page = 1): Promise<void> {
+    const handle = this.targetQueryHandle();
+    this.loadingFollowers.set(true);
+    try {
+      const res = await firstValueFrom(
+        this.api.getUserFollowers({ handle: handle || undefined, page, per_page: 20 }),
+      );
+      this.followers.set(res?.results ?? []);
+      this.followersPage.set(res?.page ?? page);
+      this.followersTotalPages.set(Math.max(1, res?.total_pages ?? 1));
+      this.followersLoaded = true;
+    } catch (err) {
+      console.error('Failed to load user followers:', err);
+    } finally {
+      this.loadingFollowers.set(false);
+    }
+  }
+
+  public async loadFollowing(page = 1): Promise<void> {
+    const handle = this.targetQueryHandle();
+    this.loadingFollowing.set(true);
+    try {
+      const res = await firstValueFrom(
+        this.api.getUserFollowing({ handle: handle || undefined, page, per_page: 20 }),
+      );
+      this.following.set(res?.results ?? []);
+      this.followingPage.set(res?.page ?? page);
+      this.followingTotalPages.set(Math.max(1, res?.total_pages ?? 1));
+      this.followingLoaded = true;
+    } catch (err) {
+      console.error('Failed to load user following:', err);
+    } finally {
+      this.loadingFollowing.set(false);
+    }
+  }
+
+  private targetQueryHandle(): string | undefined {
+    const summary = this.profileSummary();
+    if (summary?.handle) {
+      return summary.handle;
+    }
+    return this.currentHandle() || undefined;
+  }
+
+  private resetTabState(): void {
+    this.activeTab.set('activity');
+    this.routeSegments.set([]);
+    this.routeSegmentsPage.set(1);
+    this.routeSegmentsTotalPages.set(1);
+    this.routeSegmentsTotalCount.set(null);
+    this.routeSegmentsLoaded = false;
+
+    this.followers.set([]);
+    this.followersPage.set(1);
+    this.followersTotalPages.set(1);
+    this.followersLoaded = false;
+
+    this.following.set([]);
+    this.followingPage.set(1);
+    this.followingTotalPages.set(1);
+    this.followingLoaded = false;
   }
 
   public async loadProfileData(handle: string | null): Promise<void> {
