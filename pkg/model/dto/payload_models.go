@@ -293,12 +293,13 @@ type RegisterRequest struct {
 }
 
 type AdminUserUpdateData struct {
-	Name     string `json:"name" validate:"required"`
-	Email    string `json:"email" validate:"omitempty,email"`
-	Username string `json:"username,omitempty"`
-	Admin    bool   `json:"admin"`
-	Active   bool   `json:"active"`
-	Password string `json:"password,omitempty"`
+	Name        string `json:"name" validate:"required"`
+	Email       string `json:"email" validate:"omitempty,email"`
+	Username    string `json:"username,omitempty"`
+	Admin       bool   `json:"admin"`
+	Active      bool   `json:"active"`
+	ActivityPub *bool  `json:"activity_pub,omitempty"`
+	Password    string `json:"password,omitempty"`
 }
 
 type AdminUserCreateData struct {

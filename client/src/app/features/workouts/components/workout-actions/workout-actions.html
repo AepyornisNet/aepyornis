@@ -15,19 +15,21 @@
   <!-- Actions -->
   <div class="d-grid gap-2">
     <!-- Lock/Unlock -->
-    <button
-      class="btn btn-sm"
-      [class.btn-outline-secondary]="!workout().locked"
-      [class.btn-warning]="workout().locked"
-      [disabled]="isProcessing()"
-      [title]="workout().locked ? ('Unlock Workout' | translate) : ('Lock Workout' | translate)"
-      (click)="toggleLock()"
-    >
-      <app-icon size="16" [name]="workout().locked ? 'locked' : 'unlocked'" />
-      <span class="ms-1">{{
-        workout().locked ? ('Unlock' | translate) : ('Lock' | translate)
-      }}</span>
-    </button>
+    @if (!workout().is_remote) {
+      <button
+        class="btn btn-sm"
+        [class.btn-outline-secondary]="!workout().locked"
+        [class.btn-warning]="workout().locked"
+        [disabled]="isProcessing()"
+        [title]="workout().locked ? ('Unlock Workout' | translate) : ('Lock Workout' | translate)"
+        (click)="toggleLock()"
+      >
+        <app-icon size="16" [name]="workout().locked ? 'locked' : 'unlocked'" />
+        <span class="ms-1">{{
+          workout().locked ? ('Unlock' | translate) : ('Lock' | translate)
+        }}</span>
+      </button>
+    }
 
     <!-- Download -->
     @if (workout().has_file) {
@@ -43,18 +45,20 @@
     }
 
     <!-- Edit -->
-    <button
-      class="btn btn-sm btn-outline-secondary"
-      [disabled]="isProcessing()"
-      [title]="'Edit Workout' | translate"
-      (click)="edit()"
-    >
-      <app-icon name="edit" size="16" />
-      <span class="ms-1">{{ 'Edit' | translate }}</span>
-    </button>
+    @if (!workout().is_remote) {
+      <button
+        class="btn btn-sm btn-outline-secondary"
+        [disabled]="isProcessing()"
+        [title]="'Edit Workout' | translate"
+        (click)="edit()"
+      >
+        <app-icon name="edit" size="16" />
+        <span class="ms-1">{{ 'Edit' | translate }}</span>
+      </button>
+    }
 
-    <!-- Refresh -->
-    @if (workout().has_file) {
+    <!-- Refresh & Republish -->
+    @if (!workout().is_remote && workout().has_file) {
       <button
         class="btn btn-sm btn-outline-secondary"
         [disabled]="isProcessing()"
@@ -63,6 +67,18 @@
       >
         <app-icon name="refresh" size="16" />
         <span class="ms-1">{{ 'Refresh' | translate }}</span>
+      </button>
+    }
+
+    @if (!workout().is_remote && workout().visibility) {
+      <button
+        class="btn btn-sm btn-outline-secondary"
+        [disabled]="isProcessing()"
+        [title]="'Republish to ActivityPub' | translate"
+        (click)="republish()"
+      >
+        <app-icon name="refresh" size="16" />
+        <span class="ms-1">{{ 'Republish' | translate }}</span>
       </button>
     }
 
@@ -77,15 +93,17 @@
     }
 
     <!-- Delete -->
-    <button
-      class="btn btn-sm btn-outline-danger"
-      [disabled]="isProcessing()"
-      [title]="'Delete Workout' | translate"
-      (click)="confirmDelete()"
-    >
-      <app-icon name="delete" size="16" />
-      <span class="ms-1">{{ 'Delete' | translate }}</span>
-    </button>
+    @if (!workout().is_remote) {
+      <button
+        class="btn btn-sm btn-outline-danger"
+        [disabled]="isProcessing()"
+        [title]="'Delete Workout' | translate"
+        (click)="confirmDelete()"
+      >
+        <app-icon name="delete" size="16" />
+        <span class="ms-1">{{ 'Delete' | translate }}</span>
+      </button>
+    }
   </div>
 
   <!-- Delete Confirmation Modal -->

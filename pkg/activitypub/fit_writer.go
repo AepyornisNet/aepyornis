@@ -1,4 +1,4 @@
-package aputil
+package activitypub
 
 import (
 	"bytes"
@@ -54,7 +54,7 @@ func GenerateWorkoutFITForAudience(workout *model.Workout, audience model.Workou
 		SetTimeCreated(start).
 		SetManufacturer(typedef.ManufacturerDevelopment).
 		SetProduct(0).
-		SetProductName("Workout Tracker")
+		SetProductName("Aepyornis")
 
 	activity.Records = buildWorkoutRecords(workout, start, visible)
 	activity.Laps = buildWorkoutLaps(workout, start, end, visible)
@@ -101,6 +101,13 @@ func WorkoutNoteContent(workout *model.Workout) string {
 	if workout == nil {
 		return "Workout"
 	}
+	return WorkoutNoteContentForAudience(workout, workout.Visibility)
+}
+
+func WorkoutNoteContentForAudience(workout *model.Workout, audience model.WorkoutVisibility) string {
+	if workout == nil {
+		return "Workout"
+	}
 
 	prefs := workout.EffectiveMetricPreferences()
 
@@ -113,13 +120,13 @@ func WorkoutNoteContent(workout *model.Workout) string {
 		parts = append(parts, "duration: "+dur.Round(time.Second).String())
 	}
 
-	if prefs.VisibleForAudience(model.MetricSpeed, workout.Visibility) {
+	if prefs.VisibleForAudience(model.MetricSpeed, audience) {
 		if speed := workout.AverageSpeed(); speed > 0 {
 			parts = append(parts, fmt.Sprintf("avg speed: %.2f km/h", speed*3.6))
 		}
 	}
 
-	if prefs.VisibleForAudience(model.MetricElevation, workout.Visibility) {
+	if prefs.VisibleForAudience(model.MetricElevation, audience) {
 		if up := workout.TotalUp(); up > 0 {
 			parts = append(parts, fmt.Sprintf("elevation gain: %.0f m", up))
 		}

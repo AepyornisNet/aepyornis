@@ -11,32 +11,272 @@ import (
 	"time"
 )
 
+const countDeliveriesAdmin = `-- name: CountDeliveriesAdmin :one
+SELECT COUNT(*)::bigint
+FROM ap_outbox_delivery d
+WHERE ($1::text IS NULL OR d.status = $1::text)
+  AND ($2::text IS NULL OR d.target_domain = $2::text)
+`
+
+type CountDeliveriesAdminParams struct {
+	Status       *string
+	TargetDomain *string
+}
+
+func (q *Queries) CountDeliveriesAdmin(ctx context.Context, arg CountDeliveriesAdminParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeliveriesAdmin, arg.Status, arg.TargetDomain)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const deleteDeadLetterDeliveries = `-- name: DeleteDeadLetterDeliveries :execrows
+DELETE FROM ap_outbox_delivery
+WHERE status = 'dead_letter'
+`
+
+func (q *Queries) DeleteDeadLetterDeliveries(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDeadLetterDeliveries)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getDeliveryByID = `-- name: GetDeliveryByID :one
+SELECT id, created_at, updated_at, ap_status_id, profile_id, delivered_at, target_inbox_url, target_domain, status, attempts, http_status, last_error, last_attempt_at, next_retry_at FROM ap_outbox_delivery
+WHERE id = $1
+`
+
+func (q *Queries) GetDeliveryByID(ctx context.Context, id int64) (ApOutboxDelivery, error) {
+	row := q.db.QueryRow(ctx, getDeliveryByID, id)
+	var i ApOutboxDelivery
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ApStatusID,
+		&i.ProfileID,
+		&i.DeliveredAt,
+		&i.TargetInboxUrl,
+		&i.TargetDomain,
+		&i.Status,
+		&i.Attempts,
+		&i.HttpStatus,
+		&i.LastError,
+		&i.LastAttemptAt,
+		&i.NextRetryAt,
+	)
+	return i, err
+}
+
 const insertAPStatusDelivery = `-- name: InsertAPStatusDelivery :exec
 INSERT INTO ap_outbox_delivery (
-    created_at, updated_at, ap_status_id, profile_id, delivered_at
+    created_at, updated_at, ap_status_id, profile_id, target_inbox_url, target_domain, status, attempts, delivered_at
 ) VALUES (
-    $1, $2, $3, $4, $5
+    $1, $2, $5::bigint, $6::bigint,
+    COALESCE(NULLIF($3::text, ''), 'unknown:' || $5::bigint::text),
+    $7::text, 'delivered', 1, $4
 )
 ON CONFLICT (ap_status_id, profile_id) DO NOTHING
 `
 
 type InsertAPStatusDeliveryParams struct {
-	CreatedAt   *time.Time
-	UpdatedAt   *time.Time
-	ApStatusID  int64
-	ProfileID   *int64
-	DeliveredAt time.Time
+	CreatedAt    *time.Time
+	UpdatedAt    *time.Time
+	Column3      string
+	DeliveredAt  *time.Time
+	ApStatusID   int64
+	ProfileID    *int64
+	TargetDomain *string
 }
 
 func (q *Queries) InsertAPStatusDelivery(ctx context.Context, arg InsertAPStatusDeliveryParams) error {
 	_, err := q.db.Exec(ctx, insertAPStatusDelivery,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Column3,
+		arg.DeliveredAt,
 		arg.ApStatusID,
 		arg.ProfileID,
-		arg.DeliveredAt,
+		arg.TargetDomain,
 	)
 	return err
+}
+
+const listDeliveriesAdmin = `-- name: ListDeliveriesAdmin :many
+SELECT d.id, d.created_at, d.updated_at, d.ap_status_id, d.profile_id, d.delivered_at, d.target_inbox_url, d.target_domain, d.status, d.attempts, d.http_status, d.last_error, d.last_attempt_at, d.next_retry_at
+FROM ap_outbox_delivery d
+WHERE ($1::text IS NULL OR d.status = $1::text)
+  AND ($2::text IS NULL OR d.target_domain = $2::text)
+ORDER BY d.updated_at DESC, d.id DESC
+LIMIT $4 OFFSET $3
+`
+
+type ListDeliveriesAdminParams struct {
+	Status       *string
+	TargetDomain *string
+	OffsetRows   int32
+	LimitRows    int32
+}
+
+func (q *Queries) ListDeliveriesAdmin(ctx context.Context, arg ListDeliveriesAdminParams) ([]ApOutboxDelivery, error) {
+	rows, err := q.db.Query(ctx, listDeliveriesAdmin,
+		arg.Status,
+		arg.TargetDomain,
+		arg.OffsetRows,
+		arg.LimitRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ApOutboxDelivery{}
+	for rows.Next() {
+		var i ApOutboxDelivery
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ApStatusID,
+			&i.ProfileID,
+			&i.DeliveredAt,
+			&i.TargetInboxUrl,
+			&i.TargetDomain,
+			&i.Status,
+			&i.Attempts,
+			&i.HttpStatus,
+			&i.LastError,
+			&i.LastAttemptAt,
+			&i.NextRetryAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDeliveryTargetsForStatus = `-- name: ListDeliveryTargetsForStatus :many
+SELECT DISTINCT ON (COALESCE(NULLIF(p.shared_inbox_url, ''), p.inbox_url))
+    p.id AS profile_id,
+    COALESCE(NULLIF(p.shared_inbox_url, ''), p.inbox_url)::text AS target_inbox_url,
+    COALESCE(p.domain, '')::text AS target_domain
+FROM followers f
+JOIN profiles p ON p.id = f.profile_id
+LEFT JOIN ap_domain_blocks db ON db.domain = p.domain AND db.policy = 'suspend'
+LEFT JOIN ap_user_blocks ub ON ub.blocker_profile_id = f.following_profile_id
+    AND ub.blocked_profile_id = p.id
+    AND ub.block_type = 'block'
+WHERE f.following_profile_id = $1
+  AND f.approved = true
+  AND p.local = false
+  AND db.id IS NULL
+  AND ub.id IS NULL
+  AND COALESCE(NULLIF(p.shared_inbox_url, ''), p.inbox_url) IS NOT NULL
+  AND COALESCE(NULLIF(p.shared_inbox_url, ''), p.inbox_url) <> ''
+ORDER BY COALESCE(NULLIF(p.shared_inbox_url, ''), p.inbox_url), p.id ASC
+`
+
+type ListDeliveryTargetsForStatusRow struct {
+	ProfileID      int64
+	TargetInboxUrl string
+	TargetDomain   string
+}
+
+func (q *Queries) ListDeliveryTargetsForStatus(ctx context.Context, followingProfileID int64) ([]ListDeliveryTargetsForStatusRow, error) {
+	rows, err := q.db.Query(ctx, listDeliveryTargetsForStatus, followingProfileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeliveryTargetsForStatusRow{}
+	for rows.Next() {
+		var i ListDeliveryTargetsForStatusRow
+		if err := rows.Scan(&i.ProfileID, &i.TargetInboxUrl, &i.TargetDomain); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPendingDeliveriesDue = `-- name: ListPendingDeliveriesDue :many
+SELECT d.id, d.created_at, d.updated_at, d.ap_status_id, d.profile_id, d.delivered_at, d.target_inbox_url, d.target_domain, d.status, d.attempts, d.http_status, d.last_error, d.last_attempt_at, d.next_retry_at, s.profile_id AS sender_profile_id, s.activity AS activity
+FROM ap_outbox_delivery d
+JOIN ap_statuses s ON s.id = d.ap_status_id
+WHERE d.status IN ('pending', 'failed')
+  AND (d.next_retry_at IS NULL OR d.next_retry_at <= $1)
+  AND s.deleted_at IS NULL
+ORDER BY d.next_retry_at ASC NULLS FIRST, d.id ASC
+LIMIT $2
+`
+
+type ListPendingDeliveriesDueParams struct {
+	NextRetryAt *time.Time
+	Limit       int32
+}
+
+type ListPendingDeliveriesDueRow struct {
+	ID              int64
+	CreatedAt       *time.Time
+	UpdatedAt       *time.Time
+	ApStatusID      int64
+	ProfileID       *int64
+	DeliveredAt     *time.Time
+	TargetInboxUrl  string
+	TargetDomain    *string
+	Status          string
+	Attempts        int32
+	HttpStatus      *int32
+	LastError       *string
+	LastAttemptAt   *time.Time
+	NextRetryAt     *time.Time
+	SenderProfileID *int64
+	Activity        json.RawMessage
+}
+
+func (q *Queries) ListPendingDeliveriesDue(ctx context.Context, arg ListPendingDeliveriesDueParams) ([]ListPendingDeliveriesDueRow, error) {
+	rows, err := q.db.Query(ctx, listPendingDeliveriesDue, arg.NextRetryAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPendingDeliveriesDueRow{}
+	for rows.Next() {
+		var i ListPendingDeliveriesDueRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ApStatusID,
+			&i.ProfileID,
+			&i.DeliveredAt,
+			&i.TargetInboxUrl,
+			&i.TargetDomain,
+			&i.Status,
+			&i.Attempts,
+			&i.HttpStatus,
+			&i.LastError,
+			&i.LastAttemptAt,
+			&i.NextRetryAt,
+			&i.SenderProfileID,
+			&i.Activity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPendingDeliveriesForEntry = `-- name: ListPendingDeliveriesForEntry :many
@@ -91,4 +331,141 @@ func (q *Queries) ListPendingDeliveriesForEntry(ctx context.Context, id int64) (
 		return nil, err
 	}
 	return items, nil
+}
+
+const markDeliveryFailed = `-- name: MarkDeliveryFailed :exec
+UPDATE ap_outbox_delivery
+SET status = $2,
+    attempts = attempts + 1,
+    http_status = $3,
+    last_error = $4,
+    last_attempt_at = $5,
+    next_retry_at = $6,
+    updated_at = $5
+WHERE id = $1
+`
+
+type MarkDeliveryFailedParams struct {
+	ID            int64
+	Status        string
+	HttpStatus    *int32
+	LastError     *string
+	LastAttemptAt *time.Time
+	NextRetryAt   *time.Time
+}
+
+func (q *Queries) MarkDeliveryFailed(ctx context.Context, arg MarkDeliveryFailedParams) error {
+	_, err := q.db.Exec(ctx, markDeliveryFailed,
+		arg.ID,
+		arg.Status,
+		arg.HttpStatus,
+		arg.LastError,
+		arg.LastAttemptAt,
+		arg.NextRetryAt,
+	)
+	return err
+}
+
+const markDeliverySucceeded = `-- name: MarkDeliverySucceeded :exec
+UPDATE ap_outbox_delivery
+SET status = 'delivered',
+    delivered_at = $2,
+    http_status = $3,
+    attempts = attempts + 1,
+    last_attempt_at = $2,
+    last_error = NULL,
+    next_retry_at = NULL,
+    updated_at = $2
+WHERE id = $1
+`
+
+type MarkDeliverySucceededParams struct {
+	ID          int64
+	DeliveredAt *time.Time
+	HttpStatus  *int32
+}
+
+func (q *Queries) MarkDeliverySucceeded(ctx context.Context, arg MarkDeliverySucceededParams) error {
+	_, err := q.db.Exec(ctx, markDeliverySucceeded, arg.ID, arg.DeliveredAt, arg.HttpStatus)
+	return err
+}
+
+const resetAllFailedDeliveries = `-- name: ResetAllFailedDeliveries :execrows
+UPDATE ap_outbox_delivery
+SET status = 'pending',
+    next_retry_at = $1,
+    updated_at = $1
+WHERE status IN ('failed', 'dead_letter')
+`
+
+func (q *Queries) ResetAllFailedDeliveries(ctx context.Context, nextRetryAt *time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, resetAllFailedDeliveries, nextRetryAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resetDeliveryForRetry = `-- name: ResetDeliveryForRetry :exec
+UPDATE ap_outbox_delivery
+SET status = 'pending',
+    next_retry_at = $2,
+    updated_at = $2
+WHERE id = $1
+`
+
+type ResetDeliveryForRetryParams struct {
+	ID          int64
+	NextRetryAt *time.Time
+}
+
+func (q *Queries) ResetDeliveryForRetry(ctx context.Context, arg ResetDeliveryForRetryParams) error {
+	_, err := q.db.Exec(ctx, resetDeliveryForRetry, arg.ID, arg.NextRetryAt)
+	return err
+}
+
+const upsertDeliveryTarget = `-- name: UpsertDeliveryTarget :one
+INSERT INTO ap_outbox_delivery (
+    created_at, updated_at, ap_status_id, profile_id, target_inbox_url, target_domain, status, attempts, next_retry_at
+) VALUES (
+    $1, $1, $2, $3, $4, $5, 'pending', 0, $1
+)
+ON CONFLICT (ap_status_id, target_inbox_url) DO NOTHING
+RETURNING id, created_at, updated_at, ap_status_id, profile_id, delivered_at, target_inbox_url, target_domain, status, attempts, http_status, last_error, last_attempt_at, next_retry_at
+`
+
+type UpsertDeliveryTargetParams struct {
+	CreatedAt      *time.Time
+	ApStatusID     int64
+	ProfileID      *int64
+	TargetInboxUrl string
+	TargetDomain   *string
+}
+
+func (q *Queries) UpsertDeliveryTarget(ctx context.Context, arg UpsertDeliveryTargetParams) (ApOutboxDelivery, error) {
+	row := q.db.QueryRow(ctx, upsertDeliveryTarget,
+		arg.CreatedAt,
+		arg.ApStatusID,
+		arg.ProfileID,
+		arg.TargetInboxUrl,
+		arg.TargetDomain,
+	)
+	var i ApOutboxDelivery
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ApStatusID,
+		&i.ProfileID,
+		&i.DeliveredAt,
+		&i.TargetInboxUrl,
+		&i.TargetDomain,
+		&i.Status,
+		&i.Attempts,
+		&i.HttpStatus,
+		&i.LastError,
+		&i.LastAttemptAt,
+		&i.NextRetryAt,
+	)
+	return i, err
 }

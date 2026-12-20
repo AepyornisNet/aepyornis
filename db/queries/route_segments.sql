@@ -3,18 +3,24 @@ INSERT INTO route_segments (
     created_at, updated_at, profile_id, category, visibility, description,
     difficulty, geo_address, name, notes, address_string, filename,
     points, content, checksum, center, total_distance, min_elevation,
-    max_elevation, total_up, total_down, bidirectional, circular, dirty
+    max_elevation, total_up, total_down, bidirectional, circular, dirty,
+    public_uuid, is_remote, remote_iri, remote_url, ap_status_id,
+    subcategory, estimated_duration, tags, cover_image, cover_image_content_type
 ) VALUES (
     $1, $2, $3, $4, $5, $6,
     $7, $8, $9, $10, $11, $12,
     ST_GeomFromEWKT($13::text), $14, $15, $16, $17, $18,
-    $19, $20, $21, $22, $23, $24
+    $19, $20, $21, $22, $23, $24,
+    $25, $26, $27, $28, $29,
+    $30, $31, COALESCE(sqlc.narg('tags')::text[], '{}'), $32, $33
 )
 RETURNING id, created_at, updated_at, profile_id, category, visibility, description,
     difficulty, geo_address, name, notes, address_string, filename,
     ST_AsEWKT(points)::text AS points_ewkt,
     content, checksum, center, total_distance, min_elevation,
-    max_elevation, total_up, total_down, bidirectional, circular, dirty;
+    max_elevation, total_up, total_down, bidirectional, circular, dirty,
+    public_uuid, is_remote, remote_iri, remote_url, ap_status_id,
+    subcategory, estimated_duration, tags, cover_image_content_type;
 
 -- name: UpdateRouteSegment :one
 UPDATE route_segments
@@ -40,13 +46,24 @@ SET
     total_down = $20,
     bidirectional = $21,
     circular = $22,
-    dirty = $23
+    dirty = $23,
+    is_remote = $24,
+    remote_iri = $25,
+    remote_url = $26,
+    ap_status_id = $27,
+    subcategory = $28,
+    estimated_duration = $29,
+    tags = $30,
+    cover_image = COALESCE($31, cover_image),
+    cover_image_content_type = CASE WHEN $31 IS NOT NULL THEN $32 ELSE cover_image_content_type END
 WHERE id = $1
 RETURNING id, created_at, updated_at, profile_id, category, visibility, description,
     difficulty, geo_address, name, notes, address_string, filename,
     ST_AsEWKT(points)::text AS points_ewkt,
     content, checksum, center, total_distance, min_elevation,
-    max_elevation, total_up, total_down, bidirectional, circular, dirty;
+    max_elevation, total_up, total_down, bidirectional, circular, dirty,
+    public_uuid, is_remote, remote_iri, remote_url, ap_status_id,
+    subcategory, estimated_duration, tags, cover_image_content_type;
 
 -- name: DeleteRouteSegment :execrows
 DELETE FROM route_segments
@@ -58,7 +75,38 @@ SELECT
     difficulty, geo_address, name, notes, address_string, filename,
     ST_AsEWKT(points)::text AS points_ewkt,
     content, checksum, center, total_distance, min_elevation,
-    max_elevation, total_up, total_down, bidirectional, circular, dirty
+    max_elevation, total_up, total_down, bidirectional, circular, dirty,
+    public_uuid, is_remote, remote_iri, remote_url, ap_status_id,
+    subcategory, estimated_duration, tags, cover_image_content_type
+FROM route_segments
+WHERE id = $1;
+
+-- name: GetRouteSegmentByPublicUUID :one
+SELECT
+    id, created_at, updated_at, profile_id, category, visibility, description,
+    difficulty, geo_address, name, notes, address_string, filename,
+    ST_AsEWKT(points)::text AS points_ewkt,
+    content, checksum, center, total_distance, min_elevation,
+    max_elevation, total_up, total_down, bidirectional, circular, dirty,
+    public_uuid, is_remote, remote_iri, remote_url, ap_status_id,
+    subcategory, estimated_duration, tags, cover_image_content_type
+FROM route_segments
+WHERE public_uuid = $1;
+
+-- name: GetRouteSegmentByRemoteIRI :one
+SELECT
+    id, created_at, updated_at, profile_id, category, visibility, description,
+    difficulty, geo_address, name, notes, address_string, filename,
+    ST_AsEWKT(points)::text AS points_ewkt,
+    content, checksum, center, total_distance, min_elevation,
+    max_elevation, total_up, total_down, bidirectional, circular, dirty,
+    public_uuid, is_remote, remote_iri, remote_url, ap_status_id,
+    subcategory, estimated_duration, tags, cover_image_content_type
+FROM route_segments
+WHERE remote_iri = $1;
+
+-- name: GetRouteSegmentCoverImageByID :one
+SELECT cover_image, cover_image_content_type
 FROM route_segments
 WHERE id = $1;
 
@@ -117,7 +165,9 @@ SELECT
     rs.id, rs.created_at, rs.updated_at, rs.profile_id, rs.category, rs.visibility,
     rs.description, rs.difficulty, rs.geo_address, rs.name, rs.notes, rs.address_string,
     rs.filename, rs.checksum, rs.center, rs.total_distance, rs.min_elevation,
-    rs.max_elevation, rs.total_up, rs.total_down, rs.bidirectional, rs.circular, rs.dirty
+    rs.max_elevation, rs.total_up, rs.total_down, rs.bidirectional, rs.circular, rs.dirty,
+    rs.public_uuid, rs.is_remote, rs.remote_iri, rs.remote_url, rs.ap_status_id,
+    rs.subcategory, rs.estimated_duration, rs.tags, rs.cover_image_content_type
 FROM route_segments rs
 WHERE (
       rs.profile_id = sqlc.arg('viewer_profile_id')::bigint

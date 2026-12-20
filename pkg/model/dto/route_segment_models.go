@@ -1,6 +1,8 @@
 package dto
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
@@ -25,14 +27,17 @@ type RouteSegmentStatsResponse struct {
 
 // RouteSegmentUpdateRequest represents update payload for route segment
 type RouteSegmentUpdateRequest struct {
-	Name          string                       `json:"name" validate:"required"`
-	Notes         string                       `json:"notes"`
-	Category      string                       `json:"category"`
-	Visibility    model.WorkoutVisibility      `json:"visibility" validate:"omitempty,oneof=public followers private"`
-	Description   string                       `json:"description"`
-	Difficulty    model.RouteSegmentDifficulty `json:"difficulty" validate:"omitempty,oneof=easy moderate difficult"`
-	Bidirectional bool                         `json:"bidirectional"`
-	Circular      bool                         `json:"circular"`
+	Name              string                       `json:"name" validate:"required"`
+	Notes             string                       `json:"notes"`
+	Category          string                       `json:"category"`
+	Subcategory       string                       `json:"subcategory"`
+	Tags              []string                     `json:"tags"`
+	EstimatedDuration *float64                     `json:"estimated_duration"`
+	Visibility        model.WorkoutVisibility      `json:"visibility" validate:"omitempty,oneof=public followers private"`
+	Description       string                       `json:"description"`
+	Difficulty        model.RouteSegmentDifficulty `json:"difficulty" validate:"omitempty,oneof=easy moderate difficult"`
+	Bidirectional     bool                         `json:"bidirectional"`
+	Circular          bool                         `json:"circular"`
 }
 
 // RouteSegmentFromWorkoutRequest represents parameters to create a route segment from a workout
@@ -41,6 +46,8 @@ type RouteSegmentFromWorkoutRequest struct {
 	Start         int                          `json:"start" validate:"required,min=1"`
 	End           int                          `json:"end" validate:"required,gtfield=Start"`
 	Category      string                       `json:"category"`
+	Subcategory   string                       `json:"subcategory"`
+	Tags          []string                     `json:"tags"`
 	Visibility    model.WorkoutVisibility      `json:"visibility" validate:"omitempty,oneof=public followers private"`
 	Description   string                       `json:"description"`
 	Difficulty    model.RouteSegmentDifficulty `json:"difficulty" validate:"omitempty,oneof=easy moderate difficult"`
@@ -61,31 +68,41 @@ type RouteSegmentMatchesQuery struct {
 
 // RouteSegmentResponse represents a route segment in API v2 responses
 type RouteSegmentResponse struct {
-	ID            uint64                       `json:"id"`
-	ProfileID     uint64                       `json:"profile_id"`
-	ProfileName   string                       `json:"profile_name,omitempty"`
-	Name          string                       `json:"name"`
-	Notes         string                       `json:"notes,omitempty"`
-	Category      string                       `json:"category,omitempty"`
-	Visibility    model.WorkoutVisibility      `json:"visibility"`
-	Description   string                       `json:"description,omitempty"`
-	Difficulty    model.RouteSegmentDifficulty `json:"difficulty,omitempty"`
-	AddressString string                       `json:"address_string,omitempty"`
-	Filename      string                       `json:"filename"`
-	TotalDistance float64                      `json:"total_distance"`
-	MinElevation  float64                      `json:"min_elevation"`
-	MaxElevation  float64                      `json:"max_elevation"`
-	TotalUp       float64                      `json:"total_up"`
-	TotalDown     float64                      `json:"total_down"`
-	Bidirectional bool                         `json:"bidirectional"`
-	Circular      bool                         `json:"circular"`
-	MatchCount    int                          `json:"match_count"`
-	LikeCount     int64                        `json:"like_count"`
-	HasLiked      bool                         `json:"has_liked"`
-	CanEdit       bool                         `json:"can_edit"`
-	CanDelete     bool                         `json:"can_delete"`
-	CreatedAt     time.Time                    `json:"created_at"`
-	UpdatedAt     time.Time                    `json:"updated_at"`
+	ID                uint64                       `json:"id"`
+	PublicUUID        string                       `json:"public_uuid,omitempty"`
+	ProfileID         uint64                       `json:"profile_id"`
+	ProfileName       string                       `json:"profile_name,omitempty"`
+	ProfileHandle     string                       `json:"profile_handle,omitempty"`
+	Name              string                       `json:"name"`
+	Notes             string                       `json:"notes,omitempty"`
+	Category          string                       `json:"category,omitempty"`
+	Subcategory       string                       `json:"subcategory,omitempty"`
+	Tags              []string                     `json:"tags,omitempty"`
+	EstimatedDuration float64                      `json:"estimated_duration"`
+	Visibility        model.WorkoutVisibility      `json:"visibility"`
+	Description       string                       `json:"description,omitempty"`
+	Difficulty        model.RouteSegmentDifficulty `json:"difficulty,omitempty"`
+	AddressString     string                       `json:"address_string,omitempty"`
+	Filename          string                       `json:"filename"`
+	TotalDistance     float64                      `json:"total_distance"`
+	MinElevation      float64                      `json:"min_elevation"`
+	MaxElevation      float64                      `json:"max_elevation"`
+	TotalUp           float64                      `json:"total_up"`
+	TotalDown         float64                      `json:"total_down"`
+	Bidirectional     bool                         `json:"bidirectional"`
+	Circular          bool                         `json:"circular"`
+	IsRemote          bool                         `json:"is_remote"`
+	RemoteIRI         string                       `json:"remote_iri,omitempty"`
+	RemoteURL         string                       `json:"remote_url,omitempty"`
+	PreviewImageURL   string                       `json:"preview_image_url,omitempty"`
+	MatchCount        int                          `json:"match_count"`
+	LikeCount         int64                        `json:"like_count"`
+	RepliesCount      int64                        `json:"replies_count"`
+	HasLiked          bool                         `json:"has_liked"`
+	CanEdit           bool                         `json:"can_edit"`
+	CanDelete         bool                         `json:"can_delete"`
+	CreatedAt         time.Time                    `json:"created_at"`
+	UpdatedAt         time.Time                    `json:"updated_at"`
 }
 
 // NewRouteSegmentResponse converts a database route segment to API response
@@ -93,8 +110,19 @@ func NewRouteSegmentResponse(rs *model.RouteSegment) RouteSegmentResponse {
 	matchCount := len(rs.RouteSegmentMatches)
 
 	profileName := ""
+	profileHandle := ""
 	if rs.Profile != nil {
 		profileName = rs.Profile.DisplayName
+		if rs.Profile.Domain != nil && strings.TrimSpace(*rs.Profile.Domain) != "" {
+			profileHandle = "@" + rs.Profile.Username + "@" + strings.TrimSpace(*rs.Profile.Domain)
+		} else if rs.Profile.Username != "" {
+			profileHandle = "@" + rs.Profile.Username
+		}
+	}
+
+	previewURL := ""
+	if len(rs.CoverImage) > 0 || rs.CoverImageContentType != "" {
+		previewURL = fmt.Sprintf("/api/v2/route-segments/%d/preview", rs.ID)
 	}
 
 	visibility := rs.Visibility
@@ -103,27 +131,36 @@ func NewRouteSegmentResponse(rs *model.RouteSegment) RouteSegmentResponse {
 	}
 
 	return RouteSegmentResponse{
-		ID:            rs.ID,
-		ProfileID:     rs.ProfileID,
-		ProfileName:   profileName,
-		Name:          rs.Name,
-		Notes:         rs.Notes,
-		Category:      rs.Category,
-		Visibility:    visibility,
-		Description:   rs.Description,
-		Difficulty:    rs.Difficulty,
-		AddressString: rs.Address(),
-		Filename:      rs.Filename,
-		TotalDistance: rs.TotalDistance,
-		MinElevation:  rs.MinElevation,
-		MaxElevation:  rs.MaxElevation,
-		TotalUp:       rs.TotalUp,
-		TotalDown:     rs.TotalDown,
-		Bidirectional: rs.Bidirectional,
-		Circular:      rs.Circular,
-		MatchCount:    matchCount,
-		CreatedAt:     rs.CreatedAt,
-		UpdatedAt:     rs.UpdatedAt,
+		ID:                rs.ID,
+		PublicUUID:        rs.PublicUUID.String(),
+		ProfileID:         rs.ProfileID,
+		ProfileName:       profileName,
+		ProfileHandle:     profileHandle,
+		Name:              rs.Name,
+		Notes:             rs.Notes,
+		Category:          rs.Category,
+		Subcategory:       rs.Subcategory,
+		Tags:              rs.Tags,
+		EstimatedDuration: rs.EstimatedDuration,
+		Visibility:        visibility,
+		Description:       rs.Description,
+		Difficulty:        rs.Difficulty,
+		AddressString:     rs.Address(),
+		Filename:          rs.Filename,
+		TotalDistance:     rs.TotalDistance,
+		MinElevation:      rs.MinElevation,
+		MaxElevation:      rs.MaxElevation,
+		TotalUp:           rs.TotalUp,
+		TotalDown:         rs.TotalDown,
+		Bidirectional:     rs.Bidirectional,
+		Circular:          rs.Circular,
+		IsRemote:          rs.IsRemote,
+		RemoteIRI:         rs.RemoteIRI,
+		RemoteURL:         rs.RemoteURL,
+		PreviewImageURL:   previewURL,
+		MatchCount:        matchCount,
+		CreatedAt:         rs.CreatedAt,
+		UpdatedAt:         rs.UpdatedAt,
 	}
 }
 
@@ -138,8 +175,10 @@ func NewRouteSegmentsResponse(rss []*model.RouteSegment) []RouteSegmentResponse 
 
 // MapPoint represents a GPS point on a route segment
 type MapPoint struct {
-	Lat float64 `json:"lat"`
-	Lng float64 `json:"lng"`
+	Lat           float64 `json:"lat"`
+	Lng           float64 `json:"lng"`
+	Elevation     float64 `json:"elevation,omitempty"`
+	TotalDistance float64 `json:"total_distance,omitempty"`
 }
 
 // RouteSegmentMatch represents a match of a route segment in a workout
@@ -184,12 +223,24 @@ func NewRouteSegmentDetailResponse(rs *model.RouteSegment) RouteSegmentDetailRes
 		AddressString:        addressString,
 	}
 
-	// Convert points
-	response.Points = make([]MapPoint, len(rs.Points.Points))
-	for i, p := range rs.Points.Points {
-		response.Points[i] = MapPoint{
-			Lat: p.Lat,
-			Lng: p.Lng,
+	// Convert points with elevation & cumulative distance when GPX content is available.
+	if profilePts := model.ExtractElevationProfile(rs.Content); len(profilePts) > 0 {
+		response.Points = make([]MapPoint, len(profilePts))
+		for i, p := range profilePts {
+			response.Points[i] = MapPoint{
+				Lat:           p.Lat,
+				Lng:           p.Lng,
+				Elevation:     p.Elevation,
+				TotalDistance: p.Distance,
+			}
+		}
+	} else {
+		response.Points = make([]MapPoint, len(rs.Points.Points))
+		for i, p := range rs.Points.Points {
+			response.Points[i] = MapPoint{
+				Lat: p.Lat,
+				Lng: p.Lng,
+			}
 		}
 	}
 

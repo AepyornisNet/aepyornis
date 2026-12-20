@@ -8,6 +8,7 @@ import { MetricPreferences, UserSummary } from './user';
 
 export type Workout = {
   id: number;
+  public_uuid: string;
   date: string;
   dirty: boolean;
   name: string;
@@ -28,6 +29,8 @@ export type Workout = {
   has_tracks: boolean;
   has_location_data: boolean;
   activity_pub_published: boolean;
+  is_remote?: boolean;
+  remote_url?: string;
   likes_count: number;
   liked_by_me: boolean;
   replies_count: number;

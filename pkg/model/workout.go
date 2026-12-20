@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 var (
@@ -38,8 +40,9 @@ func (v WorkoutVisibility) IsValid() bool {
 type Workout struct {
 	Model
 
-	ProfileID uint64   `gorm:"not null;index;uniqueIndex:idx_start_user" json:"profile_id"` // The ID of the user who owns the workout
-	Profile   *Profile `gorm:"foreignKey:ProfileID" json:"profile"`                         // The user who owns the workout
+	PublicUUID uuid.UUID `json:"public_uuid"`
+	ProfileID  uint64    `gorm:"not null;index;uniqueIndex:idx_start_user" json:"profile_id"` // The ID of the user who owns the workout
+	Profile    *Profile  `gorm:"foreignKey:ProfileID" json:"profile"`                         // The user who owns the workout
 
 	Date              time.Time         `gorm:"not null;uniqueIndex:idx_start_user" json:"date"` // The timestamp the workout was recorded
 	DateEnd           time.Time         `json:"date_end"`                                        // The stop time of the workout
@@ -73,6 +76,10 @@ type Workout struct {
 	Climbs              []WorkoutClimb       `gorm:"constraint:OnDelete:CASCADE" json:"climbs"`           // Auto-detected climbs
 	Locked              bool                 `json:"locked"`                                              // Whether the workout's main attributes should be auto-updated
 	Dirty               bool                 `json:"dirty"`                                               // Whether the workout has been modified and the details should be re-rendered
+	IsRemote            bool                 `json:"is_remote"`                                           // Whether this workout was ingested from a remote federated instance
+	RemoteAPStatusID    *uint64              `json:"remote_ap_status_id,omitempty"`                       // Source ap_statuses row for federated workouts
+	RemoteURL           string               `json:"remote_url,omitempty"`                                // Canonical remote web/object URL
+	RemoteFitURL        string               `json:"remote_fit_url,omitempty"`                            // Remote FIT enclosure URL
 }
 
 func (w *Workout) HasCustomType() bool {
@@ -465,7 +472,7 @@ func (w *Workout) setData(updated *Workout) {
 		w.ExtraMetrics = append([]string(nil), updated.ExtraMetrics...)
 	}
 
-	if w.Data != nil {
+	if w.Data != nil && data != nil {
 		data.ID = w.Data.ID
 		data.CreatedAt = w.Data.CreatedAt
 		data.WorkoutID = w.ID

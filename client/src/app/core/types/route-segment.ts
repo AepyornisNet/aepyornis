@@ -37,6 +37,7 @@ export type RouteSegmentStats = {
 
 export type RouteSegment = {
   id: number;
+  public_uuid: string;
   profile_id: number;
   profile_name?: string;
   name: string;
@@ -54,9 +55,15 @@ export type RouteSegment = {
   total_down: number;
   bidirectional: boolean;
   circular: boolean;
+  subcategory?: string;
+  tags?: string[];
+  estimated_duration?: number;
+  is_remote?: boolean;
+  remote_url?: string;
   match_count: number;
   like_count?: number;
   has_liked?: boolean;
+  reply_count?: number;
   can_edit?: boolean;
   can_delete?: boolean;
   created_at: string;
@@ -74,6 +81,7 @@ export type RouteSegmentFilterParams = {
   bidirectional?: boolean;
   circular?: boolean;
   owner?: 'all' | 'mine';
+  handle?: string;
   order_by?: 'created_at' | 'total_distance' | 'total_up' | 'name';
   order_dir?: 'asc' | 'desc';
 };

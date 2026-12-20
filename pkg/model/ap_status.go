@@ -21,6 +21,9 @@ type APStatus struct {
 	ProfileID *uint64  `json:"profile_id,omitempty"`
 	Profile   *Profile `json:"-"`
 
+	// Direct workout link (supports both AP-published and local non-AP workouts).
+	WorkoutID *uint64 `json:"workout_id,omitempty"`
+
 	// Link to local outbox workout attachment row for local workout posts.
 	APStatusWorkoutID *uint64          `json:"ap_status_workout_id,omitempty"`
 	APStatusWorkout   *APStatusWorkout `json:"-"`
@@ -47,7 +50,9 @@ type APStatus struct {
 	CC  json.RawMessage `json:"cc,omitempty"`
 	BCC json.RawMessage `json:"bcc,omitempty"`
 
-	PublishedAt *time.Time `json:"published_at,omitempty"`
+	PublishedAt         *time.Time `json:"published_at,omitempty"`
+	DeletedAt           *time.Time `json:"deleted_at,omitempty"`
+	RemoteAttachmentURL *string    `json:"remote_attachment_url,omitempty"`
 }
 
 func (APStatus) TableName() string {

@@ -18,6 +18,7 @@ export class AdminOverviewPage implements OnInit {
   public readonly overview = signal<AdminOverview | null>(null);
   public readonly loading = signal(true);
   public readonly cleaningJobs = signal(false);
+  public readonly requeuingJobs = signal(false);
   public readonly error = signal<string | null>(null);
 
   public ngOnInit(): void {
@@ -39,6 +40,22 @@ export class AdminOverviewPage implements OnInit {
       );
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  public async requeueFailedJobs(): Promise<void> {
+    this.requeuingJobs.set(true);
+    this.error.set(null);
+
+    try {
+      await firstValueFrom(this.api.requeueFailedJobs());
+      await this.loadOverview();
+    } catch (err) {
+      this.error.set(
+        'Failed to requeue failed jobs: ' + (err instanceof Error ? err.message : String(err)),
+      );
+    } finally {
+      this.requeuingJobs.set(false);
     }
   }
 

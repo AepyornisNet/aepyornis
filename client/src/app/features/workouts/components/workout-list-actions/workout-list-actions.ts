@@ -13,6 +13,6 @@ import { WorkoutActions } from '../workout-actions/workout-actions';
 })
 export class WorkoutListActions extends WorkoutActions {
   public view(): void {
-    this.router.navigate(['/workouts', this.workout().id]);
+    this.router.navigate(['/workouts', this.workout().public_uuid || this.workout().id]);
   }
 }

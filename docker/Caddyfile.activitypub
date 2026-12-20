@@ -1,7 +1,7 @@
 wt-ap1.test {
 	bind 0.0.0.0
 	tls internal
-	@ap1_backend path /api* /ap* /auth* /.well-known*
+	@ap1_backend path /api* /ap* /auth* /.well-known* /nodeinfo*
 	reverse_proxy @ap1_backend ap1-workout-tracker:8080
 	reverse_proxy ap1-workout-tracker-client:4200
 }
@@ -9,7 +9,7 @@ wt-ap1.test {
 wt-ap2.test {
 	bind 0.0.0.0
 	tls internal
-	@ap2_backend path /api* /ap* /auth* /.well-known*
+	@ap2_backend path /api* /ap* /auth* /.well-known* /nodeinfo*
 	reverse_proxy @ap2_backend ap2-workout-tracker:8080
 	reverse_proxy ap2-workout-tracker-client:4200
 }

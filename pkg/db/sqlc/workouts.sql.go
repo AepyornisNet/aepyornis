@@ -10,7 +10,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const canReadWorkout = `-- name: CanReadWorkout :one
@@ -130,9 +130,9 @@ type CountWorkoutsByProfileAndFiltersParams struct {
 	ViewerIsAdmin   bool
 	WorkoutType     *string
 	SubType         *string
-	Since           pgtype.Timestamptz
-	StartDate       pgtype.Timestamptz
-	EndDate         pgtype.Timestamptz
+	Since           *time.Time
+	StartDate       *time.Time
+	EndDate         *time.Time
 	Visibility      *string
 	Search          *string
 }
@@ -180,11 +180,16 @@ INSERT INTO workouts (
     total_weight,
     extra_metrics,
     locked,
-    dirty
+    dirty,
+    is_remote,
+    remote_ap_status_id,
+    remote_url,
+    remote_fit_url,
+    public_uuid
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, COALESCE(NULLIF($29::uuid, '00000000-0000-0000-0000-000000000000'::uuid), gen_random_uuid())
 )
-RETURNING id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty
+RETURNING id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty, is_remote, remote_ap_status_id, remote_url, remote_fit_url, public_uuid
 `
 
 type CreateWorkoutParams struct {
@@ -212,6 +217,11 @@ type CreateWorkoutParams struct {
 	ExtraMetrics      json.RawMessage
 	Locked            *bool
 	Dirty             *bool
+	IsRemote          bool
+	RemoteApStatusID  *int64
+	RemoteUrl         *string
+	RemoteFitUrl      *string
+	PublicUuid        uuid.UUID
 }
 
 func (q *Queries) CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (Workout, error) {
@@ -240,6 +250,11 @@ func (q *Queries) CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (W
 		arg.ExtraMetrics,
 		arg.Locked,
 		arg.Dirty,
+		arg.IsRemote,
+		arg.RemoteApStatusID,
+		arg.RemoteUrl,
+		arg.RemoteFitUrl,
+		arg.PublicUuid,
 	)
 	var i Workout
 	err := row.Scan(
@@ -268,6 +283,11 @@ func (q *Queries) CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (W
 		&i.ExtraMetrics,
 		&i.Locked,
 		&i.Dirty,
+		&i.IsRemote,
+		&i.RemoteApStatusID,
+		&i.RemoteUrl,
+		&i.RemoteFitUrl,
+		&i.PublicUuid,
 	)
 	return i, err
 }
@@ -286,7 +306,7 @@ func (q *Queries) DeleteWorkoutByID(ctx context.Context, id int64) (int64, error
 }
 
 const getWorkoutByID = `-- name: GetWorkoutByID :one
-SELECT id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty FROM workouts
+SELECT id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty, is_remote, remote_ap_status_id, remote_url, remote_fit_url, public_uuid FROM workouts
 WHERE id = $1
 `
 
@@ -319,12 +339,17 @@ func (q *Queries) GetWorkoutByID(ctx context.Context, id int64) (Workout, error)
 		&i.ExtraMetrics,
 		&i.Locked,
 		&i.Dirty,
+		&i.IsRemote,
+		&i.RemoteApStatusID,
+		&i.RemoteUrl,
+		&i.RemoteFitUrl,
+		&i.PublicUuid,
 	)
 	return i, err
 }
 
 const getWorkoutByProfileAndDate = `-- name: GetWorkoutByProfileAndDate :one
-SELECT id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty FROM workouts
+SELECT id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty, is_remote, remote_ap_status_id, remote_url, remote_fit_url, public_uuid FROM workouts
 WHERE profile_id = $1 AND date = $2
 `
 
@@ -362,6 +387,97 @@ func (q *Queries) GetWorkoutByProfileAndDate(ctx context.Context, arg GetWorkout
 		&i.ExtraMetrics,
 		&i.Locked,
 		&i.Dirty,
+		&i.IsRemote,
+		&i.RemoteApStatusID,
+		&i.RemoteUrl,
+		&i.RemoteFitUrl,
+		&i.PublicUuid,
+	)
+	return i, err
+}
+
+const getWorkoutByPublicUUID = `-- name: GetWorkoutByPublicUUID :one
+SELECT id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty, is_remote, remote_ap_status_id, remote_url, remote_fit_url, public_uuid FROM workouts
+WHERE public_uuid = $1
+`
+
+func (q *Queries) GetWorkoutByPublicUUID(ctx context.Context, publicUuid uuid.UUID) (Workout, error) {
+	row := q.db.QueryRow(ctx, getWorkoutByPublicUUID, publicUuid)
+	var i Workout
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ProfileID,
+		&i.Date,
+		&i.DateEnd,
+		&i.Visibility,
+		&i.StoreOriginalFile,
+		&i.MetricPreferences,
+		&i.Name,
+		&i.Creator,
+		&i.Notes,
+		&i.Type,
+		&i.SubType,
+		&i.CustomType,
+		&i.StatsID,
+		&i.TotalDistance,
+		&i.TotalDistance2D,
+		&i.TotalDuration,
+		&i.PauseDuration,
+		&i.TotalRepetitions,
+		&i.TotalWeight,
+		&i.ExtraMetrics,
+		&i.Locked,
+		&i.Dirty,
+		&i.IsRemote,
+		&i.RemoteApStatusID,
+		&i.RemoteUrl,
+		&i.RemoteFitUrl,
+		&i.PublicUuid,
+	)
+	return i, err
+}
+
+const getWorkoutByRemoteAPStatusID = `-- name: GetWorkoutByRemoteAPStatusID :one
+SELECT id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty, is_remote, remote_ap_status_id, remote_url, remote_fit_url, public_uuid FROM workouts
+WHERE remote_ap_status_id = $1
+`
+
+func (q *Queries) GetWorkoutByRemoteAPStatusID(ctx context.Context, remoteApStatusID *int64) (Workout, error) {
+	row := q.db.QueryRow(ctx, getWorkoutByRemoteAPStatusID, remoteApStatusID)
+	var i Workout
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ProfileID,
+		&i.Date,
+		&i.DateEnd,
+		&i.Visibility,
+		&i.StoreOriginalFile,
+		&i.MetricPreferences,
+		&i.Name,
+		&i.Creator,
+		&i.Notes,
+		&i.Type,
+		&i.SubType,
+		&i.CustomType,
+		&i.StatsID,
+		&i.TotalDistance,
+		&i.TotalDistance2D,
+		&i.TotalDuration,
+		&i.PauseDuration,
+		&i.TotalRepetitions,
+		&i.TotalWeight,
+		&i.ExtraMetrics,
+		&i.Locked,
+		&i.Dirty,
+		&i.IsRemote,
+		&i.RemoteApStatusID,
+		&i.RemoteUrl,
+		&i.RemoteFitUrl,
+		&i.PublicUuid,
 	)
 	return i, err
 }
@@ -392,7 +508,7 @@ func (q *Queries) ListAllWorkoutIDs(ctx context.Context) ([]int64, error) {
 }
 
 const listRecentFeedFollowing = `-- name: ListRecentFeedFollowing :many
-SELECT w.id, w.created_at, w.updated_at, w.profile_id, w.date, w.date_end, w.visibility, w.store_original_file, w.metric_preferences, w.name, w.creator, w.notes, w.type, w.sub_type, w.custom_type, w.stats_id, w.total_distance, w.total_distance2_d, w.total_duration, w.pause_duration, w.total_repetitions, w.total_weight, w.extra_metrics, w.locked, w.dirty
+SELECT w.id, w.created_at, w.updated_at, w.profile_id, w.date, w.date_end, w.visibility, w.store_original_file, w.metric_preferences, w.name, w.creator, w.notes, w.type, w.sub_type, w.custom_type, w.stats_id, w.total_distance, w.total_distance2_d, w.total_duration, w.pause_duration, w.total_repetitions, w.total_weight, w.extra_metrics, w.locked, w.dirty, w.is_remote, w.remote_ap_status_id, w.remote_url, w.remote_fit_url, w.public_uuid
 FROM workouts w
 WHERE w.profile_id = $1::bigint
    OR (
@@ -450,6 +566,11 @@ func (q *Queries) ListRecentFeedFollowing(ctx context.Context, arg ListRecentFee
 			&i.ExtraMetrics,
 			&i.Locked,
 			&i.Dirty,
+			&i.IsRemote,
+			&i.RemoteApStatusID,
+			&i.RemoteUrl,
+			&i.RemoteFitUrl,
+			&i.PublicUuid,
 		); err != nil {
 			return nil, err
 		}
@@ -462,7 +583,7 @@ func (q *Queries) ListRecentFeedFollowing(ctx context.Context, arg ListRecentFee
 }
 
 const listRecentFeedGlobal = `-- name: ListRecentFeedGlobal :many
-SELECT w.id, w.created_at, w.updated_at, w.profile_id, w.date, w.date_end, w.visibility, w.store_original_file, w.metric_preferences, w.name, w.creator, w.notes, w.type, w.sub_type, w.custom_type, w.stats_id, w.total_distance, w.total_distance2_d, w.total_duration, w.pause_duration, w.total_repetitions, w.total_weight, w.extra_metrics, w.locked, w.dirty
+SELECT w.id, w.created_at, w.updated_at, w.profile_id, w.date, w.date_end, w.visibility, w.store_original_file, w.metric_preferences, w.name, w.creator, w.notes, w.type, w.sub_type, w.custom_type, w.stats_id, w.total_distance, w.total_distance2_d, w.total_duration, w.pause_duration, w.total_repetitions, w.total_weight, w.extra_metrics, w.locked, w.dirty, w.is_remote, w.remote_ap_status_id, w.remote_url, w.remote_fit_url, w.public_uuid
 FROM workouts w
 WHERE w.visibility = 'public'
    OR w.profile_id = $1::bigint
@@ -521,6 +642,11 @@ func (q *Queries) ListRecentFeedGlobal(ctx context.Context, arg ListRecentFeedGl
 			&i.ExtraMetrics,
 			&i.Locked,
 			&i.Dirty,
+			&i.IsRemote,
+			&i.RemoteApStatusID,
+			&i.RemoteUrl,
+			&i.RemoteFitUrl,
+			&i.PublicUuid,
 		); err != nil {
 			return nil, err
 		}
@@ -533,7 +659,7 @@ func (q *Queries) ListRecentFeedGlobal(ctx context.Context, arg ListRecentFeedGl
 }
 
 const listWorkoutCalendar = `-- name: ListWorkoutCalendar :many
-SELECT id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty FROM workouts w
+SELECT id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty, is_remote, remote_ap_status_id, remote_url, remote_fit_url, public_uuid FROM workouts w
 WHERE w.profile_id = $1
   AND w.date >= $2
   AND w.date < $3
@@ -604,6 +730,11 @@ func (q *Queries) ListWorkoutCalendar(ctx context.Context, arg ListWorkoutCalend
 			&i.ExtraMetrics,
 			&i.Locked,
 			&i.Dirty,
+			&i.IsRemote,
+			&i.RemoteApStatusID,
+			&i.RemoteUrl,
+			&i.RemoteFitUrl,
+			&i.PublicUuid,
 		); err != nil {
 			return nil, err
 		}
@@ -711,7 +842,7 @@ func (q *Queries) ListWorkoutTypesByProfile(ctx context.Context, profileID int64
 }
 
 const listWorkoutsByIDsAndProfile = `-- name: ListWorkoutsByIDsAndProfile :many
-SELECT id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty FROM workouts
+SELECT id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty, is_remote, remote_ap_status_id, remote_url, remote_fit_url, public_uuid FROM workouts
 WHERE profile_id = $1 AND id = ANY($2::bigint[])
 ORDER BY date DESC, id DESC
 `
@@ -756,6 +887,11 @@ func (q *Queries) ListWorkoutsByIDsAndProfile(ctx context.Context, arg ListWorko
 			&i.ExtraMetrics,
 			&i.Locked,
 			&i.Dirty,
+			&i.IsRemote,
+			&i.RemoteApStatusID,
+			&i.RemoteUrl,
+			&i.RemoteFitUrl,
+			&i.PublicUuid,
 		); err != nil {
 			return nil, err
 		}
@@ -768,7 +904,7 @@ func (q *Queries) ListWorkoutsByIDsAndProfile(ctx context.Context, arg ListWorko
 }
 
 const listWorkoutsByProfile = `-- name: ListWorkoutsByProfile :many
-SELECT id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty FROM workouts
+SELECT id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty, is_remote, remote_ap_status_id, remote_url, remote_fit_url, public_uuid FROM workouts
 WHERE profile_id = $1
 ORDER BY date DESC, id DESC
 `
@@ -808,6 +944,11 @@ func (q *Queries) ListWorkoutsByProfile(ctx context.Context, profileID int64) ([
 			&i.ExtraMetrics,
 			&i.Locked,
 			&i.Dirty,
+			&i.IsRemote,
+			&i.RemoteApStatusID,
+			&i.RemoteUrl,
+			&i.RemoteFitUrl,
+			&i.PublicUuid,
 		); err != nil {
 			return nil, err
 		}
@@ -820,7 +961,7 @@ func (q *Queries) ListWorkoutsByProfile(ctx context.Context, profileID int64) ([
 }
 
 const listWorkoutsByProfileAndFilters = `-- name: ListWorkoutsByProfileAndFilters :many
-SELECT w.id, w.created_at, w.updated_at, w.profile_id, w.date, w.date_end, w.visibility, w.store_original_file, w.metric_preferences, w.name, w.creator, w.notes, w.type, w.sub_type, w.custom_type, w.stats_id, w.total_distance, w.total_distance2_d, w.total_duration, w.pause_duration, w.total_repetitions, w.total_weight, w.extra_metrics, w.locked, w.dirty
+SELECT w.id, w.created_at, w.updated_at, w.profile_id, w.date, w.date_end, w.visibility, w.store_original_file, w.metric_preferences, w.name, w.creator, w.notes, w.type, w.sub_type, w.custom_type, w.stats_id, w.total_distance, w.total_distance2_d, w.total_duration, w.pause_duration, w.total_repetitions, w.total_weight, w.extra_metrics, w.locked, w.dirty, w.is_remote, w.remote_ap_status_id, w.remote_url, w.remote_fit_url, w.public_uuid
 FROM workouts w
 LEFT JOIN workout_stats ws ON ws.id = w.stats_id
 WHERE w.profile_id = $1
@@ -875,9 +1016,9 @@ type ListWorkoutsByProfileAndFiltersParams struct {
 	ViewerIsAdmin   bool
 	WorkoutType     *string
 	SubType         *string
-	Since           pgtype.Timestamptz
-	StartDate       pgtype.Timestamptz
-	EndDate         pgtype.Timestamptz
+	Since           *time.Time
+	StartDate       *time.Time
+	EndDate         *time.Time
 	Visibility      *string
 	Search          *string
 	OrderBy         string
@@ -936,6 +1077,11 @@ func (q *Queries) ListWorkoutsByProfileAndFilters(ctx context.Context, arg ListW
 			&i.ExtraMetrics,
 			&i.Locked,
 			&i.Dirty,
+			&i.IsRemote,
+			&i.RemoteApStatusID,
+			&i.RemoteUrl,
+			&i.RemoteFitUrl,
+			&i.PublicUuid,
 		); err != nil {
 			return nil, err
 		}
@@ -988,9 +1134,13 @@ SET
     total_weight = $20,
     extra_metrics = $21,
     locked = $22,
-    dirty = $23
+    dirty = $23,
+    is_remote = $24,
+    remote_ap_status_id = $25,
+    remote_url = $26,
+    remote_fit_url = $27
 WHERE id = $1
-RETURNING id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty
+RETURNING id, created_at, updated_at, profile_id, date, date_end, visibility, store_original_file, metric_preferences, name, creator, notes, type, sub_type, custom_type, stats_id, total_distance, total_distance2_d, total_duration, pause_duration, total_repetitions, total_weight, extra_metrics, locked, dirty, is_remote, remote_ap_status_id, remote_url, remote_fit_url, public_uuid
 `
 
 type UpdateWorkoutParams struct {
@@ -1017,6 +1167,10 @@ type UpdateWorkoutParams struct {
 	ExtraMetrics      json.RawMessage
 	Locked            *bool
 	Dirty             *bool
+	IsRemote          bool
+	RemoteApStatusID  *int64
+	RemoteUrl         *string
+	RemoteFitUrl      *string
 }
 
 func (q *Queries) UpdateWorkout(ctx context.Context, arg UpdateWorkoutParams) (Workout, error) {
@@ -1044,6 +1198,10 @@ func (q *Queries) UpdateWorkout(ctx context.Context, arg UpdateWorkoutParams) (W
 		arg.ExtraMetrics,
 		arg.Locked,
 		arg.Dirty,
+		arg.IsRemote,
+		arg.RemoteApStatusID,
+		arg.RemoteUrl,
+		arg.RemoteFitUrl,
 	)
 	var i Workout
 	err := row.Scan(
@@ -1072,6 +1230,11 @@ func (q *Queries) UpdateWorkout(ctx context.Context, arg UpdateWorkoutParams) (W
 		&i.ExtraMetrics,
 		&i.Locked,
 		&i.Dirty,
+		&i.IsRemote,
+		&i.RemoteApStatusID,
+		&i.RemoteUrl,
+		&i.RemoteFitUrl,
+		&i.PublicUuid,
 	)
 	return i, err
 }

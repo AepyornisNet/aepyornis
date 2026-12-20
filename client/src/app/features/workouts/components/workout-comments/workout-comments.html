@@ -29,12 +29,23 @@
                 }"
               />
               <div class="comment-content flex-grow-1">
-                <div class="comment-header mb-1">
-                  <strong class="comment-author">{{ getAuthorName(comment) }}</strong>
-                  @if (getAuthorHandle(comment)) {
-                    <small class="text-muted">{{ getAuthorHandle(comment) }}</small>
+                <div class="comment-header mb-1 d-flex justify-content-between align-items-center">
+                  <div>
+                    <strong class="comment-author">{{ getAuthorName(comment) }}</strong>
+                    @if (getAuthorHandle(comment)) {
+                      <small class="text-muted">{{ getAuthorHandle(comment) }}</small>
+                    }
+                    <small class="text-muted ms-2">{{ getPublishDate(comment) }}</small>
+                  </div>
+                  @if (canDeleteComment(comment)) {
+                    <button
+                      class="btn btn-sm btn-link text-danger p-0"
+                      type="button"
+                      (click)="deleteComment(comment)"
+                    >
+                      {{ 'Delete' | translate }}
+                    </button>
                   }
-                  <small class="text-muted ms-2">{{ getPublishDate(comment) }}</small>
                 </div>
                 <div class="comment-text" [innerHTML]="comment.content"></div>
               </div>
@@ -63,32 +74,34 @@
       </div>
     }
   </div>
-  <div class="card-footer">
-    <form class="comment-form" [formRoot]="commentSignalForm" (ngSubmit)="submitComment()">
-      <div class="mb-2">
-        <label class="form-label visually-hidden" for="newComment">{{
-          'Add a comment' | translate
-        }}</label>
-        <textarea
-          class="form-control"
-          id="newComment"
-          rows="3"
-          [formField]="commentSignalForm.content"
-          [placeholder]="('Add a comment' | translate) + '...'"
-        ></textarea>
-      </div>
-      <div class="d-flex justify-content-end">
-        <button class="btn btn-primary" type="submit" [disabled]="!canSubmit()">
-          @if (isSubmitting()) {
-            <span
-              aria-hidden="true"
-              class="spinner-border spinner-border-sm me-2"
-              role="status"
-            ></span>
-          }
-          {{ 'Post Comment' | translate }}
-        </button>
-      </div>
-    </form>
-  </div>
+  @if (isAuthenticated()) {
+    <div class="card-footer">
+      <form class="comment-form" [formRoot]="commentSignalForm" (ngSubmit)="submitComment()">
+        <div class="mb-2">
+          <label class="form-label visually-hidden" for="newComment">{{
+            'Add a comment' | translate
+          }}</label>
+          <textarea
+            class="form-control"
+            id="newComment"
+            rows="3"
+            [formField]="commentSignalForm.content"
+            [placeholder]="('Add a comment' | translate) + '...'"
+          ></textarea>
+        </div>
+        <div class="d-flex justify-content-end">
+          <button class="btn btn-primary" type="submit" [disabled]="!canSubmit()">
+            @if (isSubmitting()) {
+              <span
+                aria-hidden="true"
+                class="spinner-border spinner-border-sm me-2"
+                role="status"
+              ></span>
+            }
+            {{ 'Post Comment' | translate }}
+          </button>
+        </div>
+      </form>
+    </div>
+  }
 </div>

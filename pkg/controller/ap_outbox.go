@@ -1,19 +1,18 @@
 package controller
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
-	"github.com/AepyornisNet/aepyornis/pkg/aputil"
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
-	vocab "github.com/go-ap/activitypub"
-	"github.com/go-ap/jsonld"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
@@ -32,17 +31,20 @@ type apOutboxController struct {
 	cfg              *config.Config
 	workoutRepo      repository.Workout
 	userRepo         repository.User
+	followerRepo     repository.Follower
 	workoutReplyRepo repository.WorkoutReply
 }
 
 const outboxPageSize = 20
 
 func NewApOutboxController(injector do.Injector) ApOutboxController {
+	followerRepo, _ := do.Invoke[repository.Follower](injector)
 	return &apOutboxController{
 		apOutboxRepo:     do.MustInvoke[repository.APOutbox](injector),
 		cfg:              do.MustInvoke[*config.Config](injector),
 		workoutRepo:      do.MustInvoke[repository.Workout](injector),
 		userRepo:         do.MustInvoke[repository.User](injector),
+		followerRepo:     followerRepo,
 		workoutReplyRepo: do.MustInvoke[repository.WorkoutReply](injector),
 	}
 }
@@ -61,23 +63,90 @@ func (ac *apOutboxController) targetActivityPubUser(c *echo.Context) (*model.Use
 	return user, nil
 }
 
-// Outbox returns the ActivityPub outbox collection for a local user
-// @Summary      Get ActivityPub outbox collection
-// @Tags         activity-pub
-// @Param        username  path   string  true   "Username"
-// @Param        page      query  int     false  "Page number (1-based)"
-// @Produce      json
-// @Success      200  {object}  map[string]string
-// @Failure      400  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
-// @Router       /ap/users/{username}/outbox [get]
+func (ac *apOutboxController) originConfig(c *echo.Context) activitypub.OriginConfig {
+	return activitypub.OriginConfig{
+		Host:           ac.cfg.Host,
+		WebRoot:        ac.cfg.WebRoot,
+		FallbackHost:   c.Request().Host,
+		FallbackScheme: c.Scheme(),
+	}
+}
+
+func (ac *apOutboxController) requestingViewer(c *echo.Context) (string, *model.Profile) {
+	if authActor, ok := c.Get(activitypub.ActorContextKey).(*activitypub.AuthenticatedActor); ok && authActor != nil {
+		return authActor.ActorIRI, authActor.Profile
+	}
+	return "", nil
+}
+
+func (ac *apOutboxController) canViewerReadAPStatus(
+	ctx context.Context,
+	c *echo.Context,
+	ownerUser *model.User,
+	viewerProfile *model.Profile,
+	status *model.APStatus,
+) (bool, error) {
+	if status == nil || status.DeletedAt != nil || strings.HasPrefix(status.ObjectID, "local-") {
+		return false, nil
+	}
+
+	recipients := extractAudienceList(status.To)
+	recipients = append(recipients, extractAudienceList(status.CC)...)
+
+	for _, r := range recipients {
+		if r == activitypub.PublicCollectionIRI {
+			return true, nil
+		}
+	}
+
+	if viewerProfile == nil {
+		return false, nil
+	}
+	if viewerProfile.ID == ownerUser.Profile.ID {
+		return true, nil
+	}
+
+	ownerFollowersIRI := ac.originConfig(c).LocalActorIRI(ownerUser.Profile.Username) + "/followers"
+	targetsFollowers := false
+	viewerActorIRI := viewerProfile.ActorURL()
+	for _, r := range recipients {
+		if viewerActorIRI != "" && strings.EqualFold(r, viewerActorIRI) {
+			return true, nil
+		}
+		if strings.EqualFold(r, ownerFollowersIRI) {
+			targetsFollowers = true
+		}
+	}
+
+	if targetsFollowers && ac.followerRepo != nil {
+		return ac.followerRepo.IsFollowingApproved(ctx, viewerProfile.ID, ownerUser.Profile.ID)
+	}
+	return false, nil
+}
+
+func extractAudienceList(raw json.RawMessage) []string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var out []string
+	if err := json.Unmarshal(raw, &out); err == nil {
+		return out
+	}
+	var single string
+	if err := json.Unmarshal(raw, &single); err == nil && single != "" {
+		return []string{single}
+	}
+	return nil
+}
+
+// Outbox returns the ActivityPub outbox collection for a local user.
 func (ac *apOutboxController) Outbox(c *echo.Context) error {
 	targetUser, err := ac.targetActivityPubUser(c)
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
-	actor, _ := c.Get(aputil.RequestingActorContextKey).(*aputil.RequestActor)
+	actor, _ := ac.requestingViewer(c)
 
 	var query dto.ActivityPubPageQuery
 	if err := c.Bind(&query); err != nil {
@@ -88,12 +157,7 @@ func (ac *apOutboxController) Outbox(c *echo.Context) error {
 	}
 	page := query.Page
 
-	actorURL := aputil.LocalActorURL(aputil.LocalActorURLConfig{
-		Host:           ac.cfg.Host,
-		WebRoot:        ac.cfg.WebRoot,
-		FallbackHost:   c.Request().Host,
-		FallbackScheme: c.Scheme(),
-	}, targetUser.Profile.Username)
+	actorURL := ac.originConfig(c).LocalActorIRI(targetUser.Profile.Username)
 	outboxURL := actorURL + "/outbox"
 
 	total, err := ac.apOutboxRepo.CountEntriesByUser(c.Request().Context(), actor, targetUser.ID)
@@ -101,22 +165,22 @@ func (ac *apOutboxController) Outbox(c *echo.Context) error {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	collection := vocab.OrderedCollectionNew(vocab.ID(outboxURL))
-	collection.TotalItems = uint(total)
-	collection.First = vocab.IRI(outboxURL + "?page=1")
-	if total > 0 {
-		totalPages := (int(total) + outboxPageSize - 1) / outboxPageSize
-		collection.Last = vocab.IRI(fmt.Sprintf("%s?page=%d", outboxURL, totalPages))
-	}
-
 	if page == 0 {
-		payload, err := jsonld.WithContext(
-			jsonld.IRI(vocab.ActivityBaseURI),
-		).Marshal(collection)
-		if err != nil {
-			return renderApiError(c, http.StatusInternalServerError, err)
+		doc := map[string]any{
+			"@context":   activitypub.ActivityStreamsContextURI,
+			"id":         outboxURL,
+			"type":       "OrderedCollection",
+			"totalItems": total,
+			"first":      outboxURL + "?page=1",
 		}
-
+		if total > 0 {
+			totalPages := (int(total) + outboxPageSize - 1) / outboxPageSize
+			doc["last"] = fmt.Sprintf("%s?page=%d", outboxURL, totalPages)
+		}
+		payload, mErr := json.Marshal(doc)
+		if mErr != nil {
+			return renderApiError(c, http.StatusInternalServerError, mErr)
+		}
 		return renderActivityPubResponse(c, payload)
 	}
 
@@ -126,18 +190,12 @@ func (ac *apOutboxController) Outbox(c *echo.Context) error {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	orderedItems := make(vocab.ItemCollection, 0, len(entries))
+	orderedItems := make([]json.RawMessage, 0, len(entries))
 	for _, entry := range entries {
-		if len(entry.Activity) == 0 {
+		if len(entry.Activity) == 0 || strings.HasPrefix(entry.ObjectID, "local-") {
 			continue
 		}
-
-		activity := vocab.Activity{}
-		if err := jsonld.Unmarshal(entry.Activity, &activity); err != nil {
-			continue
-		}
-
-		orderedItems = append(orderedItems, activity)
+		orderedItems = append(orderedItems, entry.Activity)
 	}
 
 	totalPages := 0
@@ -145,118 +203,119 @@ func (ac *apOutboxController) Outbox(c *echo.Context) error {
 		totalPages = (int(total) + outboxPageSize - 1) / outboxPageSize
 	}
 
-	collectionPage := vocab.OrderedCollectionPageNew(collection)
-	collectionPage.ID = vocab.ID(fmt.Sprintf("%s?page=%d", outboxURL, page))
-	collectionPage.OrderedItems = orderedItems
-	collectionPage.StartIndex = uint(offset)
-
+	pageDoc := map[string]any{
+		"@context":     activitypub.WorkoutNoteContext(),
+		"id":           fmt.Sprintf("%s?page=%d", outboxURL, page),
+		"type":         "OrderedCollectionPage",
+		"partOf":       outboxURL,
+		"startIndex":   offset,
+		"orderedItems": orderedItems,
+	}
 	if page > 1 {
-		collectionPage.Prev = vocab.IRI(fmt.Sprintf("%s?page=%d", outboxURL, page-1))
+		pageDoc["prev"] = fmt.Sprintf("%s?page=%d", outboxURL, page-1)
 	}
-
 	if page < totalPages {
-		collectionPage.Next = vocab.IRI(fmt.Sprintf("%s?page=%d", outboxURL, page+1))
+		pageDoc["next"] = fmt.Sprintf("%s?page=%d", outboxURL, page+1)
 	}
 
-	payload, err := jsonld.WithContext(
-		jsonld.IRI(vocab.ActivityBaseURI),
-	).Marshal(collectionPage)
-	if err != nil {
-		return renderApiError(c, http.StatusInternalServerError, err)
+	payload, mErr := json.Marshal(pageDoc)
+	if mErr != nil {
+		return renderApiError(c, http.StatusInternalServerError, mErr)
 	}
-
 	return renderActivityPubResponse(c, payload)
 }
 
-// OutboxItem returns a single ActivityPub outbox activity by UUID
-// @Summary      Get ActivityPub outbox item
-// @Tags         activity-pub
-// @Param        username  path  string  true  "Username"
-// @Param        id        path  string  true  "Outbox entry UUID"
-// @Produce      json
-// @Success      200  {object}  map[string]string
-// @Failure      400  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
-// @Router       /ap/users/{username}/outbox/{id} [get]
-func (ac *apOutboxController) OutboxItem(c *echo.Context) error {
+func (ac *apOutboxController) loadAuthorizedEntry(c *echo.Context) (*model.APStatus, error) {
 	targetUser, err := ac.targetActivityPubUser(c)
 	if err != nil {
-		return renderApiError(c, http.StatusNotFound, err)
+		return nil, echo.NewHTTPError(http.StatusNotFound, err.Error())
 	}
 
 	outboxID, err := uuid.Parse(strings.TrimSpace(c.Param("id")))
 	if err != nil {
-		return renderApiError(c, http.StatusBadRequest, err)
+		return nil, echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	}
 
-	actor, _ := c.Get(aputil.RequestingActorContextKey).(*aputil.RequestActor)
-	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(c.Request().Context(), actor, targetUser.ID, outboxID)
+	ctx := c.Request().Context()
+	actor, viewerProfile := ac.requestingViewer(c)
+	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(ctx, actor, targetUser.ID, outboxID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return renderApiError(c, http.StatusNotFound, err)
+			return nil, echo.NewHTTPError(http.StatusNotFound, "not found")
 		}
-
-		return renderApiError(c, http.StatusInternalServerError, err)
+		return nil, echo.NewHTTPError(http.StatusInternalServerError, err.Error())
 	}
 
-	activityPayload := entry.Activity
+	allowed, authErr := ac.canViewerReadAPStatus(ctx, c, targetUser, viewerProfile, entry)
+	if authErr != nil {
+		return nil, echo.NewHTTPError(http.StatusInternalServerError, authErr.Error())
+	}
+	if !allowed {
+		return nil, echo.NewHTTPError(http.StatusNotFound, "not found")
+	}
+	return entry, nil
+}
 
-	// For workout entries, add replies collection info to the note
-	if entry.APStatusWorkout != nil {
-		replyCount, countErr := ac.workoutReplyRepo.CountByWorkoutID(c.Request().Context(), entry.APStatusWorkout.WorkoutID)
-		if countErr == nil && replyCount > 0 {
-			// Deserialize the activity to add replies collection
-			var activity map[string]any
-			if err := json.Unmarshal(activityPayload, &activity); err == nil {
-				if object, ok := activity["object"].(map[string]any); ok {
-					repliesID := entry.ObjectID + "/replies"
-					object["replies"] = map[string]any{
-						"id":         repliesID,
-						"type":       "OrderedCollection",
-						"totalItems": replyCount,
-						"first":      repliesID,
-					}
-					activity["object"] = object
-				}
-				if updatedPayload, err := json.Marshal(activity); err == nil {
-					activityPayload = updatedPayload
-				}
+// OutboxItem returns the ActivityPub Object (Note) for a single outbox entry.
+func (ac *apOutboxController) OutboxItem(c *echo.Context) error {
+	entry, err := ac.loadAuthorizedEntry(c)
+	if err != nil {
+		return renderApiError(c, err.(*echo.HTTPError).Code, err)
+	}
+
+	// Serve the embedded Note Object (entry.Payload) with @context, or fall back to extracting activity["object"].
+	var obj map[string]any
+	if len(entry.Payload) > 0 && string(entry.Payload) != "null" && string(entry.Payload) != "{}" {
+		_ = json.Unmarshal(entry.Payload, &obj)
+	}
+	if len(obj) == 0 && len(entry.Activity) > 0 {
+		var act map[string]any
+		if json.Unmarshal(entry.Activity, &act) == nil {
+			if embedded, ok := act["object"].(map[string]any); ok {
+				obj = embedded
+			} else {
+				obj = act
+			}
+		}
+	}
+	if obj == nil {
+		obj = map[string]any{}
+	}
+	if _, hasCtx := obj["@context"]; !hasCtx {
+		obj["@context"] = activitypub.WorkoutNoteContext()
+	}
+
+	if entry.WorkoutID != nil || entry.APStatusWorkout != nil {
+		var wid uint64
+		if entry.WorkoutID != nil {
+			wid = *entry.WorkoutID
+		} else {
+			wid = entry.APStatusWorkout.WorkoutID
+		}
+		replyCount, countErr := ac.workoutReplyRepo.CountByWorkoutID(c.Request().Context(), wid)
+		if countErr == nil {
+			repliesID := entry.ObjectID + "/replies"
+			obj["replies"] = map[string]any{
+				"id":         repliesID,
+				"type":       "OrderedCollection",
+				"totalItems": replyCount,
+				"first":      repliesID + "?page=1",
 			}
 		}
 	}
 
-	return renderActivityPubResponse(c, activityPayload)
+	out, mErr := json.Marshal(obj)
+	if mErr != nil {
+		return renderApiError(c, http.StatusInternalServerError, mErr)
+	}
+	return renderActivityPubResponse(c, out)
 }
 
-// OutboxFit downloads the FIT attachment for an ActivityPub outbox entry
-// @Summary      Download ActivityPub outbox FIT file
-// @Tags         activity-pub
-// @Param        username  path  string  true  "Username"
-// @Param        id        path  string  true  "Outbox entry UUID"
-// @Produce      octet-stream
-// @Success      200  {string}  string  "binary FIT content"
-// @Failure      400  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
-// @Router       /ap/users/{username}/outbox/{id}/fit [get]
+// OutboxFit downloads the FIT attachment for an ActivityPub outbox entry.
 func (ac *apOutboxController) OutboxFit(c *echo.Context) error {
-	targetUser, err := ac.targetActivityPubUser(c)
+	entry, err := ac.loadAuthorizedEntry(c)
 	if err != nil {
-		return renderApiError(c, http.StatusNotFound, err)
-	}
-
-	outboxID, err := uuid.Parse(strings.TrimSpace(c.Param("id")))
-	if err != nil {
-		return renderApiError(c, http.StatusBadRequest, err)
-	}
-
-	actor, _ := c.Get(aputil.RequestingActorContextKey).(*aputil.RequestActor)
-	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(c.Request().Context(), actor, targetUser.ID, outboxID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return renderApiError(c, http.StatusNotFound, err)
-		}
-
-		return renderApiError(c, http.StatusInternalServerError, err)
+		return renderApiError(c, err.(*echo.HTTPError).Code, err)
 	}
 
 	if entry.APStatusWorkout == nil || len(entry.APStatusWorkout.FitContent) == 0 {
@@ -264,50 +323,31 @@ func (ac *apOutboxController) OutboxFit(c *echo.Context) error {
 	}
 
 	c.Response().Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", entry.APStatusWorkout.FitFilename))
-	return c.Blob(http.StatusOK, entry.APStatusWorkout.FitContentType, entry.APStatusWorkout.FitContent)
+	return c.Blob(http.StatusOK, activitypub.FitMIMEType, entry.APStatusWorkout.FitContent)
 }
 
-// OutboxRouteImage returns the route image attachment for an outbox entry
-// @Summary      Get ActivityPub outbox route image
-// @Tags         activity-pub
-// @Param        username  path  string  true  "Username"
-// @Param        id        path  string  true  "Outbox entry UUID"
-// @Produce      octet-stream
-// @Success      200  {string}  string  "binary image content"
-// @Failure      400  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
-// @Router       /ap/users/{username}/outbox/{id}/route-image [get]
+// OutboxRouteImage returns the route image attachment for an outbox entry.
 func (ac *apOutboxController) OutboxRouteImage(c *echo.Context) error {
-	targetUser, err := ac.targetActivityPubUser(c)
+	entry, err := ac.loadAuthorizedEntry(c)
 	if err != nil {
-		return renderApiError(c, http.StatusNotFound, err)
+		return renderApiError(c, err.(*echo.HTTPError).Code, err)
 	}
 
-	outboxID, err := uuid.Parse(strings.TrimSpace(c.Param("id")))
-	if err != nil {
-		return renderApiError(c, http.StatusBadRequest, err)
+	var wid uint64
+	if entry.WorkoutID != nil {
+		wid = *entry.WorkoutID
+	} else if entry.APStatusWorkout != nil {
+		wid = entry.APStatusWorkout.WorkoutID
 	}
-
-	actor, _ := c.Get(aputil.RequestingActorContextKey).(*aputil.RequestActor)
-	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(c.Request().Context(), actor, targetUser.ID, outboxID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return renderApiError(c, http.StatusNotFound, err)
-		}
-
-		return renderApiError(c, http.StatusInternalServerError, err)
-	}
-
-	if entry.APStatusWorkout == nil {
+	if wid == 0 {
 		return renderApiError(c, http.StatusNotFound, errors.New("route image not found"))
 	}
 
-	attachment, attachmentErr := ac.workoutRepo.GetRouteImageAttachment(c.Request().Context(), entry.APStatusWorkout.WorkoutID)
+	attachment, attachmentErr := ac.workoutRepo.GetRouteImageAttachment(c.Request().Context(), wid)
 	if attachmentErr != nil {
 		if errors.Is(attachmentErr, repository.ErrNotFound) {
 			return renderApiError(c, http.StatusNotFound, errors.New("route image not found"))
 		}
-
 		return renderApiError(c, http.StatusInternalServerError, attachmentErr)
 	}
 
@@ -315,7 +355,6 @@ func (ac *apOutboxController) OutboxRouteImage(c *echo.Context) error {
 	if filename == "" {
 		filename = "workout-route.png"
 	}
-
 	contentType := attachment.ContentType
 	if contentType == "" {
 		contentType = model.RouteImageMIMEType
@@ -325,90 +364,22 @@ func (ac *apOutboxController) OutboxRouteImage(c *echo.Context) error {
 	return c.Blob(http.StatusOK, contentType, attachment.Content)
 }
 
-func buildRepliesCollectionPayload(replies []model.APStatus, repliesID string) ([]byte, error) {
-	items := make(vocab.ItemCollection, 0, len(replies))
-	for _, r := range replies {
-		items = append(items, vocab.IRI(r.ObjectID))
-	}
-
-	rc := vocab.OrderedCollectionNew(vocab.ID(repliesID))
-	rc.TotalItems = uint(len(replies))
-	rc.OrderedItems = items
-
-	return jsonld.WithContext(
-		jsonld.IRI(vocab.ActivityBaseURI),
-	).Marshal(rc)
-}
-
-func buildRepliesPagePayload(replies []model.APStatus, repliesID string, page int) ([]byte, error) {
-	totalPages := (len(replies) + outboxPageSize - 1) / outboxPageSize
-	if page < 1 {
-		return nil, errors.New("invalid page")
-	}
-
-	offset := (page - 1) * outboxPageSize
-	endOffset := offset + outboxPageSize
-	if endOffset > len(replies) {
-		endOffset = len(replies)
-	}
-
-	pageReplies := replies[offset:endOffset]
-	items := make(vocab.ItemCollection, 0, len(pageReplies))
-	for _, r := range pageReplies {
-		items = append(items, vocab.IRI(r.ObjectID))
-	}
-
-	rc := vocab.OrderedCollectionNew(vocab.ID(repliesID))
-	rp := vocab.OrderedCollectionPageNew(rc)
-	rp.OrderedItems = items
-	rp.StartIndex = uint(offset)
-	rp.ID = vocab.ID(fmt.Sprintf("%s?page=%d", repliesID, page))
-	if page > 1 {
-		rp.Prev = vocab.IRI(fmt.Sprintf("%s?page=%d", repliesID, page-1))
-	}
-	if page < totalPages {
-		rp.Next = vocab.IRI(fmt.Sprintf("%s?page=%d", repliesID, page+1))
-	}
-
-	return jsonld.WithContext(
-		jsonld.IRI(vocab.ActivityBaseURI),
-	).Marshal(rp)
-}
-
-// OutboxReplies returns the ActivityPub replies collection for a workout note
-// @Summary      Get ActivityPub workout replies collection
-// @Tags         activity-pub
-// @Param        username  path   string  true   "Username"
-// @Param        id        path   string  true   "Outbox entry UUID"
-// @Param        page      query  int     false  "Page number (1-based)"
-// @Produce      json
-// @Success      200  {object}  map[string]string
-// @Failure      400  {object}  map[string]string
-// @Failure      404  {object}  map[string]string
-// @Router       /ap/users/{username}/outbox/{id}/replies [get]
+// OutboxReplies returns the ActivityPub replies collection for a workout note.
+//
+//nolint:gocyclo // paginates outbox replies with ActivityStreams OrderedCollection metadata
 func (ac *apOutboxController) OutboxReplies(c *echo.Context) error {
-	targetUser, err := ac.targetActivityPubUser(c)
+	entry, err := ac.loadAuthorizedEntry(c)
 	if err != nil {
-		return renderApiError(c, http.StatusNotFound, err)
+		return renderApiError(c, err.(*echo.HTTPError).Code, err)
 	}
 
-	outboxID, err := uuid.Parse(strings.TrimSpace(c.Param("id")))
-	if err != nil {
-		return renderApiError(c, http.StatusBadRequest, err)
+	var wid uint64
+	if entry.WorkoutID != nil {
+		wid = *entry.WorkoutID
+	} else if entry.APStatusWorkout != nil {
+		wid = entry.APStatusWorkout.WorkoutID
 	}
-
-	actor, _ := c.Get(aputil.RequestingActorContextKey).(*aputil.RequestActor)
-	entry, err := ac.apOutboxRepo.GetEntryByUUIDAndUser(c.Request().Context(), actor, targetUser.ID, outboxID)
-	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return renderApiError(c, http.StatusNotFound, err)
-		}
-
-		return renderApiError(c, http.StatusInternalServerError, err)
-	}
-
-	// Only workout entries have replies
-	if entry.APStatusWorkout == nil {
+	if wid == 0 {
 		return renderApiError(c, http.StatusNotFound, errors.New("this outbox entry does not support replies"))
 	}
 
@@ -420,26 +391,69 @@ func (ac *apOutboxController) OutboxReplies(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, errors.New("invalid page"))
 	}
 	page := query.Page
+	ctx := c.Request().Context()
+	repliesID := entry.ObjectID + "/replies"
 
-	// Get replies for this workout
-	replies, err := ac.workoutReplyRepo.ListByWorkoutID(c.Request().Context(), entry.APStatusWorkout.WorkoutID, 10000, 0)
+	total, err := ac.workoutReplyRepo.CountByWorkoutID(ctx, wid)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
-	repliesID := entry.ObjectID + "/replies"
 	if page == 0 {
-		payload, err := buildRepliesCollectionPayload(replies, repliesID)
+		doc := map[string]any{
+			"@context":   activitypub.ActivityStreamsContextURI,
+			"id":         repliesID,
+			"type":       "OrderedCollection",
+			"totalItems": total,
+			"first":      repliesID + "?page=1",
+		}
+		out, mErr := json.Marshal(doc)
+		if mErr != nil {
+			return renderApiError(c, http.StatusInternalServerError, mErr)
+		}
+		return renderActivityPubResponse(c, out)
+	}
+
+	offset := (page - 1) * outboxPageSize
+	var pageReplies []model.APStatus
+	if int64(offset) < total {
+		pageReplies, err = ac.workoutReplyRepo.ListByWorkoutID(ctx, wid, outboxPageSize, offset)
 		if err != nil {
 			return renderApiError(c, http.StatusInternalServerError, err)
 		}
-		return renderActivityPubResponse(c, payload)
 	}
 
-	payload, err := buildRepliesPagePayload(replies, repliesID, page)
-	if err != nil {
-		return renderApiError(c, http.StatusBadRequest, err)
+	items := make([]string, 0, len(pageReplies))
+	for _, r := range pageReplies {
+		if strings.HasPrefix(r.ObjectID, "local-reply:") {
+			continue
+		}
+		items = append(items, r.ObjectID)
 	}
 
-	return renderActivityPubResponse(c, payload)
+	totalPages := 0
+	if total > 0 {
+		totalPages = (int(total) + outboxPageSize - 1) / outboxPageSize
+	}
+
+	pageDoc := map[string]any{
+		"@context":     activitypub.ActivityStreamsContextURI,
+		"id":           fmt.Sprintf("%s?page=%d", repliesID, page),
+		"type":         "OrderedCollectionPage",
+		"partOf":       repliesID,
+		"startIndex":   offset,
+		"orderedItems": items,
+	}
+	if page > 1 {
+		pageDoc["prev"] = fmt.Sprintf("%s?page=%d", repliesID, page-1)
+	}
+	if page < totalPages {
+		pageDoc["next"] = fmt.Sprintf("%s?page=%d", repliesID, page+1)
+	}
+
+	out, mErr := json.Marshal(pageDoc)
+	if mErr != nil {
+		return renderApiError(c, http.StatusInternalServerError, mErr)
+	}
+	return renderActivityPubResponse(c, out)
 }

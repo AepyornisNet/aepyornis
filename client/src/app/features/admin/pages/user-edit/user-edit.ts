@@ -34,6 +34,7 @@ export class UserEdit implements OnInit {
   public readonly loading = signal(true);
   public readonly saving = signal(false);
   public readonly revokingSessions = signal(false);
+  public readonly rotatingKey = signal(false);
   public readonly error = signal<string | null>(null);
   public readonly successMessage = signal<string | null>(null);
   public readonly isSelf = computed(
@@ -48,6 +49,7 @@ export class UserEdit implements OnInit {
     password: '',
     active: false,
     admin: false,
+    activity_pub: false,
   });
 
   public readonly userForm = form(
@@ -91,6 +93,7 @@ export class UserEdit implements OnInit {
           password: '',
           active: Boolean(response.results.active),
           admin: Boolean(response.results.admin),
+          activity_pub: Boolean(response.results.activity_pub),
         });
       }
     } catch (err) {
@@ -120,6 +123,7 @@ export class UserEdit implements OnInit {
         name: formValue.name,
         active: formValue.active,
         admin: formValue.admin,
+        activity_pub: formValue.activity_pub,
         ...(formValue.password && { password: formValue.password }),
       };
 
@@ -137,6 +141,30 @@ export class UserEdit implements OnInit {
       );
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  public async rotateAPKey(): Promise<void> {
+    if (!confirm(this.translate.instant('Rotate ActivityPub RSA keypair for this user?'))) {
+      return;
+    }
+    this.rotatingKey.set(true);
+    this.error.set(null);
+    this.successMessage.set(null);
+    try {
+      const response = await firstValueFrom(this.api.rotateUserAPKey(this.userId()));
+      if (response?.results) {
+        this.user.set(response.results);
+        this.successMessage.set(this.translate.instant('ActivityPub key rotated'));
+      }
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to rotate key: {{message}}', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    } finally {
+      this.rotatingKey.set(false);
     }
   }
 

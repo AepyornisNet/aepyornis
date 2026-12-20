@@ -113,7 +113,7 @@ export class WorkoutDetailDataService {
     () => this.hasHeartRateDistribution() || this.hasPowerDistribution(),
   );
 
-  public async loadWorkout(id: number): Promise<void> {
+  public async loadWorkout(id: string | number): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
 
@@ -122,7 +122,7 @@ export class WorkoutDetailDataService {
 
       if (response) {
         this.workout.set(response.results);
-        void this.loadWorkoutLikes(response.results.id);
+        void this.loadWorkoutLikes(response.results.public_uuid || response.results.id);
       }
     } catch (err) {
       console.error('Failed to load workout:', err);
@@ -132,7 +132,7 @@ export class WorkoutDetailDataService {
     }
   }
 
-  public async loadWorkoutLikes(workoutId: number): Promise<void> {
+  public async loadWorkoutLikes(workoutId: string | number): Promise<void> {
     if (!workoutId) {
       this.likes.set([]);
       return;

@@ -419,24 +419,24 @@ eligible_workouts AS (
 SELECT
     COALESCE((SELECT id FROM eligible_workouts ORDER BY total_distance DESC LIMIT 1), 0)::bigint AS distance_id,
     COALESCE((SELECT total_distance FROM eligible_workouts ORDER BY total_distance DESC LIMIT 1), 0)::double precision AS distance_value,
-    (SELECT date FROM eligible_workouts ORDER BY total_distance DESC LIMIT 1)::timestamptz AS distance_date,
+    COALESCE((SELECT date FROM eligible_workouts ORDER BY total_distance DESC LIMIT 1), '0001-01-01T00:00:00Z'::timestamptz)::timestamptz AS distance_date,
 
     COALESCE((SELECT id FROM eligible_workouts ORDER BY max_speed DESC LIMIT 1), 0)::bigint AS max_speed_id,
     COALESCE((SELECT max_speed FROM eligible_workouts ORDER BY max_speed DESC LIMIT 1), 0)::double precision AS max_speed_value,
-    (SELECT date FROM eligible_workouts ORDER BY max_speed DESC LIMIT 1)::timestamptz AS max_speed_date,
+    COALESCE((SELECT date FROM eligible_workouts ORDER BY max_speed DESC LIMIT 1), '0001-01-01T00:00:00Z'::timestamptz)::timestamptz AS max_speed_date,
 
     COALESCE((SELECT id FROM eligible_workouts ORDER BY total_up DESC LIMIT 1), 0)::bigint AS total_up_id,
     COALESCE((SELECT total_up FROM eligible_workouts ORDER BY total_up DESC LIMIT 1), 0)::double precision AS total_up_value,
-    (SELECT date FROM eligible_workouts ORDER BY total_up DESC LIMIT 1)::timestamptz AS total_up_date,
+    COALESCE((SELECT date FROM eligible_workouts ORDER BY total_up DESC LIMIT 1), '0001-01-01T00:00:00Z'::timestamptz)::timestamptz AS total_up_date,
 
     COALESCE((SELECT id FROM eligible_workouts ORDER BY average_speed DESC LIMIT 1), 0)::bigint AS average_speed_id,
     COALESCE((SELECT average_speed FROM eligible_workouts ORDER BY average_speed DESC LIMIT 1), 0)::double precision AS average_speed_value,
-    (SELECT date FROM eligible_workouts ORDER BY average_speed DESC LIMIT 1)::timestamptz AS average_speed_date,
+    COALESCE((SELECT date FROM eligible_workouts ORDER BY average_speed DESC LIMIT 1), '0001-01-01T00:00:00Z'::timestamptz)::timestamptz AS average_speed_date,
 
     COALESCE((SELECT id FROM eligible_workouts ORDER BY average_speed_no_pause DESC LIMIT 1), 0)::bigint AS average_speed_no_pause_id,
     COALESCE((SELECT average_speed_no_pause FROM eligible_workouts ORDER BY average_speed_no_pause DESC LIMIT 1), 0)::double precision AS average_speed_no_pause_value,
-    (SELECT date FROM eligible_workouts ORDER BY average_speed_no_pause DESC LIMIT 1)::timestamptz AS average_speed_no_pause_date,
+    COALESCE((SELECT date FROM eligible_workouts ORDER BY average_speed_no_pause DESC LIMIT 1), '0001-01-01T00:00:00Z'::timestamptz)::timestamptz AS average_speed_no_pause_date,
 
     COALESCE((SELECT id FROM visible_workouts ORDER BY total_duration DESC LIMIT 1), 0)::bigint AS duration_id,
     COALESCE((SELECT total_duration FROM visible_workouts ORDER BY total_duration DESC LIMIT 1), 0)::double precision AS duration_value,
-    (SELECT date FROM visible_workouts ORDER BY total_duration DESC LIMIT 1)::timestamptz AS duration_date;
+    COALESCE((SELECT date FROM visible_workouts ORDER BY total_duration DESC LIMIT 1), '0001-01-01T00:00:00Z'::timestamptz)::timestamptz AS duration_date;

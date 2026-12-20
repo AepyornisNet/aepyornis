@@ -13,6 +13,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { WorkoutReply } from '../../../../core/types/workout';
 import { Api } from '../../../../core/services/api';
+import { User } from '../../../../core/services/user';
 import { Avatar } from '../../../../core/components/avatar/avatar';
 
 @Component({
@@ -27,6 +28,10 @@ export class WorkoutCommentsComponent {
   public readonly workoutId = input.required<number>();
 
   private api = inject(Api);
+  private user = inject(User);
+  public isAuthenticated(): boolean {
+    return this.user.isAuthenticated();
+  }
 
   public readonly replies = signal<WorkoutReply[]>([]);
   public readonly commentModel = signal({
@@ -181,6 +186,27 @@ export class WorkoutCommentsComponent {
     }
 
     await this.loadReplies(false);
+  }
+
+  public canDeleteComment(reply: WorkoutReply): boolean {
+    const u = this.user.getUserInfo()();
+    if (!u) {
+      return false;
+    }
+    if (u.profile?.admin) {
+      return true;
+    }
+    return Boolean(reply.user?.username && reply.user.username === u.username);
+  }
+
+  public async deleteComment(reply: WorkoutReply): Promise<void> {
+    try {
+      await firstValueFrom(this.api.deleteReply(this.workoutId(), reply.id));
+      this.replies.update((cur) => cur.filter((r) => r.id !== reply.id));
+      this.totalCount.update((c) => Math.max(0, c - 1));
+    } catch (error) {
+      console.error('Failed to delete reply:', error);
+    }
   }
 
   public async submitComment(): Promise<void> {

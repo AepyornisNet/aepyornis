@@ -87,6 +87,43 @@
             }
           </div>
 
+          <!-- ActivityPub -->
+          <div class="mb-3 form-check">
+            <input
+              class="form-check-input"
+              id="activity_pub"
+              type="checkbox"
+              [formField]="userForm.activity_pub"
+            />
+            <label class="form-check-label" for="activity_pub">
+              {{ 'ActivityPub Enabled' | translate }}
+            </label>
+          </div>
+
+          @if (user()!.activity_pub) {
+            <div class="mb-3 p-2 border rounded bg-body-tertiary small">
+              @if (user()!.actor_iri) {
+                <div class="mb-1 text-break">
+                  <strong>{{ 'Actor IRI' | translate }}:</strong> {{ user()!.actor_iri }}
+                </div>
+              }
+              @if (user()!.public_key_fingerprint) {
+                <div class="mb-2 text-break">
+                  <strong>{{ 'Key Fingerprint' | translate }}:</strong>
+                  <code>{{ user()!.public_key_fingerprint }}</code>
+                </div>
+              }
+              <button
+                class="btn btn-sm btn-outline-warning"
+                type="button"
+                [disabled]="rotatingKey()"
+                (click)="rotateAPKey()"
+              >
+                {{ 'Rotate ActivityPub Key' | translate }}
+              </button>
+            </div>
+          }
+
           @if (user()!.identities && user()!.identities!.length > 0) {
             <div class="mb-3 pt-2 border-top">
               <div class="small fw-medium mb-1">{{ 'Linked Fediverse Accounts' | translate }}</div>

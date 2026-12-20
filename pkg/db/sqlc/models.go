@@ -11,13 +11,44 @@ import (
 	"github.com/google/uuid"
 )
 
+type ApDomainBlock struct {
+	ID              int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Domain          string
+	Policy          string
+	PublicComment   string
+	PrivateComment  string
+	CreatedByUserID *int64
+}
+
+type ApInboxEvent struct {
+	ID           int64
+	ReceivedAt   time.Time
+	ActivityID   string
+	ActorIri     string
+	ActorDomain  string
+	ActivityType string
+	ObjectID     string
+	Status       string
+	ErrorMessage string
+}
+
 type ApOutboxDelivery struct {
-	ID          int64
-	CreatedAt   *time.Time
-	UpdatedAt   *time.Time
-	ApStatusID  int64
-	ProfileID   *int64
-	DeliveredAt time.Time
+	ID             int64
+	CreatedAt      *time.Time
+	UpdatedAt      *time.Time
+	ApStatusID     int64
+	ProfileID      *int64
+	DeliveredAt    *time.Time
+	TargetInboxUrl string
+	TargetDomain   *string
+	Status         string
+	Attempts       int32
+	HttpStatus     *int32
+	LastError      *string
+	LastAttemptAt  *time.Time
+	NextRetryAt    *time.Time
 }
 
 type ApOutboxWorkout struct {
@@ -33,34 +64,46 @@ type ApOutboxWorkout struct {
 }
 
 type ApStatus struct {
-	ID                int64
-	CreatedAt         *time.Time
-	UpdatedAt         *time.Time
-	PublicUuid        uuid.UUID
-	ProfileID         *int64
-	ApStatusWorkoutID *int64
-	RouteSegmentID    *int64
-	StatusType        string
-	Origin            string
-	ActivityID        string
-	ObjectID          string
-	InReplyToObjectID *string
-	Activity          json.RawMessage
-	Payload           json.RawMessage
-	Content           *string
-	Summary           *string
-	To                json.RawMessage
-	Cc                json.RawMessage
-	Bcc               json.RawMessage
-	PublishedAt       *time.Time
+	ID                  int64
+	CreatedAt           *time.Time
+	UpdatedAt           *time.Time
+	PublicUuid          uuid.UUID
+	ProfileID           *int64
+	ApStatusWorkoutID   *int64
+	RouteSegmentID      *int64
+	StatusType          string
+	Origin              string
+	ActivityID          string
+	ObjectID            string
+	InReplyToObjectID   *string
+	Activity            json.RawMessage
+	Payload             json.RawMessage
+	Content             *string
+	Summary             *string
+	To                  json.RawMessage
+	Cc                  json.RawMessage
+	Bcc                 json.RawMessage
+	PublishedAt         *time.Time
+	WorkoutID           *int64
+	DeletedAt           *time.Time
+	RemoteAttachmentUrl *string
 }
 
 type ApStatusLike struct {
-	ID        int64
-	CreatedAt *time.Time
-	UpdatedAt *time.Time
-	StatusID  int64
-	ProfileID *int64
+	ID         int64
+	CreatedAt  *time.Time
+	UpdatedAt  *time.Time
+	StatusID   int64
+	ProfileID  *int64
+	ActivityID *string
+}
+
+type ApUserBlock struct {
+	ID               int64
+	CreatedAt        time.Time
+	BlockerProfileID int64
+	BlockedProfileID int64
+	BlockType        string
 }
 
 type AuthSession struct {
@@ -82,13 +125,18 @@ type AuthSession struct {
 }
 
 type Config struct {
-	ID                    int64
-	CreatedAt             *time.Time
-	UpdatedAt             *time.Time
-	RegistrationDisabled  *bool
-	SocialsDisabled       *bool
-	FediverseLoginEnabled *bool
-	AutoActivateUsers     *bool
+	ID                         int64
+	CreatedAt                  *time.Time
+	UpdatedAt                  *time.Time
+	RegistrationDisabled       *bool
+	SocialsDisabled            *bool
+	FediverseLoginEnabled      *bool
+	AutoActivateUsers          *bool
+	ActivityPubEnabled         *bool
+	ActivityPubAuthorizedFetch bool
+	ActivityPubAllowlistMode   bool
+	InstanceName               string
+	InstanceDescription        string
 }
 
 type Equipment struct {
@@ -123,6 +171,8 @@ type Follower struct {
 	Approved           *bool
 	ApprovedAt         *time.Time
 	RejectedAt         *time.Time
+	FollowActivityID   *string
+	State              string
 }
 
 type GueJob struct {
@@ -205,50 +255,75 @@ type OauthClient struct {
 }
 
 type Profile struct {
-	ID              int64
-	CreatedAt       *time.Time
-	UpdatedAt       *time.Time
-	UserID          *int64
-	Local           *bool
-	Username        string
-	Domain          *string
-	DisplayName     string
-	Birthdate       *time.Time
-	Url             *string
-	InboxUrl        *string
-	OutboxUrl       *string
-	FollowersUrl    *string
-	AvatarRemoteUrl *string
-	PublicKey       *string
-	PrivateKey      *string
+	ID                        int64
+	CreatedAt                 *time.Time
+	UpdatedAt                 *time.Time
+	UserID                    *int64
+	Local                     *bool
+	Username                  string
+	Domain                    *string
+	DisplayName               string
+	Birthdate                 *time.Time
+	Url                       *string
+	InboxUrl                  *string
+	OutboxUrl                 *string
+	FollowersUrl              *string
+	AvatarRemoteUrl           *string
+	PublicKey                 *string
+	PrivateKey                *string
+	SharedInboxUrl            *string
+	FollowingUrl              *string
+	Summary                   string
+	KeyID                     *string
+	ManuallyApprovesFollowers bool
+	LastFetchedAt             *time.Time
+	PublicKeyFetchedAt        *time.Time
+	AvatarUpdatedAt           *time.Time
+}
+
+type ProfileAvatar struct {
+	ProfileID   int64
+	Content     []byte
+	ContentType string
+	UpdatedAt   time.Time
 }
 
 type RouteSegment struct {
-	ID            int64
-	CreatedAt     *time.Time
-	UpdatedAt     *time.Time
-	ProfileID     int64
-	Category      *string
-	Visibility    string
-	Description   *string
-	Difficulty    *string
-	GeoAddress    json.RawMessage
-	Name          string
-	Notes         *string
-	AddressString *string
-	Filename      *string
-	Points        interface{}
-	Content       []byte
-	Checksum      []byte
-	Center        json.RawMessage
-	TotalDistance *float64
-	MinElevation  *float64
-	MaxElevation  *float64
-	TotalUp       *float64
-	TotalDown     *float64
-	Bidirectional *bool
-	Circular      *bool
-	Dirty         *bool
+	ID                    int64
+	CreatedAt             *time.Time
+	UpdatedAt             *time.Time
+	ProfileID             int64
+	Category              *string
+	Visibility            string
+	Description           *string
+	Difficulty            *string
+	GeoAddress            json.RawMessage
+	Name                  string
+	Notes                 *string
+	AddressString         *string
+	Filename              *string
+	Points                interface{}
+	Content               []byte
+	Checksum              []byte
+	Center                json.RawMessage
+	TotalDistance         *float64
+	MinElevation          *float64
+	MaxElevation          *float64
+	TotalUp               *float64
+	TotalDown             *float64
+	Bidirectional         *bool
+	Circular              *bool
+	Dirty                 *bool
+	PublicUuid            uuid.UUID
+	IsRemote              bool
+	RemoteIri             *string
+	RemoteUrl             *string
+	ApStatusID            *int64
+	Subcategory           string
+	EstimatedDuration     float64
+	Tags                  []string
+	CoverImage            []byte
+	CoverImageContentType string
 }
 
 type RouteSegmentMatch struct {
@@ -268,29 +343,31 @@ type Session struct {
 }
 
 type User struct {
-	ID                       int64
-	CreatedAt                *time.Time
-	UpdatedAt                *time.Time
-	LastVersion              *string
-	PreferredUnits           json.RawMessage
-	Language                 *string
-	Theme                    *string
-	MapStyle                 *string
-	TotalsShow               *string
-	Tz                       *string
-	AutoImportDirectory      *string
-	DefaultWorkoutVisibility *string
-	StoreOriginalFile        *bool
-	DefaultMetricPreferences json.RawMessage
-	PreferFullDate           *bool
-	ApiActive                *bool
-	ActivityPub              *bool
-	Active                   *bool
-	Admin                    *bool
-	Email                    *string
-	Password                 *string
-	Salt                     string
-	ApiKey                   *string
+	ID                        int64
+	CreatedAt                 *time.Time
+	UpdatedAt                 *time.Time
+	LastVersion               *string
+	PreferredUnits            json.RawMessage
+	Language                  *string
+	Theme                     *string
+	MapStyle                  *string
+	TotalsShow                *string
+	Tz                        *string
+	AutoImportDirectory       *string
+	DefaultWorkoutVisibility  *string
+	StoreOriginalFile         *bool
+	DefaultMetricPreferences  json.RawMessage
+	PreferFullDate            *bool
+	ApiActive                 *bool
+	ActivityPub               *bool
+	Active                    *bool
+	Admin                     *bool
+	Email                     *string
+	Password                  *string
+	Salt                      string
+	ApiKey                    *string
+	ManuallyApprovesFollowers bool
+	Bio                       string
 }
 
 type UserIdentity struct {
@@ -356,6 +433,11 @@ type Workout struct {
 	ExtraMetrics      json.RawMessage
 	Locked            *bool
 	Dirty             *bool
+	IsRemote          bool
+	RemoteApStatusID  *int64
+	RemoteUrl         *string
+	RemoteFitUrl      *string
+	PublicUuid        uuid.UUID
 }
 
 type WorkoutAttachment struct {

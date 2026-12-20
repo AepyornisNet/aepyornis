@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"net/http"
 	"os"
 	"time"
 
@@ -194,6 +195,14 @@ func NewApp(v version.Version) *App {
 		logger:    newLogger(false),
 		rawLogger: newLogger(false),
 	}
+}
+
+func (a *App) Handler() http.Handler {
+	return a.echo
+}
+
+func (a *App) Injector() do.Injector {
+	return a.injector
 }
 
 func (a *App) createAdminUser(ctx context.Context, userRepo repository.User) error {

@@ -35,6 +35,22 @@ func (a *App) ValidateCookieAuthMiddleware(next echo.HandlerFunc) echo.HandlerFu
 	}
 }
 
+// OptionalCookieAuthMiddleware attaches user info from wt_access_token if present,
+// but allows unauthenticated requests to proceed as AnonymousUser.
+func (a *App) OptionalCookieAuthMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		if c.Request().Header.Get("Authorization") != "" || c.Request().URL.Query().Get("api-key") != "" {
+			return next(c)
+		}
+
+		if cookie, err := c.Cookie(controller.AccessTokenCookieName); err == nil && strings.TrimSpace(cookie.Value) != "" {
+			_ = a.authenticateAccessToken(c, cookie.Value)
+		}
+
+		return next(c)
+	}
+}
+
 // ValidateAPIKeyMiddleware validates the API key or JWT bearer token and attaches user info to the context.
 func (a *App) ValidateAPIKeyMiddleware(c *echo.Context, key string, source middleware.ExtractorSource) (bool, error) {
 	token := strings.TrimSpace(key)

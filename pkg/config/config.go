@@ -47,6 +47,11 @@ func (c *Config) Load() error {
 	viper.SetDefault("worker_delay_seconds", 60)
 	viper.SetDefault("auto_import_enabled", false)
 	viper.SetDefault("activity_pub_active", false)
+	viper.SetDefault("activity_pub_allow_private_ips", false)
+	viper.SetDefault("activity_pub_authorized_fetch", false)
+	viper.SetDefault("activity_pub_allowlist_mode", false)
+	viper.SetDefault("instance_name", "")
+	viper.SetDefault("instance_description", "")
 	viper.SetDefault("fediverse_login_enabled", false)
 	viper.SetDefault("auto_activate_users", false)
 	viper.SetDefault("access_token_ttl_minutes", 15)
@@ -84,6 +89,11 @@ func (c *Config) Load() error {
 		"worker_delay_seconds",
 		"auto_import_enabled",
 		"activity_pub_active",
+		"activity_pub_allow_private_ips",
+		"activity_pub_authorized_fetch",
+		"activity_pub_allowlist_mode",
+		"instance_name",
+		"instance_description",
 		"fediverse_login_enabled",
 		"auto_activate_users",
 		"access_token_ttl_minutes",

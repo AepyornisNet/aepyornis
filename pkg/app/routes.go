@@ -99,13 +99,27 @@ func (a *App) ConfigureWebserver() error {
 
 	a.injector = newInjector(a.pool, a.Config, &a.Version, a.sessionManager, a.logger, gc)
 
-	e.Use(session.LoadAndSave(a.sessionManager))
+	sessionMiddleware := session.LoadAndSave(a.sessionManager)
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		wrapped := sessionMiddleware(next)
+		return func(c *echo.Context) error {
+			p := c.Request().URL.Path
+			if strings.HasPrefix(p, "/.well-known/") || strings.HasPrefix(p, "/nodeinfo/") ||
+				strings.Contains(p, "/ap/") || strings.HasPrefix(p, "/api/v1/trail/") ||
+				strings.HasPrefix(p, "/api/v1/activitypub/") || strings.HasPrefix(p, "/api/v1/files/trails/") {
+				return next(c)
+			}
+			return wrapped(c)
+		}
+	})
 	e.Use(func(handlerFunc echo.HandlerFunc) echo.HandlerFunc {
 		return func(context *echo.Context) error {
 			a.setContext(context)
 			return handlerFunc(context)
 		}
 	})
+
+	a.registerWellKnownController(e)
 
 	publicGroup := e.Group(a.WebRoot())
 	publicGroup.GET("/health", func(c *echo.Context) error {
@@ -171,6 +185,22 @@ func (a *App) apiV2Routes(e *echo.Group) {
 	apiGroupPublic.GET("/legal/privacy/:lang", a.getPrivacyHandler)
 	a.registerHammerheadPublicController(apiGroupPublic)
 
+	apiGroupOptional := e.Group("/api/v2")
+	apiGroupOptional.Use(a.OptionalCookieAuthMiddleware)
+	apiGroupOptional.Use(middleware.KeyAuthWithConfig(middleware.KeyAuthConfig{
+		Validator: a.ValidateAPIKeyMiddleware,
+		KeyLookup: "query:api-key",
+		Skipper: func(ctx *echo.Context) bool {
+			return ctx.Request().URL.Query().Get("api-key") == ""
+		},
+	}))
+	apiGroupOptional.Use(middleware.KeyAuthWithConfig(middleware.KeyAuthConfig{
+		Validator: a.ValidateAPIKeyMiddleware,
+		Skipper: func(ctx *echo.Context) bool {
+			return ctx.Request().Header.Get("Authorization") == ""
+		},
+	}))
+
 	apiGroup := e.Group("/api/v2")
 	apiGroup.Use(a.ValidateCookieAuthMiddleware)
 
@@ -192,11 +222,11 @@ func (a *App) apiV2Routes(e *echo.Group) {
 
 	a.registerAuthController(apiGroupPublic, apiGroup)
 	a.registerOAuthController(e, apiGroup)
-	a.registerUserController(apiGroup)
+	a.registerUserController(apiGroupPublic, apiGroupOptional, apiGroup)
 	a.registerNotificationController(apiGroup)
-	a.registerWorkoutController(apiGroup)
+	a.registerWorkoutController(apiGroupOptional, apiGroup)
 	a.registerHeatmapController(apiGroup)
-	a.registerRouteSegmentController(apiGroup)
+	a.registerRouteSegmentController(apiGroupOptional, apiGroup)
 	a.registerMeasurementController(apiGroup)
 	a.registerEquipmentController(apiGroup)
 	a.registerStatisticsController(apiGroup)
@@ -239,18 +269,23 @@ func (a *App) apiV2LookupAddressHandler(c *echo.Context) error {
 func (a *App) apiV2AppInfoHandler(c *echo.Context) error {
 	resp := dto.Response[dto.AppInfoResponse]{
 		Results: dto.AppInfoResponse{
-			Version:               a.Version.PrettyVersion(),
-			VersionSha:            a.Version.Sha,
-			RegistrationDisabled:  a.Config.RegistrationDisabled,
-			SocialsDisabled:       a.Config.SocialsDisabled,
-			AutoImportEnabled:     a.Config.AutoImportEnabled,
-			ActivityPubActive:     a.Config.ActivityPubActive,
-			FediverseLoginEnabled: a.Config.FediverseLoginEnabled,
-			AutoActivateUsers:     a.Config.AutoActivateUsers,
-			OAuthIssuer:           do.MustInvoke[service.TokenService](a.injector).Issuer(),
-			NotificationProviders: a.Config.AvailableNotificationProviders(),
-			LegalNoticeLanguages:  getAvailableLanguages(a.Config.LegalNoticePath),
-			PrivacyLanguages:      getAvailableLanguages(a.Config.PrivacyPath),
+			Version:                    a.Version.PrettyVersion(),
+			VersionSha:                 a.Version.Sha,
+			RegistrationDisabled:       a.Config.RegistrationDisabled,
+			SocialsDisabled:            a.Config.SocialsDisabled,
+			AutoImportEnabled:          a.Config.AutoImportEnabled,
+			ActivityPubActive:          a.Config.IsActivityPubEnabled(),
+			ActivityPubEnabled:         a.Config.ActivityPubEnabled,
+			ActivityPubAuthorizedFetch: a.Config.ActivityPubAuthorizedFetch,
+			ActivityPubAllowlistMode:   a.Config.ActivityPubAllowlistMode,
+			InstanceName:               a.Config.InstanceName,
+			InstanceDescription:        a.Config.InstanceDescription,
+			FediverseLoginEnabled:      a.Config.FediverseLoginEnabled,
+			AutoActivateUsers:          a.Config.AutoActivateUsers,
+			OAuthIssuer:                do.MustInvoke[service.TokenService](a.injector).Issuer(),
+			NotificationProviders:      a.Config.AvailableNotificationProviders(),
+			LegalNoticeLanguages:       getAvailableLanguages(a.Config.LegalNoticePath),
+			PrivacyLanguages:           getAvailableLanguages(a.Config.PrivacyPath),
 		},
 	}
 

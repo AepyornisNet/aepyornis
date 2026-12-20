@@ -5,6 +5,7 @@ import { Api } from '../../../core/services/api';
 import { AppConfig } from '../../../core/services/app-config';
 import {
   defaultMetricPreferences,
+  FollowingEntry,
   FollowRequest,
   FullUserProfile,
   HammerheadConnectionStatus,
@@ -12,6 +13,7 @@ import {
   MetricPreferences,
   MetricVisibility,
   normalizeMetricPreferences,
+  ProfileBlock,
 } from '../../../core/types/user';
 import { TranslateService } from '@ngx-translate/core';
 import { ThemeService } from '../../../core/services/theme';
@@ -26,6 +28,7 @@ export class ProfileStore {
   public readonly profile = signal<FullUserProfile | null>(null);
   public readonly loading = signal(true);
   public readonly saving = signal(false);
+  public readonly uploadingAvatar = signal(false);
   public readonly error = signal<string | null>(null);
   public readonly successMessage = signal<string | null>(null);
   public readonly changingPassword = signal(false);
@@ -33,6 +36,21 @@ export class ProfileStore {
   public readonly followRequests = signal<FollowRequest[]>([]);
   public readonly loadingFollowRequests = signal(false);
   public readonly acceptingRequestIds = signal<Record<number, boolean>>({});
+  public readonly rejectingRequestIds = signal<Record<number, boolean>>({});
+  public readonly followers = signal<FollowRequest[]>([]);
+  public readonly loadingFollowers = signal(false);
+  public readonly followersSearch = signal('');
+  public readonly removingFollowerIds = signal<Record<number, boolean>>({});
+  public readonly following = signal<FollowingEntry[]>([]);
+  public readonly loadingFollowing = signal(false);
+  public readonly followingSearch = signal('');
+  public readonly blocks = signal<ProfileBlock[]>([]);
+  public readonly loadingBlocks = signal(false);
+  public readonly deletingBlockIds = signal<Record<number, boolean>>({});
+  public readonly creatingBlock = signal(false);
+  public readonly activityPubBio = signal('');
+  public readonly manuallyApprovesFollowers = signal(true);
+  public readonly savingActivityPub = signal(false);
   public readonly hammerheadConnection = signal<HammerheadConnectionStatus | null>(null);
   public readonly loadingHammerhead = signal(false);
   public readonly connectingHammerhead = signal(false);
@@ -52,7 +70,7 @@ export class ProfileStore {
     map_style: 'default',
     auto_import_directory: '',
     prefer_full_date: false,
-    default_workout_visibility: '' as '' | 'followers' | 'public',
+    default_workout_visibility: 'followers' as '' | 'followers' | 'public',
     preferred_units: {
       speed: 'km/h',
       distance: 'km',
@@ -132,10 +150,21 @@ export class ProfileStore {
       if (response?.results) {
         this.profile.set(response.results);
 
+        this.activityPubBio.set(response.results.bio || '');
+        this.manuallyApprovesFollowers.set(Boolean(response.results.manually_approves_followers));
+
         if (response.results.activity_pub) {
-          await this.loadFollowRequests();
+          await Promise.all([
+            this.loadFollowRequests(),
+            this.loadFollowers(),
+            this.loadFollowing(),
+            this.loadBlocks(),
+          ]);
         } else {
           this.followRequests.set([]);
+          this.followers.set([]);
+          this.following.set([]);
+          this.blocks.set([]);
         }
 
         this.profileModel.set({
@@ -149,8 +178,8 @@ export class ProfileStore {
           map_style: response.results.profile.map_style || 'default',
           auto_import_directory: response.results.profile.auto_import_directory || '',
           prefer_full_date: Boolean(response.results.profile.prefer_full_date),
-          default_workout_visibility: (response.results.profile.default_workout_visibility ||
-            '') as '' | 'followers' | 'public',
+          default_workout_visibility: (response.results.profile.default_workout_visibility ??
+            'followers') as '' | 'followers' | 'public',
           preferred_units: {
             speed: response.results.profile.preferred_units?.speed || 'km/h',
             distance: response.results.profile.preferred_units?.distance || 'km',
@@ -176,6 +205,50 @@ export class ProfileStore {
       );
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  public async uploadAvatar(file: File): Promise<void> {
+    this.uploadingAvatar.set(true);
+    this.error.set(null);
+    this.successMessage.set(null);
+
+    try {
+      const response = await firstValueFrom(this.api.uploadProfileAvatar(file));
+      if (response?.results) {
+        this.profile.set(response.results);
+        this.successMessage.set(this.translate.instant('Profile picture updated successfully'));
+      }
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to update profile picture: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.uploadingAvatar.set(false);
+    }
+  }
+
+  public async deleteAvatar(): Promise<void> {
+    this.uploadingAvatar.set(true);
+    this.error.set(null);
+    this.successMessage.set(null);
+
+    try {
+      const response = await firstValueFrom(this.api.deleteProfileAvatar());
+      if (response?.results) {
+        this.profile.set(response.results);
+        this.successMessage.set(this.translate.instant('Profile picture removed'));
+      }
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to remove profile picture: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.uploadingAvatar.set(false);
     }
   }
 
@@ -483,6 +556,183 @@ export class ProfileStore {
       );
     } finally {
       this.disconnectingHammerhead.set(false);
+    }
+  }
+
+  public async updateActivityPubSettings(enabled?: boolean): Promise<void> {
+    this.savingActivityPub.set(true);
+    this.error.set(null);
+    this.successMessage.set(null);
+
+    try {
+      const current = this.profile();
+      const response = await firstValueFrom(
+        this.api.updateActivityPubSettings({
+          activity_pub: enabled ?? current?.activity_pub ?? true,
+          manually_approves_followers: this.manuallyApprovesFollowers(),
+          bio: this.activityPubBio(),
+        }),
+      );
+      if (response?.results) {
+        this.successMessage.set(this.translate.instant('ActivityPub settings saved'));
+        await this.loadProfile();
+        setTimeout(() => this.successMessage.set(null), 3000);
+      }
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to update ActivityPub settings: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.savingActivityPub.set(false);
+    }
+  }
+
+  public async loadFollowers(q?: string): Promise<void> {
+    this.loadingFollowers.set(true);
+    try {
+      const query = q !== undefined ? q : this.followersSearch();
+      const response = await firstValueFrom(this.api.getFollowers({ q: query || undefined }));
+      this.followers.set(response?.results ?? []);
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to load followers: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.loadingFollowers.set(false);
+    }
+  }
+
+  public async removeFollower(follower: FollowRequest): Promise<void> {
+    this.removingFollowerIds.update((value) => ({ ...value, [follower.id]: true }));
+    try {
+      await firstValueFrom(this.api.removeFollower(follower.id));
+      this.followers.update((value) => value.filter((item) => item.id !== follower.id));
+      this.successMessage.set(this.translate.instant('Follower removed'));
+      setTimeout(() => this.successMessage.set(null), 3000);
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to remove follower: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.removingFollowerIds.update((value) => ({ ...value, [follower.id]: false }));
+    }
+  }
+
+  public async loadFollowing(q?: string): Promise<void> {
+    this.loadingFollowing.set(true);
+    try {
+      const query = q !== undefined ? q : this.followingSearch();
+      const response = await firstValueFrom(this.api.getFollowing({ q: query || undefined }));
+      this.following.set(response?.results ?? []);
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to load following: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.loadingFollowing.set(false);
+    }
+  }
+
+  public async unfollowEntry(entry: FollowingEntry): Promise<void> {
+    const handle = entry.profile?.handle || entry.profile?.username;
+    if (!handle) {
+      return;
+    }
+    try {
+      await firstValueFrom(this.api.unfollowUserByHandle(handle));
+      this.following.update((value) => value.filter((item) => item.id !== entry.id));
+      this.successMessage.set(this.translate.instant('Unfollowed user'));
+      setTimeout(() => this.successMessage.set(null), 3000);
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to unfollow user: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    }
+  }
+
+  public async loadBlocks(): Promise<void> {
+    this.loadingBlocks.set(true);
+    try {
+      const response = await firstValueFrom(this.api.getBlocks());
+      this.blocks.set(response?.results ?? []);
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to load blocked accounts: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.loadingBlocks.set(false);
+    }
+  }
+
+  public async createBlock(payload: {
+    profile_id?: number;
+    handle?: string;
+    block_type: 'block' | 'mute';
+  }): Promise<void> {
+    this.creatingBlock.set(true);
+    this.error.set(null);
+    try {
+      await firstValueFrom(this.api.createBlock(payload));
+      await Promise.all([this.loadBlocks(), this.loadFollowers(), this.loadFollowing()]);
+      this.successMessage.set(this.translate.instant('Moderation rule added'));
+      setTimeout(() => this.successMessage.set(null), 3000);
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to update moderation rule: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.creatingBlock.set(false);
+    }
+  }
+
+  public async deleteBlock(block: ProfileBlock): Promise<void> {
+    this.deletingBlockIds.update((value) => ({ ...value, [block.id]: true }));
+    try {
+      await firstValueFrom(this.api.deleteBlock(block.id));
+      this.blocks.update((value) => value.filter((item) => item.id !== block.id));
+      this.successMessage.set(this.translate.instant('Moderation rule removed'));
+      setTimeout(() => this.successMessage.set(null), 3000);
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to remove moderation rule: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.deletingBlockIds.update((value) => ({ ...value, [block.id]: false }));
+    }
+  }
+
+  public async rejectFollowRequest(request: FollowRequest): Promise<void> {
+    this.rejectingRequestIds.update((value) => ({ ...value, [request.id]: true }));
+
+    try {
+      await firstValueFrom(this.api.rejectFollowRequest(request.id));
+      this.followRequests.update((value) => value.filter((item) => item.id !== request.id));
+      this.successMessage.set(this.translate.instant('Follow request rejected'));
+      setTimeout(() => this.successMessage.set(null), 3000);
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to reject follow request: {{message}}', {
+          message: this.errorMessage(err),
+        }),
+      );
+    } finally {
+      this.rejectingRequestIds.update((value) => ({ ...value, [request.id]: false }));
     }
   }
 

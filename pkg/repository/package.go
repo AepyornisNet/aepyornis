@@ -6,6 +6,7 @@ import (
 
 var Package = do.Package(
 	do.Lazy(NewAdmin),
+	do.Lazy(NewAPModeration),
 	do.Lazy(NewAPStatus),
 	do.Lazy(NewAPOutbox),
 	do.Lazy(NewAPStatusDelivery),

@@ -26,7 +26,7 @@
             <h5 class="mb-0">{{ 'Use a file' | translate }}</h5>
           </div>
           <div class="card-body">
-            <form [formRoot]="fileUploadSignalForm" (ngSubmit)="submitFileUpload()">
+            <form [formRoot]="fileUploadSignalForm">
               <app-file-upload-list
                 accept=".fit,.ftb,.gpx,.tcx,.zip"
                 [disabled]="loading()"
@@ -137,7 +137,7 @@
           </h5>
         </div>
         <div class="card-body">
-          <form [formRoot]="manualSignalForm" (ngSubmit)="submitManualWorkout()">
+          <form [formRoot]="manualSignalForm">
             <div class="mb-3">
               <label class="form-label" for="workout-type">{{ 'Workout type' | translate }}</label>
               <select

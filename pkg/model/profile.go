@@ -8,7 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path"
+	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -25,21 +28,29 @@ type Profile struct {
 
 	Local bool `json:"local"` // Whether the profile belongs to a user from this instance
 
-	Username        string  `gorm:"not null;type:varchar(128);uniqueIndex:idx_profiles_username_domain,priority:1" json:"username"` // The user's username
-	Domain          *string `gorm:"type:varchar(255);uniqueIndex:idx_profiles_username_domain,priority:2" json:"domain,omitempty"`  // The profile domain for remote accounts
-	DisplayName     string  `gorm:"type:varchar(64);not null" json:"display_name"`                                                  // The user's name
-	Birthdate       *Date   `json:"birthdate,omitempty"`                                                                            // The user's birthdate
-	URL             *string `gorm:"type:text;uniqueIndex" json:"url,omitempty"`
-	InboxURL        *string `gorm:"type:text" json:"inbox_url,omitempty"`
-	OutboxURL       *string `gorm:"type:text" json:"outbox_url,omitempty"`
-	FollowersURL    *string `gorm:"type:text" json:"followers_url,omitempty"`
-	AvatarRemoteURL *string `gorm:"type:text" json:"avatar_remote_url,omitempty"`
+	Username        string     `gorm:"not null;type:varchar(128);uniqueIndex:idx_profiles_username_domain,priority:1" json:"username"` // The user's username
+	Domain          *string    `gorm:"type:varchar(255);uniqueIndex:idx_profiles_username_domain,priority:2" json:"domain,omitempty"`  // The profile domain for remote accounts
+	DisplayName     string     `gorm:"type:varchar(64);not null" json:"display_name"`                                                  // The user's name
+	Birthdate       *Date      `json:"birthdate,omitempty"`                                                                            // The user's birthdate
+	URL             *string    `json:"url,omitempty"`
+	InboxURL        *string    `json:"inbox_url,omitempty"`
+	OutboxURL       *string    `json:"outbox_url,omitempty"`
+	FollowersURL    *string    `json:"followers_url,omitempty"`
+	SharedInboxURL  *string    `json:"shared_inbox_url,omitempty"`
+	FollowingURL    *string    `json:"following_url,omitempty"`
+	Summary         string     `json:"summary"`
+	AvatarRemoteURL *string    `json:"avatar_remote_url,omitempty"`
+	AvatarUpdatedAt *time.Time `json:"avatar_updated_at,omitempty"`
 
-	Workouts  []Workout   `gorm:"constraint:OnDelete:CASCADE" json:"-"` // The profiles's workouts
-	Equipment []Equipment `gorm:"constraint:OnDelete:CASCADE" json:"-"` // The profiles's equipment
+	Workouts  []Workout   `json:"-"` // The profiles's workouts
+	Equipment []Equipment `json:"-"` // The profiles's equipment
 
-	PublicKey  string `gorm:"type:text"` // The user's public key for ActivityPub federation
-	PrivateKey string `gorm:"type:text"` // The user's private key for ActivityPub federation
+	PublicKey                 string     `json:"-"` // The user's public key for ActivityPub federation
+	PrivateKey                string     `json:"-"` // The user's private key for ActivityPub federation
+	KeyID                     *string    `json:"key_id,omitempty"`
+	ManuallyApprovesFollowers bool       `json:"manually_approves_followers"`
+	LastFetchedAt             *time.Time `json:"last_fetched_at,omitempty"`
+	PublicKeyFetchedAt        *time.Time `json:"public_key_fetched_at,omitempty"`
 }
 
 // Normalize normalizes locality, domain, and remote ActivityPub URLs on the profile.
@@ -105,6 +116,8 @@ func (p *Profile) normalizeRemoteFields() {
 		p.InboxURL = nil
 		p.OutboxURL = nil
 		p.FollowersURL = nil
+		p.SharedInboxURL = nil
+		p.FollowingURL = nil
 		p.AvatarRemoteURL = nil
 		return
 	}
@@ -113,28 +126,32 @@ func (p *Profile) normalizeRemoteFields() {
 	p.InboxURL = normalizeOptionalString(p.InboxURL)
 	p.OutboxURL = normalizeOptionalString(p.OutboxURL)
 	p.FollowersURL = normalizeOptionalString(p.FollowersURL)
+	p.SharedInboxURL = normalizeOptionalString(p.SharedInboxURL)
+	p.FollowingURL = normalizeOptionalString(p.FollowingURL)
 	p.AvatarRemoteURL = normalizeOptionalString(p.AvatarRemoteURL)
+	p.KeyID = normalizeOptionalString(p.KeyID)
+	p.Username = strings.TrimSpace(p.Username)
 
-	if p.URL == nil && p.Domain != nil && strings.TrimSpace(p.Username) != "" {
-		u := fmt.Sprintf("https://%s/ap/users/%s", strings.TrimSpace(*p.Domain), strings.TrimSpace(p.Username))
-		p.URL = &u
+	if p.Username == "" && p.URL != nil {
+		p.Username = deriveUsernameFromURL(*p.URL)
 	}
+}
 
-	if p.URL != nil {
-		base := strings.TrimRight(*p.URL, "/")
-		if p.InboxURL == nil {
-			inbox := base + "/inbox"
-			p.InboxURL = &inbox
-		}
-		if p.OutboxURL == nil {
-			outbox := base + "/outbox"
-			p.OutboxURL = &outbox
-		}
-		if p.FollowersURL == nil {
-			followers := base + "/followers"
-			p.FollowersURL = &followers
-		}
+func deriveUsernameFromURL(rawURL string) string {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return ""
 	}
+	trimmedPath := strings.TrimRight(parsed.Path, "/")
+	if trimmedPath == "" {
+		return strings.TrimSpace(parsed.Host)
+	}
+	seg := strings.TrimSpace(path.Base(trimmedPath))
+	seg = strings.TrimPrefix(seg, "@")
+	if seg == "" || seg == "." || seg == "/" {
+		return strings.TrimSpace(parsed.Host)
+	}
+	return seg
 }
 
 func normalizeOptionalString(value *string) *string {
@@ -163,6 +180,32 @@ func (p *Profile) ActorURL() string {
 		return fmt.Sprintf("https://%s/ap/users/%s", strings.TrimSpace(*p.Domain), strings.TrimSpace(p.Username))
 	}
 
+	return ""
+}
+
+// LocalAvatarPath returns the relative API path for a local profile's uploaded avatar.
+func (p *Profile) LocalAvatarPath() string {
+	if p == nil || !p.IsLocal() || p.AvatarUpdatedAt == nil {
+		return ""
+	}
+	username := strings.TrimSpace(p.Username)
+	if username == "" {
+		return ""
+	}
+	return "/api/v2/users/" + url.PathEscape(username) + "/avatar?v=" + strconv.FormatInt(p.AvatarUpdatedAt.UTC().Unix(), 10)
+}
+
+// EffectiveAvatarURL returns the best available avatar URL for local or remote profiles.
+func (p *Profile) EffectiveAvatarURL() string {
+	if p == nil {
+		return ""
+	}
+	if localPath := p.LocalAvatarPath(); localPath != "" {
+		return localPath
+	}
+	if p.AvatarRemoteURL != nil {
+		return strings.TrimSpace(*p.AvatarRemoteURL)
+	}
 	return ""
 }
 
@@ -204,12 +247,30 @@ func mergeRemoteProfile(existing, incoming *Profile) {
 	if strings.TrimSpace(incoming.DisplayName) != "" {
 		existing.DisplayName = strings.TrimSpace(incoming.DisplayName)
 	}
+	if strings.TrimSpace(incoming.Summary) != "" {
+		existing.Summary = incoming.Summary
+	}
+	if strings.TrimSpace(incoming.PublicKey) != "" {
+		existing.PublicKey = incoming.PublicKey
+	}
+	existing.ManuallyApprovesFollowers = incoming.ManuallyApprovesFollowers
 	mergeOptionalString(&existing.Domain, incoming.Domain)
 	mergeOptionalString(&existing.URL, incoming.URL)
 	mergeOptionalString(&existing.InboxURL, incoming.InboxURL)
 	mergeOptionalString(&existing.OutboxURL, incoming.OutboxURL)
 	mergeOptionalString(&existing.FollowersURL, incoming.FollowersURL)
+	mergeOptionalString(&existing.SharedInboxURL, incoming.SharedInboxURL)
+	mergeOptionalString(&existing.FollowingURL, incoming.FollowingURL)
 	mergeOptionalString(&existing.AvatarRemoteURL, incoming.AvatarRemoteURL)
+	mergeOptionalString(&existing.KeyID, incoming.KeyID)
+	if incoming.LastFetchedAt != nil {
+		t := *incoming.LastFetchedAt
+		existing.LastFetchedAt = &t
+	}
+	if incoming.PublicKeyFetchedAt != nil {
+		t := *incoming.PublicKeyFetchedAt
+		existing.PublicKeyFetchedAt = &t
+	}
 }
 
 func mergeOptionalString(dst **string, src *string) {

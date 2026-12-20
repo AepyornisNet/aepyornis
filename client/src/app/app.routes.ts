@@ -37,11 +37,10 @@ export const routes: Routes = [
       import('./layouts/authenticated-layout/authenticated-layout').then(
         (m) => m.AuthenticatedLayout,
       ),
-    canActivate: [authGuard],
     children: [
       {
         path: 'feed',
-        canActivate: [feedGuard],
+        canActivate: [authGuard, feedGuard],
         loadComponent: () => import('./features/feed/pages/feed/feed').then((m) => m.Feed),
       },
       {
@@ -51,11 +50,13 @@ export const routes: Routes = [
       },
       {
         path: 'profile',
+        canActivate: [authGuard],
         loadComponent: () =>
           import('./features/profile/pages/user-profile/user-profile').then((m) => m.UserProfile),
       },
       {
         path: 'profiles',
+        canActivate: [authGuard],
         loadComponent: () =>
           import('./features/profile/pages/search/search').then((m) => m.ProfileSearchPage),
       },
@@ -64,11 +65,13 @@ export const routes: Routes = [
         children: [
           {
             path: '',
+            canActivate: [authGuard],
             loadComponent: () =>
               import('./features/workouts/pages/list/workouts').then((m) => m.Workouts),
           },
           {
             path: 'add',
+            canActivate: [authGuard],
             loadComponent: () =>
               import('./features/workouts/pages/create/workout-create').then(
                 (m) => m.WorkoutCreate,
@@ -83,6 +86,7 @@ export const routes: Routes = [
           },
           {
             path: ':id/edit',
+            canActivate: [authGuard],
             loadComponent: () =>
               import('./features/workouts/pages/create/workout-create').then(
                 (m) => m.WorkoutCreate,
@@ -90,6 +94,7 @@ export const routes: Routes = [
           },
           {
             path: ':id/create-route-segment',
+            canActivate: [authGuard],
             loadComponent: () =>
               import('./features/route-segments/pages/create-workout/create-workout-route-segment').then(
                 (m) => m.CreateWorkoutRouteSegmentPage,
@@ -99,6 +104,7 @@ export const routes: Routes = [
       },
       {
         path: 'measurements',
+        canActivate: [authGuard],
         loadComponent: () =>
           import('./features/measurements/pages/measurements/measurements').then(
             (m) => m.Measurements,
@@ -106,11 +112,13 @@ export const routes: Routes = [
       },
       {
         path: 'statistics',
+        canActivate: [authGuard],
         loadComponent: () =>
           import('./features/statistics/pages/statistics/statistics').then((m) => m.Statistics),
       },
       {
         path: 'statistics/records/climbs/:workoutType',
+        canActivate: [authGuard],
         loadComponent: () =>
           import('./features/statistics/pages/climb-ranking/climb-ranking').then(
             (m) => m.ClimbRankingPage,
@@ -118,6 +126,7 @@ export const routes: Routes = [
       },
       {
         path: 'statistics/records/:workoutType/:label',
+        canActivate: [authGuard],
         loadComponent: () =>
           import('./features/statistics/pages/records-ranking/records-ranking').then(
             (m) => m.RecordsRankingPage,
@@ -125,11 +134,13 @@ export const routes: Routes = [
       },
       {
         path: 'statistics/records',
+        canActivate: [authGuard],
         loadComponent: () =>
           import('./features/statistics/pages/records/records').then((m) => m.StatisticsRecords),
       },
       {
         path: 'heatmap',
+        canActivate: [authGuard],
         loadComponent: () =>
           import('./features/statistics/pages/heatmap/heatmap').then((m) => m.Heatmap),
       },
@@ -145,6 +156,7 @@ export const routes: Routes = [
           },
           {
             path: 'create',
+            canActivate: [authGuard],
             loadComponent: () =>
               import('./features/route-segments/pages/create/create-route-segment').then(
                 (m) => m.CreateRouteSegmentPage,
@@ -168,6 +180,7 @@ export const routes: Routes = [
       },
       {
         path: 'profile/settings',
+        canActivate: [authGuard],
         loadComponent: () =>
           import('./features/profile/pages/profile/profile').then((m) => m.Profile),
         children: [
@@ -250,6 +263,13 @@ export const routes: Routes = [
               ),
           },
           {
+            path: 'federation',
+            loadComponent: () =>
+              import('./features/admin/pages/federation/federation').then(
+                (m) => m.AdminFederationPage,
+              ),
+          },
+          {
             path: 'security',
             loadComponent: () =>
               import('./features/admin/pages/security/security').then((m) => m.AdminSecurityPage),
@@ -271,6 +291,7 @@ export const routes: Routes = [
       },
       {
         path: 'equipment',
+        canActivate: [authGuard],
         children: [
           {
             path: '',

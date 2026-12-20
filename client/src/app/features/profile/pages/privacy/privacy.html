@@ -210,22 +210,81 @@
 
 @if (store.appConfig.isActivityPubAvailable()) {
   <div class="card shadow-sm mb-4">
-    <div class="card-header">
+    <div class="card-header d-flex justify-content-between align-items-center">
       <h3 class="h5 mb-0">{{ 'Activity pub' | translate }}</h3>
+      @if (store.profile()?.activity_pub) {
+        <span class="badge text-bg-success">{{ 'Enabled' | translate }}</span>
+      } @else {
+        <span class="badge text-bg-secondary">{{ 'Disabled' | translate }}</span>
+      }
     </div>
     <div class="card-body">
-      @if (!store.profile()!.activity_pub) {
+      @if (!store.profile()?.activity_pub) {
         <div class="d-flex align-items-center justify-content-between gap-3">
           <p class="small text-muted mb-0">
-            {{ 'It cannot be disabled afterwards.' | translate }}
+            {{
+              'Enable ActivityPub federation to follow athletes and share workouts across instances.'
+                | translate
+            }}
           </p>
-          <button class="btn btn-primary" type="button" (click)="store.enableActivityPub()">
+          <button
+            class="btn btn-primary"
+            type="button"
+            [disabled]="store.savingActivityPub()"
+            (click)="store.updateActivityPubSettings(true)"
+          >
             {{ 'Enable' | translate }}
           </button>
         </div>
       } @else {
-        <div class="small text-success">
-          {{ 'ActivityPub is enabled for this account' | translate }}
+        <div class="mb-3">
+          <div class="form-check form-switch">
+            <input
+              class="form-check-input"
+              id="manually_approves_followers"
+              type="checkbox"
+              [ngModel]="store.manuallyApprovesFollowers()"
+              [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="store.manuallyApprovesFollowers.set($event)"
+            />
+            <label class="form-check-label" for="manually_approves_followers">
+              {{ 'Manually approve follow requests' | translate }}
+            </label>
+          </div>
+          <div class="form-text">
+            {{ 'When enabled, new followers remain pending until you approve them.' | translate }}
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label" for="activitypub_bio">{{ 'Federation bio' | translate }}</label>
+          <textarea
+            class="form-control"
+            id="activitypub_bio"
+            rows="3"
+            [ngModel]="store.activityPubBio()"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="store.activityPubBio.set($event)"
+          ></textarea>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 justify-content-between">
+          <button
+            class="btn btn-primary"
+            type="button"
+            [disabled]="store.savingActivityPub()"
+            (click)="store.updateActivityPubSettings(true)"
+          >
+            {{ 'Save ActivityPub settings' | translate }}
+          </button>
+          <button
+            class="btn btn-outline-danger"
+            type="button"
+            [disabled]="store.savingActivityPub()"
+            (click)="store.updateActivityPubSettings(false)"
+          >
+            {{ 'Disable ActivityPub' | translate }}
+          </button>
         </div>
       }
     </div>

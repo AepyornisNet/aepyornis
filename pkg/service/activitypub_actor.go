@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/AepyornisNet/aepyornis/pkg/aputil"
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	vocab "github.com/go-ap/activitypub"
@@ -63,11 +63,11 @@ func (s *activityPubActorService) ActorURL(profile *model.Profile) (string, erro
 		return "", errors.New("local host is not configured")
 	}
 
-	return aputil.LocalActorURL(aputil.LocalActorURLConfig{
+	return activitypub.OriginConfig{
 		Host:           s.cfg.Host,
 		WebRoot:        s.cfg.WebRoot,
 		FallbackScheme: "https",
-	}, username), nil
+	}.LocalActorIRI(username), nil
 }
 
 func (s *activityPubActorService) MainKeyID(profile *model.Profile) (string, error) {

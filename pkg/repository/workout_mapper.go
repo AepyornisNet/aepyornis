@@ -28,6 +28,7 @@ func mapWorkoutFromSQLC(row sqlc.Workout) *model.Workout {
 			CreatedAt: derefTime(row.CreatedAt),
 			UpdatedAt: derefTime(row.UpdatedAt),
 		},
+		PublicUUID:        row.PublicUuid,
 		ProfileID:         int64ToUint64(row.ProfileID),
 		Date:              row.Date,
 		DateEnd:           derefTime(row.DateEnd),
@@ -50,6 +51,10 @@ func mapWorkoutFromSQLC(row sqlc.Workout) *model.Workout {
 		ExtraMetrics:      extraMetrics,
 		Locked:            derefBool(row.Locked),
 		Dirty:             derefBool(row.Dirty),
+		IsRemote:          row.IsRemote,
+		RemoteAPStatusID:  int64PtrToUint64Ptr(row.RemoteApStatusID),
+		RemoteURL:         derefString(row.RemoteUrl),
+		RemoteFitURL:      derefString(row.RemoteFitUrl),
 	}
 }
 

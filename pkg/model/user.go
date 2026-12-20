@@ -50,9 +50,11 @@ type UserData struct {
 	PreferFullDate           bool              `json:"prefer_full_date"` // Whether to show full dates in the workout details
 	APIActive                bool              `json:"api_active"`       // Whether the user's API key is active
 
-	ActivityPub bool `json:"activity_pub"` // Whether the user has enabled ActivityPub federation
-	Active      bool `json:"active"`       // Whether the user is active
-	Admin       bool `json:"admin"`        // Whether the user is an admin
+	ActivityPub               bool   `json:"activity_pub"`                // Whether the user has enabled ActivityPub federation
+	ManuallyApprovesFollowers bool   `json:"manually_approves_followers"` // Whether follow requests require manual approval
+	Bio                       string `json:"bio"`                         // User's public ActivityPub bio/summary
+	Active                    bool   `json:"active"`                      // Whether the user is active
+	Admin                     bool   `json:"admin"`                       // Whether the user is an admin
 }
 
 type User struct {
@@ -270,9 +272,11 @@ func (u *User) ResetDefaults() {
 	u.PreferredUnits.ElevationRaw = "m"
 	u.PreferredUnits.WeightRaw = "kg"
 	u.PreferredUnits.HeightRaw = "cm"
-	u.DefaultWorkoutVisibility = WorkoutVisibilityPrivate
+	u.DefaultWorkoutVisibility = WorkoutVisibilityFollowers
 	u.StoreOriginalFile = true
 	u.DefaultMetricPreferences = DefaultMetricPreferences()
+	u.ManuallyApprovesFollowers = true
+	u.Profile.ManuallyApprovesFollowers = true
 }
 
 func (u *User) EffectiveDefaultMetricPreferences() MetricPreferences {
@@ -284,7 +288,7 @@ func (u *User) EffectiveDefaultMetricPreferences() MetricPreferences {
 
 func (u *User) EffectiveDefaultWorkoutVisibility() WorkoutVisibility {
 	if u == nil || !u.DefaultWorkoutVisibility.IsValid() {
-		return WorkoutVisibilityPrivate
+		return WorkoutVisibilityFollowers
 	}
 
 	return u.DefaultWorkoutVisibility

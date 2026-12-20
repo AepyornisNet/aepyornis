@@ -32,8 +32,10 @@ WHERE profile_id = $1 AND workout_id = $2;
 -- name: GetOutboxEntryForWorkout :one
 SELECT s.*
 FROM ap_statuses s
-JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
-WHERE ow.workout_id = $1
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
+WHERE COALESCE(s.workout_id, ow.workout_id) = sqlc.arg('workout_id')::bigint
+  AND s.status_type = 'workout'
+  AND s.deleted_at IS NULL
 ORDER BY s.id ASC
 LIMIT 1;
 
@@ -49,6 +51,7 @@ SELECT COUNT(*)::bigint
 FROM ap_statuses s
 WHERE s.profile_id = sqlc.arg('owner_profile_id')
   AND s.origin = 'local'
+  AND s.deleted_at IS NULL
   AND (
       sqlc.arg('owner_profile_id')::bigint = sqlc.arg('viewer_profile_id')::bigint
       OR COALESCE(s."to", '[]'::jsonb) @> '["https://www.w3.org/ns/activitystreams#Public"]'::jsonb
@@ -85,6 +88,7 @@ SELECT s.*
 FROM ap_statuses s
 WHERE s.profile_id = sqlc.arg('owner_profile_id')
   AND s.origin = 'local'
+  AND s.deleted_at IS NULL
   AND (
       sqlc.arg('owner_profile_id')::bigint = sqlc.arg('viewer_profile_id')::bigint
       OR COALESCE(s."to", '[]'::jsonb) @> '["https://www.w3.org/ns/activitystreams#Public"]'::jsonb
@@ -120,7 +124,7 @@ LIMIT sqlc.arg('limit_rows') OFFSET sqlc.arg('offset_rows');
 
 -- name: GetOutboxEntryByUUIDAndProfile :one
 SELECT * FROM ap_statuses
-WHERE public_uuid = $1 AND profile_id = $2 AND origin = 'local';
+WHERE public_uuid = $1 AND profile_id = $2 AND origin = 'local' AND deleted_at IS NULL;
 
 -- name: GetAPStatusWorkoutByID :one
 SELECT * FROM ap_outbox_workout

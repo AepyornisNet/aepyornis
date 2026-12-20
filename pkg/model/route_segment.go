@@ -1,12 +1,15 @@
 package model
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"errors"
+	"math"
 	"path/filepath"
 	"strings"
 
 	"github.com/codingsince1985/geo-golang"
+	"github.com/google/uuid"
 	"github.com/restayway/gogis"
 	"github.com/tkrajina/gpxgo/gpx"
 )
@@ -82,6 +85,17 @@ type RouteSegment struct {
 	Circular      bool    `json:"circular"`      // Whether the route segment is circular
 
 	Dirty bool `json:"dirty"` // Whether the route segment should be recalculated
+
+	PublicUUID            uuid.UUID `json:"public_uuid"`
+	IsRemote              bool      `json:"is_remote"`
+	RemoteIRI             string    `json:"remote_iri,omitempty"`
+	RemoteURL             string    `json:"remote_url,omitempty"`
+	APStatusID            *uint64   `json:"ap_status_id,omitempty"`
+	Subcategory           string    `json:"subcategory"`
+	EstimatedDuration     float64   `json:"estimated_duration"`
+	Tags                  []string  `json:"tags"`
+	CoverImage            []byte    `json:"-"`
+	CoverImageContentType string    `json:"cover_image_content_type,omitempty"`
 }
 
 func (rs *RouteSegment) HasFile() bool {
@@ -100,6 +114,7 @@ func NewRouteSegment(notes string, filename string, content []byte) (*RouteSegme
 		Notes:      notes,
 		Visibility: WorkoutVisibilityPublic,
 		Dirty:      true,
+		PublicUUID: uuid.New(),
 
 		Content:  content,
 		Checksum: h.Sum(nil),
@@ -193,7 +208,95 @@ func (rs *RouteSegment) UpdateFromContent() error {
 		rs.Circular = PointDistance(first, last) <= MaxDeltaMeter
 	}
 
+	if rs.PublicUUID == uuid.Nil {
+		rs.PublicUUID = uuid.New()
+	}
+
+	if rs.EstimatedDuration <= 0 {
+		rs.EstimatedDuration = EstimateDurationMinutes(rs, rs.Content)
+	}
+
 	return nil
+}
+
+type RouteSegmentProfilePoint struct {
+	Lat       float64
+	Lng       float64
+	Elevation float64
+	Distance  float64
+}
+
+// ExtractElevationProfile parses GPX content into per-point lat/lng/elevation/cumulative distance (meters).
+func ExtractElevationProfile(content []byte) []RouteSegmentProfilePoint {
+	if len(content) == 0 {
+		return nil
+	}
+	parsed, err := gpx.Parse(bytes.NewReader(content))
+	if err != nil || parsed == nil {
+		return nil
+	}
+
+	var rawPts []gpx.GPXPoint
+	for _, tr := range parsed.Tracks {
+		for _, seg := range tr.Segments {
+			rawPts = append(rawPts, seg.Points...)
+		}
+	}
+	if len(rawPts) == 0 {
+		for _, rt := range parsed.Routes {
+			rawPts = append(rawPts, rt.Points...)
+		}
+	}
+	if len(rawPts) == 0 {
+		return nil
+	}
+
+	out := make([]RouteSegmentProfilePoint, 0, len(rawPts))
+	cumDist := 0.0
+	for i, pt := range rawPts {
+		if i > 0 {
+			cumDist += PointDistance(
+				gogis.Point{Lat: rawPts[i-1].Latitude, Lng: rawPts[i-1].Longitude},
+				gogis.Point{Lat: pt.Latitude, Lng: pt.Longitude},
+			)
+		}
+		ele := 0.0
+		if pt.Elevation.NotNull() {
+			ele = pt.Elevation.Value()
+		}
+		out = append(out, RouteSegmentProfilePoint{
+			Lat:       pt.Latitude,
+			Lng:       pt.Longitude,
+			Elevation: ele,
+			Distance:  math.Round(cumDist*100) / 100,
+		})
+	}
+	return out
+}
+
+// EstimateDurationMinutes estimates route segment duration in minutes from GPX timestamps or Naismith's rule.
+func EstimateDurationMinutes(rs *RouteSegment, content []byte) float64 {
+	if len(content) > 0 {
+		if parsed, err := gpx.Parse(bytes.NewReader(content)); err == nil && parsed != nil {
+			tb := parsed.TimeBounds()
+			if !tb.StartTime.IsZero() && tb.EndTime.After(tb.StartTime) {
+				return math.Round(tb.EndTime.Sub(tb.StartTime).Minutes()*10) / 10
+			}
+		}
+	}
+	if rs == nil || rs.TotalDistance <= 0 {
+		return 0
+	}
+	speedKmh := 4.5
+	switch strings.ToLower(strings.TrimSpace(rs.Category)) {
+	case "running":
+		speedKmh = 9.0
+	case "cycling", "e-biking":
+		speedKmh = 18.0
+	}
+	// Naismith-style climbing penalty: +1 minute per 10m of ascent
+	mins := (rs.TotalDistance/1000.0)/speedKmh*60.0 + rs.TotalUp/10.0
+	return math.Round(mins*10) / 10
 }
 
 func (rs *RouteSegment) Address() string {

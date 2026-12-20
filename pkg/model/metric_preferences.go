@@ -53,9 +53,13 @@ type MetricPreferences map[MetricKey]MetricPreference
 func DefaultMetricPreferences() MetricPreferences {
 	prefs := make(MetricPreferences, len(allMetricKeys))
 	for _, k := range allMetricKeys {
+		vis := WorkoutVisibilityPublic
+		if k == MetricHeartRate || k == MetricRespirationRate {
+			vis = WorkoutVisibilityPrivate
+		}
 		prefs[k] = MetricPreference{
 			Store:      true,
-			Visibility: WorkoutVisibilityPublic,
+			Visibility: vis,
 		}
 	}
 	return prefs
@@ -70,7 +74,7 @@ func (mp MetricPreferences) Normalize() MetricPreferences {
 		}
 		vis := v.Visibility
 		if !vis.IsValid() {
-			vis = WorkoutVisibilityPublic
+			vis = out[k].Visibility
 		}
 		out[k] = MetricPreference{
 			Store:      v.Store,

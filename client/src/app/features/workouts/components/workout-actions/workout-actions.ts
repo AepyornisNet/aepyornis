@@ -80,6 +80,28 @@ export class WorkoutActions {
     this.router.navigate(['/workouts', this.workout().id, 'edit']);
   }
 
+  public republish(): void {
+    if (this.isProcessing() || this.workout().is_remote) {
+      return;
+    }
+
+    this.isProcessing.set(true);
+    this.errorMessage.set(null);
+
+    this.api.republishWorkout(this.workout().id).subscribe({
+      next: (response) => {
+        this.isProcessing.set(false);
+        this.successMessage.set(response.results.message);
+        setTimeout(() => this.successMessage.set(null), 3000);
+      },
+      error: (err) => {
+        this.isProcessing.set(false);
+        this.errorMessage.set('Failed to republish: ' + (err.error?.errors?.[0] || err.message));
+        setTimeout(() => this.errorMessage.set(null), 5000);
+      },
+    });
+  }
+
   public refresh(): void {
     if (this.isProcessing() || !this.workout().has_file) {
       return;

@@ -2,17 +2,21 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
+	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/version"
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 )
@@ -23,11 +27,13 @@ type AdminController interface {
 	GetUser(c *echo.Context) error
 	CreateUser(c *echo.Context) error
 	UpdateUser(c *echo.Context) error
+	RotateUserAPKey(c *echo.Context) error
 	DeleteUser(c *echo.Context) error
 	RevokeUserSessions(c *echo.Context) error
 	GetOAuthClients(c *echo.Context) error
 	DeleteOAuthClient(c *echo.Context) error
 	CleanupFailedJobs(c *echo.Context) error
+	RequeueFailedJobs(c *echo.Context) error
 	GetSecurityStatus(c *echo.Context) error
 	LogoutAllUsers(c *echo.Context) error
 	UpdateConfig(c *echo.Context) error
@@ -40,10 +46,18 @@ type adminController struct {
 	configRepo         repository.Config
 	sessionRepo        repository.AuthSession
 	userRepo           repository.User
+	profileRepo        repository.Profile
+	followerRepo       repository.Follower
+	deliveryRepo       repository.APStatusDelivery
+	deliverySvc        service.ActivityPubDeliveryService
 	version            *version.Version
 }
 
 func NewAdminController(injector do.Injector, resetConfiguration func(ctx context.Context) error) AdminController {
+	profileRepo, _ := do.Invoke[repository.Profile](injector)
+	followerRepo, _ := do.Invoke[repository.Follower](injector)
+	deliveryRepo, _ := do.Invoke[repository.APStatusDelivery](injector)
+	deliverySvc, _ := do.Invoke[service.ActivityPubDeliveryService](injector)
 	return &adminController{
 		cfg:                do.MustInvoke[*config.Config](injector),
 		resetConfiguration: resetConfiguration,
@@ -51,6 +65,10 @@ func NewAdminController(injector do.Injector, resetConfiguration func(ctx contex
 		configRepo:         do.MustInvoke[repository.Config](injector),
 		sessionRepo:        do.MustInvoke[repository.AuthSession](injector),
 		userRepo:           do.MustInvoke[repository.User](injector),
+		profileRepo:        profileRepo,
+		followerRepo:       followerRepo,
+		deliveryRepo:       deliveryRepo,
+		deliverySvc:        deliverySvc,
 		version:            do.MustInvoke[*version.Version](injector),
 	}
 }
@@ -80,8 +98,20 @@ func (ac *adminController) GetOverview(c *echo.Context) error {
 	out.RouteSegmentsCount = counts.TotalRouteSegments
 	out.OAuthClientsCount = counts.TotalOAuthClients
 	out.ActiveSessionsCount = counts.ActiveSessions
-	if ac.cfg.ActivityPubActive {
+	if ac.cfg.IsActivityPubEnabled() {
 		out.ActivityPubOutboxCount = counts.TotalAPStatuses
+		out.ActivityPubPendingDeliveries = counts.TotalAPDeliveries
+	}
+	if ac.deliveryRepo != nil {
+		if _, pCnt, pErr := ac.deliveryRepo.ListAdmin(ctx, model.APDeliveryStatusPending, "", 1, 0); pErr == nil {
+			out.ActivityPubPendingDeliveries = pCnt
+		}
+		if _, fCnt, fErr := ac.deliveryRepo.ListAdmin(ctx, model.APDeliveryStatusFailed, "", 1, 0); fErr == nil {
+			out.ActivityPubFailedDeliveries = fCnt
+		}
+		if _, dCnt, dErr := ac.deliveryRepo.ListAdmin(ctx, model.APDeliveryStatusDeadLetter, "", 1, 0); dErr == nil {
+			out.ActivityPubDeadLetterDeliveries = dCnt
+		}
 	}
 	out.PendingJobsCount = counts.PendingJobs
 	out.FailedJobsCount = counts.FailedJobs
@@ -232,6 +262,8 @@ func (ac *adminController) CreateUser(c *echo.Context) error {
 // @Failure      400  {object}  dto.Response[string]
 // @Failure      404  {object}  dto.Response[string]
 // @Router       /admin/users/{id} [put]
+//
+//nolint:gocyclo // validates and persists admin updates across user, profile, password, and ActivityPub keys
 func (ac *adminController) UpdateUser(c *echo.Context) error {
 	userID, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
@@ -263,6 +295,15 @@ func (ac *adminController) UpdateUser(c *echo.Context) error {
 	}
 	user.Admin = updateData.Admin
 	user.Active = updateData.Active
+	if updateData.ActivityPub != nil {
+		user.ActivityPub = *updateData.ActivityPub
+		if user.ActivityPub && (user.Profile.PublicKey == "" || user.Profile.PrivateKey == "") {
+			user.Profile.User = user
+			if err := user.Profile.GenerateActivityPubKeys(false); err != nil {
+				return renderApiError(c, http.StatusInternalServerError, err)
+			}
+		}
+	}
 
 	if updateData.Password != "" {
 		if err := user.SetPassword(updateData.Password); err != nil {
@@ -272,6 +313,59 @@ func (ac *adminController) UpdateUser(c *echo.Context) error {
 
 	if err := ac.userRepo.Save(c.Request().Context(), user); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	return c.JSON(http.StatusOK, dto.Response[dto.UserProfileResponse]{
+		Results: dto.NewUserProfileResponse(user),
+	})
+}
+
+func (ac *adminController) RotateUserAPKey(c *echo.Context) error {
+	ctx := c.Request().Context()
+	userID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	user, err := ac.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return renderApiError(c, http.StatusNotFound, err)
+	}
+
+	user.Profile.User = user
+	if err := user.Profile.GenerateActivityPubKeys(true); err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+	if ac.profileRepo != nil {
+		if err := ac.profileRepo.Save(ctx, &user.Profile); err != nil {
+			return renderApiError(c, http.StatusInternalServerError, err)
+		}
+	} else if err := ac.userRepo.Save(ctx, user); err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	if user.ActivityPubEnabled() && ac.deliverySvc != nil && ac.followerRepo != nil {
+		oc := activitypub.OriginConfig{Host: ac.cfg.Host, WebRoot: ac.cfg.WebRoot, FallbackHost: c.Request().Host, FallbackScheme: "https"}
+		actorDoc := activitypub.BuildLocalActor(oc, user)
+		actorIRI := oc.LocalActorIRI(user.Profile.Username)
+		updateDoc := activitypub.NewUpdateActivity(
+			oc.Origin()+"/ap/activities/"+uuid.NewString(),
+			actorIRI,
+			actorDoc,
+			[]string{"https://www.w3.org/ns/activitystreams#Public", actorIRI + "/followers"},
+			nil,
+		)
+		if raw, mErr := json.Marshal(updateDoc); mErr == nil {
+			if followers, fErr := ac.followerRepo.ListApprovedFollowers(ctx, user.Profile.ID); fErr == nil {
+				for _, f := range followers {
+					if f.Profile == nil || f.Profile.IsLocal() || f.Profile.InboxURL == nil {
+						continue
+					}
+					pid := f.Profile.ID
+					_ = ac.deliverySvc.EnqueueDirectActivity(ctx, user, &pid, *f.Profile.InboxURL, raw)
+				}
+			}
+		}
 	}
 
 	return c.JSON(http.StatusOK, dto.Response[dto.UserProfileResponse]{
@@ -388,6 +482,17 @@ func (ac *adminController) CleanupFailedJobs(c *echo.Context) error {
 	})
 }
 
+func (ac *adminController) RequeueFailedJobs(c *echo.Context) error {
+	requeued, err := ac.adminRepo.RequeueFailedJobs(c.Request().Context(), time.Now().UTC())
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	return c.JSON(http.StatusOK, dto.Response[map[string]int64]{
+		Results: map[string]int64{"requeued_count": requeued},
+	})
+}
+
 // GetSecurityStatus returns active session and API key usage counts (admin only).
 func (ac *adminController) GetSecurityStatus(c *echo.Context) error {
 	ctx := c.Request().Context()
@@ -447,15 +552,20 @@ func (ac *adminController) UpdateConfig(c *echo.Context) error {
 
 	resp := dto.Response[dto.AppInfoResponse]{
 		Results: dto.AppInfoResponse{
-			Version:               v.PrettyVersion(),
-			VersionSha:            v.Sha,
-			RegistrationDisabled:  cfg.RegistrationDisabled,
-			SocialsDisabled:       cfg.SocialsDisabled,
-			AutoImportEnabled:     cfg.AutoImportEnabled,
-			ActivityPubActive:     cfg.ActivityPubActive,
-			FediverseLoginEnabled: cfg.FediverseLoginEnabled,
-			AutoActivateUsers:     cfg.AutoActivateUsers,
-			NotificationProviders: cfg.AvailableNotificationProviders(),
+			Version:                    v.PrettyVersion(),
+			VersionSha:                 v.Sha,
+			RegistrationDisabled:       cfg.RegistrationDisabled,
+			SocialsDisabled:            cfg.SocialsDisabled,
+			AutoImportEnabled:          cfg.AutoImportEnabled,
+			ActivityPubActive:          cfg.IsActivityPubEnabled(),
+			ActivityPubEnabled:         cfg.ActivityPubEnabled,
+			ActivityPubAuthorizedFetch: cfg.ActivityPubAuthorizedFetch,
+			ActivityPubAllowlistMode:   cfg.ActivityPubAllowlistMode,
+			InstanceName:               cfg.InstanceName,
+			InstanceDescription:        cfg.InstanceDescription,
+			FediverseLoginEnabled:      cfg.FediverseLoginEnabled,
+			AutoActivateUsers:          cfg.AutoActivateUsers,
+			NotificationProviders:      cfg.AvailableNotificationProviders(),
 		},
 	}
 

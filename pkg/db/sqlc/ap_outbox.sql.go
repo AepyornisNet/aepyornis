@@ -17,6 +17,7 @@ SELECT COUNT(*)::bigint
 FROM ap_statuses s
 WHERE s.profile_id = $1
   AND s.origin = 'local'
+  AND s.deleted_at IS NULL
   AND (
       $1::bigint = $2::bigint
       OR COALESCE(s."to", '[]'::jsonb) @> '["https://www.w3.org/ns/activitystreams#Public"]'::jsonb
@@ -163,8 +164,8 @@ func (q *Queries) GetAPStatusWorkoutByID(ctx context.Context, id int64) (ApOutbo
 }
 
 const getOutboxEntryByUUIDAndProfile = `-- name: GetOutboxEntryByUUIDAndProfile :one
-SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at FROM ap_statuses
-WHERE public_uuid = $1 AND profile_id = $2 AND origin = 'local'
+SELECT id, created_at, updated_at, public_uuid, profile_id, ap_status_workout_id, route_segment_id, status_type, origin, activity_id, object_id, in_reply_to_object_id, activity, payload, content, summary, "to", cc, bcc, published_at, workout_id, deleted_at, remote_attachment_url FROM ap_statuses
+WHERE public_uuid = $1 AND profile_id = $2 AND origin = 'local' AND deleted_at IS NULL
 `
 
 type GetOutboxEntryByUUIDAndProfileParams struct {
@@ -196,15 +197,20 @@ func (q *Queries) GetOutboxEntryByUUIDAndProfile(ctx context.Context, arg GetOut
 		&i.Cc,
 		&i.Bcc,
 		&i.PublishedAt,
+		&i.WorkoutID,
+		&i.DeletedAt,
+		&i.RemoteAttachmentUrl,
 	)
 	return i, err
 }
 
 const getOutboxEntryForWorkout = `-- name: GetOutboxEntryForWorkout :one
-SELECT s.id, s.created_at, s.updated_at, s.public_uuid, s.profile_id, s.ap_status_workout_id, s.route_segment_id, s.status_type, s.origin, s.activity_id, s.object_id, s.in_reply_to_object_id, s.activity, s.payload, s.content, s.summary, s."to", s.cc, s.bcc, s.published_at
+SELECT s.id, s.created_at, s.updated_at, s.public_uuid, s.profile_id, s.ap_status_workout_id, s.route_segment_id, s.status_type, s.origin, s.activity_id, s.object_id, s.in_reply_to_object_id, s.activity, s.payload, s.content, s.summary, s."to", s.cc, s.bcc, s.published_at, s.workout_id, s.deleted_at, s.remote_attachment_url
 FROM ap_statuses s
-JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
-WHERE ow.workout_id = $1
+LEFT JOIN ap_outbox_workout ow ON ow.id = s.ap_status_workout_id
+WHERE COALESCE(s.workout_id, ow.workout_id) = $1::bigint
+  AND s.status_type = 'workout'
+  AND s.deleted_at IS NULL
 ORDER BY s.id ASC
 LIMIT 1
 `
@@ -233,6 +239,9 @@ func (q *Queries) GetOutboxEntryForWorkout(ctx context.Context, workoutID int64)
 		&i.Cc,
 		&i.Bcc,
 		&i.PublishedAt,
+		&i.WorkoutID,
+		&i.DeletedAt,
+		&i.RemoteAttachmentUrl,
 	)
 	return i, err
 }
@@ -271,10 +280,11 @@ func (q *Queries) GetPublishedWorkoutsMap(ctx context.Context, arg GetPublishedW
 }
 
 const listOutboxEntriesByProfile = `-- name: ListOutboxEntriesByProfile :many
-SELECT s.id, s.created_at, s.updated_at, s.public_uuid, s.profile_id, s.ap_status_workout_id, s.route_segment_id, s.status_type, s.origin, s.activity_id, s.object_id, s.in_reply_to_object_id, s.activity, s.payload, s.content, s.summary, s."to", s.cc, s.bcc, s.published_at
+SELECT s.id, s.created_at, s.updated_at, s.public_uuid, s.profile_id, s.ap_status_workout_id, s.route_segment_id, s.status_type, s.origin, s.activity_id, s.object_id, s.in_reply_to_object_id, s.activity, s.payload, s.content, s.summary, s."to", s.cc, s.bcc, s.published_at, s.workout_id, s.deleted_at, s.remote_attachment_url
 FROM ap_statuses s
 WHERE s.profile_id = $1
   AND s.origin = 'local'
+  AND s.deleted_at IS NULL
   AND (
       $1::bigint = $2::bigint
       OR COALESCE(s."to", '[]'::jsonb) @> '["https://www.w3.org/ns/activitystreams#Public"]'::jsonb
@@ -355,6 +365,9 @@ func (q *Queries) ListOutboxEntriesByProfile(ctx context.Context, arg ListOutbox
 			&i.Cc,
 			&i.Bcc,
 			&i.PublishedAt,
+			&i.WorkoutID,
+			&i.DeletedAt,
+			&i.RemoteAttachmentUrl,
 		); err != nil {
 			return nil, err
 		}

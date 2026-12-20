@@ -29,6 +29,11 @@ export type UserProfile = {
   icon_url?: string;
   birthdate?: string;
   activity_pub: boolean;
+  manually_approves_followers?: boolean;
+  bio?: string;
+  actor_iri?: string;
+  has_ap_keys?: boolean;
+  public_key_fingerprint?: string;
   active: boolean;
   admin: boolean;
   has_password?: boolean;
@@ -101,13 +106,13 @@ export const ALL_METRIC_KEYS: MetricKey[] = [
 
 export function defaultMetricPreferences(): MetricPreferences {
   return {
-    'heart-rate': { store: true, visibility: 'public' },
+    'heart-rate': { store: true, visibility: '' },
     cadence: { store: true, visibility: 'public' },
     speed: { store: true, visibility: 'public' },
     power: { store: true, visibility: 'public' },
     temperature: { store: true, visibility: 'public' },
     elevation: { store: true, visibility: 'public' },
-    'respiration-rate': { store: true, visibility: 'public' },
+    'respiration-rate': { store: true, visibility: '' },
   };
 }
 
@@ -123,7 +128,7 @@ export function normalizeMetricPreferences(
     if (val) {
       base[key] = {
         store: val.store ?? true,
-        visibility: val.visibility ?? 'public',
+        visibility: val.visibility ?? base[key].visibility,
       };
     }
   }
@@ -162,8 +167,14 @@ export type FullUserProfile = {
   email: string;
   username: string;
   name: string;
+  icon_url?: string;
   birthdate?: string;
   activity_pub: boolean;
+  manually_approves_followers?: boolean;
+  bio?: string;
+  actor_iri?: string;
+  has_ap_keys?: boolean;
+  public_key_fingerprint?: string;
   active: boolean;
   admin: boolean;
   last_version: string;
@@ -183,6 +194,7 @@ export type UserUpdateRequest = {
 
 export type ProfileUpdateRequest = {
   name: string;
+  icon_url?: string;
   birthdate?: string;
   preferred_units: UserPreferredUnits;
   language: string;
@@ -239,6 +251,8 @@ export type AdminOverview = {
   failed_jobs?: AdminJobError[];
   activity_pub_outbox_count: number;
   activity_pub_pending_deliveries: number;
+  activity_pub_failed_deliveries?: number;
+  activity_pub_dead_letter_deliveries?: number;
   version: string;
   version_sha: string;
   host: string;
@@ -269,8 +283,31 @@ export type AdminSecurityStatus = {
 
 export type FollowRequest = {
   id: number;
+  profile_id?: number;
+  username?: string;
+  display_name?: string;
+  handle?: string;
   actor_iri: string;
+  avatar_url?: string;
+  is_external?: boolean;
   created_at: string;
+};
+
+export type FollowingEntry = {
+  id: number;
+  state: 'pending' | 'approved' | 'rejected' | string;
+  approved: boolean;
+  approved_at?: string;
+  created_at: string;
+  profile?: UserSummary;
+};
+
+export type ProfileBlock = {
+  id: number;
+  created_at: string;
+  blocked_profile_id: number;
+  block_type: 'block' | 'mute';
+  profile?: UserSummary;
 };
 
 export type HammerheadConnectionStatus = {
@@ -284,10 +321,17 @@ export type ActivityPubProfileSummary = {
   name: string;
   handle: string;
   actor_url: string;
+  actor_iri?: string;
+  remote_url?: string;
+  bio?: string;
   icon_url: string;
   is_external: boolean;
   is_own: boolean;
   is_following: boolean;
+  follow_status?: 'none' | 'pending' | 'approved' | string;
+  is_blocked?: boolean;
+  is_muted?: boolean;
+  manually_approves_followers?: boolean;
   posts_count: number;
   followers_count: number;
   following_count: number;
@@ -312,4 +356,71 @@ export type ActivityPubActor = {
   preferredUsername?: string;
   published?: string;
   icon?: string | { url?: string };
+};
+
+export type AdminFederationOverview = {
+  local_ap_users: number;
+  remote_profiles: number;
+  known_instances: number;
+  domain_blocks_count: number;
+  deliveries_pending: number;
+  deliveries_delivered: number;
+  deliveries_failed: number;
+  deliveries_dead_letter: number;
+  inbox_events_24h: number;
+  inbox_errors_24h: number;
+  activity_pub_enabled: boolean;
+  activity_pub_authorized_fetch: boolean;
+  activity_pub_allowlist_mode: boolean;
+  instance_name: string;
+  instance_description: string;
+};
+
+export type AdminFederatedInstance = {
+  domain: string;
+  actors_count: number;
+  delivered_count: number;
+  failed_count: number;
+  last_seen_at?: string;
+  policy?: string;
+  public_comment?: string;
+};
+
+export type AdminDomainBlock = {
+  id: number;
+  domain: string;
+  policy: 'suspend' | 'silence' | 'reject_media' | 'allow';
+  public_comment: string;
+  private_comment: string;
+  created_by_user_id?: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AdminAPDelivery = {
+  id: number;
+  ap_status_id: number;
+  status_type?: string;
+  target_inbox_url: string;
+  target_domain: string;
+  status: string;
+  attempts: number;
+  http_status?: number;
+  last_error?: string;
+  last_attempt_at?: string;
+  next_retry_at?: string;
+  delivered_at?: string;
+  created_at: string;
+};
+
+export type AdminInboxEvent = {
+  id: number;
+  activity_id: string;
+  activity_type: string;
+  actor_iri: string;
+  actor_domain: string;
+  object_id?: string;
+  status: string;
+  error_message?: string;
+  created_at: string;
 };

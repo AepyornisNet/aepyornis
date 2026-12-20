@@ -9,6 +9,7 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/samber/do/v2"
 )
@@ -39,7 +40,10 @@ type Workout interface {
 	CountByProfileAndFilters(ctx context.Context, profileID uint64, filters *model.WorkoutFilters) (int64, error)
 	ListByProfileAndFilters(ctx context.Context, profileID uint64, filters *model.WorkoutFilters, limit int, offset int) ([]*model.Workout, error)
 	GetByIDForRead(ctx context.Context, id uint64, withRouteSegmentMatches bool) (*model.Workout, error)
+	GetByPublicUUIDForRead(ctx context.Context, publicUUID uuid.UUID, withRouteSegmentMatches bool) (*model.Workout, error)
 	GetDetailsByID(ctx context.Context, id uint64) (*model.Workout, error)
+	GetByRemoteAPStatusID(ctx context.Context, apStatusID uint64) (*model.Workout, error)
+	DeleteRemoteByAPStatusID(ctx context.Context, apStatusID uint64) error
 	ListByIDsForProfile(ctx context.Context, profileID uint64, ids []uint64, withFile bool) ([]*model.Workout, error)
 	ListCalendar(ctx context.Context, targetProfileID, viewerProfileID uint64, viewerIsAdmin bool, start, end time.Time) ([]*model.Workout, error)
 	GetFilterOptions(ctx context.Context, profileID uint64) (WorkoutFilterOptions, error)
@@ -109,7 +113,7 @@ func (r *workoutRepository) ListByProfileIDWithDetails(ctx context.Context, prof
 	out := make([]*model.Workout, 0, len(rows))
 	for _, row := range rows {
 		w := mapWorkoutFromSQLC(row)
-		r.hydrateWorkoutDetails(ctx, w, true, true, false)
+		r.hydrateWorkoutDetails(ctx, w, true, false)
 		out = append(out, w)
 	}
 	return out, nil
@@ -123,7 +127,7 @@ func (r *workoutRepository) CountByProfileAndFilters(ctx context.Context, profil
 		ViewerIsAdmin:   true,
 		WorkoutType:     wt,
 		SubType:         sub,
-		Since:           timePtrToTimestamptz(since),
+		Since:           since,
 	})
 	return count, mapDBError(err)
 }
@@ -140,7 +144,7 @@ func (r *workoutRepository) ListByProfileAndFilters(ctx context.Context, profile
 		ViewerIsAdmin:   true,
 		WorkoutType:     wt,
 		SubType:         sub,
-		Since:           timePtrToTimestamptz(since),
+		Since:           since,
 		OrderBy:         orderBy,
 		OrderDir:        orderDir,
 		LimitRows:       int32(limit),
@@ -158,7 +162,25 @@ func (r *workoutRepository) GetByIDForRead(ctx context.Context, id uint64, withR
 		return nil, mapDBError(err)
 	}
 	w := mapWorkoutFromSQLC(row)
-	r.hydrateWorkoutDetails(ctx, w, true, true, withRouteSegmentMatches)
+	r.hydrateWorkoutDetails(ctx, w, true, withRouteSegmentMatches)
+	if w.ProfileID != 0 {
+		if p, pErr := r.profileRepo.GetByID(ctx, w.ProfileID); pErr == nil {
+			w.Profile = p
+		}
+	}
+	return w, nil
+}
+
+func (r *workoutRepository) GetByPublicUUIDForRead(ctx context.Context, publicUUID uuid.UUID, withRouteSegmentMatches bool) (*model.Workout, error) {
+	if publicUUID == uuid.Nil {
+		return nil, ErrInvalidInput
+	}
+	row, err := r.queries.GetWorkoutByPublicUUID(ctx, publicUUID)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	w := mapWorkoutFromSQLC(row)
+	r.hydrateWorkoutDetails(ctx, w, true, withRouteSegmentMatches)
 	if w.ProfileID != 0 {
 		if p, pErr := r.profileRepo.GetByID(ctx, w.ProfileID); pErr == nil {
 			w.Profile = p
@@ -169,6 +191,34 @@ func (r *workoutRepository) GetByIDForRead(ctx context.Context, id uint64, withR
 
 func (r *workoutRepository) GetDetailsByID(ctx context.Context, id uint64) (*model.Workout, error) {
 	return r.GetByIDForRead(ctx, id, false)
+}
+
+func (r *workoutRepository) GetByRemoteAPStatusID(ctx context.Context, apStatusID uint64) (*model.Workout, error) {
+	if apStatusID == 0 {
+		return nil, ErrInvalidInput
+	}
+	id := uint64ToInt64(apStatusID)
+	row, err := r.queries.GetWorkoutByRemoteAPStatusID(ctx, &id)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	w := mapWorkoutFromSQLC(row)
+	r.hydrateWorkoutDetails(ctx, w, false, false)
+	return w, nil
+}
+
+func (r *workoutRepository) DeleteRemoteByAPStatusID(ctx context.Context, apStatusID uint64) error {
+	w, err := r.GetByRemoteAPStatusID(ctx, apStatusID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	if !w.IsRemote {
+		return nil
+	}
+	return r.Delete(ctx, w.ID)
 }
 
 func (r *workoutRepository) ListByIDsForProfile(ctx context.Context, profileID uint64, ids []uint64, withFile bool) ([]*model.Workout, error) {
@@ -303,6 +353,9 @@ func (r *workoutRepository) Create(ctx context.Context, w *model.Workout) error 
 		pause := int64(w.PauseDuration)
 		reps := int64(w.TotalRepetitions)
 
+		if w.PublicUUID == uuid.Nil {
+			w.PublicUUID = uuid.New()
+		}
 		row, err := q.CreateWorkout(txCtx, sqlc.CreateWorkoutParams{
 			CreatedAt:         &now,
 			UpdatedAt:         &now,
@@ -328,6 +381,11 @@ func (r *workoutRepository) Create(ctx context.Context, w *model.Workout) error 
 			ExtraMetrics:      marshalExtraMetricsJSON(w.ExtraMetrics),
 			Locked:            &w.Locked,
 			Dirty:             &w.Dirty,
+			IsRemote:          w.IsRemote,
+			RemoteApStatusID:  uint64PtrToInt64Ptr(w.RemoteAPStatusID),
+			RemoteUrl:         stringPtr(w.RemoteURL),
+			RemoteFitUrl:      stringPtr(w.RemoteFitURL),
+			PublicUuid:        w.PublicUUID,
 		})
 		if err != nil {
 			if errors.Is(mapDBError(err), ErrConflict) {
@@ -406,6 +464,10 @@ func (r *workoutRepository) Save(ctx context.Context, w *model.Workout) error {
 			ExtraMetrics:      marshalExtraMetricsJSON(w.ExtraMetrics),
 			Locked:            &w.Locked,
 			Dirty:             &w.Dirty,
+			IsRemote:          w.IsRemote,
+			RemoteApStatusID:  uint64PtrToInt64Ptr(w.RemoteAPStatusID),
+			RemoteUrl:         stringPtr(w.RemoteURL),
+			RemoteFitUrl:      stringPtr(w.RemoteFitURL),
 		})
 		if err != nil {
 			return mapDBError(err)
@@ -685,7 +747,7 @@ func (r *workoutRepository) GetCoordinates(ctx context.Context, profileID uint64
 	rows, err := r.queries.ListWorkoutCoordinatesRaw(ctx, sqlc.ListWorkoutCoordinatesRawParams{
 		ProfileID:   uint64ToInt64(profileID),
 		WorkoutType: wt,
-		Since:       timePtrToTimestamptz(since),
+		Since:       since,
 		MinLon:      minLon,
 		MinLat:      minLat,
 		MaxLon:      maxLon,
@@ -711,7 +773,7 @@ func (r *workoutRepository) GetAggregatedCoordinates(ctx context.Context, profil
 		CellSize:    cellSize,
 		ProfileID:   uint64ToInt64(profileID),
 		WorkoutType: wt,
-		Since:       timePtrToTimestamptz(since),
+		Since:       since,
 		MinLon:      minLon,
 		MinLat:      minLat,
 		MaxLon:      maxLon,
@@ -938,7 +1000,7 @@ func (r *workoutRepository) hydrateWorkoutsList(ctx context.Context, rows []sqlc
 }
 
 //nolint:gocyclo // hydrates full workout details and optional relations
-func (r *workoutRepository) hydrateWorkoutDetails(ctx context.Context, w *model.Workout, withFile, withEquipment, withMatches bool) {
+func (r *workoutRepository) hydrateWorkoutDetails(ctx context.Context, w *model.Workout, withEquipment, withMatches bool) {
 	wid := uint64ToInt64(w.ID)
 	if w.StatsID != nil {
 		if statsRows, err := r.queries.GetWorkoutStatsByIDs(ctx, []int64{uint64ToInt64(*w.StatsID)}); err == nil && len(statsRows) > 0 {
@@ -948,10 +1010,8 @@ func (r *workoutRepository) hydrateWorkoutDetails(ctx context.Context, w *model.
 	if gmRow, err := r.queries.GetWorkoutGeoMetaByWorkoutID(ctx, wid); err == nil {
 		w.Data = mapWorkoutGeoMetaFromSQLC(gmRow)
 	}
-	if withFile {
-		if fRow, err := r.queries.GetWorkoutFileByWorkoutID(ctx, wid); err == nil {
-			w.File = mapWorkoutFileFromSQLC(fRow)
-		}
+	if fRow, err := r.queries.GetWorkoutFileByWorkoutID(ctx, wid); err == nil {
+		w.File = mapWorkoutFileFromSQLC(fRow)
 	}
 	if recRows, err := r.queries.ListWorkoutRecordsByWorkoutID(ctx, wid); err == nil {
 		w.Records = mapWorkoutRecordsFromSQLC(recRows)

@@ -7,8 +7,7 @@ package sqlc
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
+	"time"
 )
 
 const listWorkoutCoordinatesAggregated = `-- name: ListWorkoutCoordinatesAggregated :many
@@ -42,7 +41,7 @@ type ListWorkoutCoordinatesAggregatedParams struct {
 	CellSize    float64
 	ProfileID   int64
 	WorkoutType *string
-	Since       pgtype.Timestamptz
+	Since       *time.Time
 	MinLon      *float64
 	MinLat      *float64
 	MaxLon      *float64
@@ -113,7 +112,7 @@ ORDER BY wr.workout_id ASC, wr.sort_order ASC
 type ListWorkoutCoordinatesRawParams struct {
 	ProfileID   int64
 	WorkoutType *string
-	Since       pgtype.Timestamptz
+	Since       *time.Time
 	MinLon      *float64
 	MinLat      *float64
 	MaxLon      *float64

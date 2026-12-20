@@ -122,6 +122,7 @@ services:
       WT_DATABASE_DRIVER: postgres
       WT_DSN: host=ap-db user=workout_tracker password=workout_tracker dbname=workout_tracker_ap1 port=5432 sslmode=disable TimeZone=UTC
       WT_ACTIVITY_PUB_ACTIVE: true
+      WT_ACTIVITY_PUB_ALLOW_PRIVATE_IPS: "true"
       WT_HOST: wt-ap1.test
       SSL_CERT_FILE: /caddy-data/caddy/pki/authorities/local/root.crt
     healthcheck:
@@ -161,6 +162,7 @@ services:
       WT_DATABASE_DRIVER: postgres
       WT_DSN: host=ap-db user=workout_tracker password=workout_tracker dbname=workout_tracker_ap2 port=5432 sslmode=disable TimeZone=UTC
       WT_ACTIVITY_PUB_ACTIVE: true
+      WT_ACTIVITY_PUB_ALLOW_PRIVATE_IPS: "true"
       WT_HOST: wt-ap2.test
       SSL_CERT_FILE: /caddy-data/caddy/pki/authorities/local/root.crt
     healthcheck:

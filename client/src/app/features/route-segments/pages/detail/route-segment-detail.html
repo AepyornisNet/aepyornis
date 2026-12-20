@@ -57,6 +57,19 @@
                 {{ sportLabel(routeSegment()!.category) | translate }}
               </span>
             }
+            @if (routeSegment()!.subcategory) {
+              <span class="badge text-bg-light border rounded-pill px-3 py-2">
+                {{ routeSegment()!.subcategory }}
+              </span>
+            }
+            @if (routeSegment()!.is_remote) {
+              <span class="badge text-bg-info rounded-pill px-3 py-2">{{
+                'Remote' | translate
+              }}</span>
+            }
+            @for (tag of routeSegment()!.tags ?? []; track tag) {
+              <span class="badge text-bg-secondary rounded-pill px-2 py-1">#{{ tag }}</span>
+            }
             @if (routeSegment()!.bidirectional) {
               <span
                 class="badge text-bg-info-subtle text-info border border-info-subtle rounded-pill d-inline-flex align-items-center gap-1 px-3 py-2"
@@ -483,6 +496,80 @@
               </div>
             </div>
           }
+        }
+      </div>
+    </div>
+
+    @if (!previewFailed()) {
+      <div class="card shadow-sm mb-4 overflow-hidden">
+        <img
+          alt=""
+          class="w-100 object-fit-cover"
+          style="max-height: 240px"
+          [src]="previewUrl(routeSegment()!.id)"
+          (error)="previewFailed.set(true)"
+        />
+      </div>
+    }
+
+    <div class="card shadow-sm mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="h6 mb-0">{{ 'Comments' | translate }} ({{ replies().length }})</h5>
+      </div>
+      <div class="card-body">
+        @if (loadingReplies()) {
+          <div class="small text-muted">{{ 'Loading...' | translate }}</div>
+        } @else if (replies().length === 0) {
+          <p class="small text-muted mb-3">{{ 'No comments yet' | translate }}</p>
+        } @else {
+          <div class="d-flex flex-column gap-2 mb-3">
+            @for (reply of replies(); track reply.id) {
+              <div
+                class="border rounded p-2 d-flex justify-content-between align-items-start gap-2"
+              >
+                <div>
+                  <div class="small fw-semibold">
+                    {{
+                      reply.user?.name ||
+                        reply.actor_name ||
+                        reply.user?.username ||
+                        reply.actor_iri
+                    }}
+                  </div>
+                  <div class="small" [innerHTML]="reply.content"></div>
+                </div>
+                @if (canDeleteReply(reply)) {
+                  <button
+                    class="btn btn-sm btn-link text-danger p-0"
+                    type="button"
+                    (click)="deleteReply(reply)"
+                  >
+                    {{ 'Delete' | translate }}
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        @if (isAuthenticated()) {
+          <form class="d-flex gap-2" (ngSubmit)="submitReply()">
+            <input
+              class="form-control form-control-sm"
+              name="replyContent"
+              type="text"
+              [ngModel]="replyContent()"
+              [placeholder]="'Add a comment' | translate"
+              (ngModelChange)="replyContent.set($event)"
+            />
+            <button
+              class="btn btn-sm btn-primary"
+              type="submit"
+              [disabled]="submittingReply() || !replyContent().trim()"
+            >
+              {{ 'Post' | translate }}
+            </button>
+          </form>
         }
       </div>
     </div>

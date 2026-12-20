@@ -161,6 +161,11 @@
                         'Fediverse' | translate
                       }}</span>
                     }
+                    @if (user.activity_pub) {
+                      <span class="badge bg-success-subtle text-body">{{
+                        'ActivityPub' | translate
+                      }}</span>
+                    }
                   </div>
                 </td>
                 <td>{{ user.workouts_count ?? 0 }}</td>

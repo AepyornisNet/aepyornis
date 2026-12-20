@@ -7,7 +7,6 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/samber/do/v2"
 )
 
@@ -101,7 +100,7 @@ func (r *statisticsRepository) GetStatistics(ctx context.Context, user *model.Us
 	rows, err := r.queries.GetUserWorkoutStatistics(ctx, sqlc.GetUserWorkoutStatisticsParams{
 		DateFormat: cfg.GetBucketString("postgres"),
 		ProfileID:  uint64ToInt64(user.Profile.ID),
-		Since:      timePtrToTimestamptz(since),
+		Since:      since,
 	})
 	if err != nil {
 		return nil, mapDBError(err)
@@ -158,8 +157,8 @@ func (r *statisticsRepository) GetTotals(
 		ViewerProfileID: uint64ToInt64(viewerProfileID),
 		ViewerIsAdmin:   viewerIsAdmin,
 		WorkoutType:     wtPtr,
-		StartDate:       timePtrToTimestamptz(startDate),
-		EndDate:         timePtrToTimestamptz(endDate),
+		StartDate:       startDate,
+		EndDate:         endDate,
 	})
 	if err != nil {
 		return nil, mapDBError(err)
@@ -212,8 +211,8 @@ func (r *statisticsRepository) ListStoredDistanceRecords(
 		TargetProfileID: uint64ToInt64(targetProfileID),
 		ViewerProfileID: uint64ToInt64(viewerProfileID),
 		ViewerIsAdmin:   viewerIsAdmin,
-		StartDate:       timePtrToTimestamptz(startDate),
-		EndDate:         timePtrToTimestamptz(endDate),
+		StartDate:       startDate,
+		EndDate:         endDate,
 	})
 	if err != nil {
 		return nil, mapDBError(err)
@@ -246,8 +245,8 @@ func (r *statisticsRepository) ListStoredPowerRecords(
 		TargetProfileID: uint64ToInt64(targetProfileID),
 		ViewerProfileID: uint64ToInt64(viewerProfileID),
 		ViewerIsAdmin:   viewerIsAdmin,
-		StartDate:       timePtrToTimestamptz(startDate),
-		EndDate:         timePtrToTimestamptz(endDate),
+		StartDate:       startDate,
+		EndDate:         endDate,
 	})
 	if err != nil {
 		return nil, mapDBError(err)
@@ -285,8 +284,8 @@ func (r *statisticsRepository) GetDistanceRecordRanking(
 		ViewerIsAdmin:   viewerIsAdmin,
 		WorkoutType:     stringPtr(string(workoutType)),
 		Label:           stringPtr(label),
-		StartDate:       timePtrToTimestamptz(startDate),
-		EndDate:         timePtrToTimestamptz(endDate),
+		StartDate:       startDate,
+		EndDate:         endDate,
 	})
 	if err != nil {
 		return nil, 0, mapDBError(err)
@@ -298,8 +297,8 @@ func (r *statisticsRepository) GetDistanceRecordRanking(
 		ViewerIsAdmin:   viewerIsAdmin,
 		WorkoutType:     stringPtr(string(workoutType)),
 		Label:           stringPtr(label),
-		StartDate:       timePtrToTimestamptz(startDate),
-		EndDate:         timePtrToTimestamptz(endDate),
+		StartDate:       startDate,
+		EndDate:         endDate,
 		LimitRows:       int32(limit),
 		OffsetRows:      int32(offset),
 	})
@@ -338,8 +337,8 @@ func (r *statisticsRepository) GetPowerRecordRanking(
 		ViewerIsAdmin:   viewerIsAdmin,
 		WorkoutType:     stringPtr(string(workoutType)),
 		Label:           stringPtr(label),
-		StartDate:       timePtrToTimestamptz(startDate),
-		EndDate:         timePtrToTimestamptz(endDate),
+		StartDate:       startDate,
+		EndDate:         endDate,
 	})
 	if err != nil {
 		return nil, 0, mapDBError(err)
@@ -351,8 +350,8 @@ func (r *statisticsRepository) GetPowerRecordRanking(
 		ViewerIsAdmin:   viewerIsAdmin,
 		WorkoutType:     stringPtr(string(workoutType)),
 		Label:           stringPtr(label),
-		StartDate:       timePtrToTimestamptz(startDate),
-		EndDate:         timePtrToTimestamptz(endDate),
+		StartDate:       startDate,
+		EndDate:         endDate,
 		LimitRows:       int32(limit),
 		OffsetRows:      int32(offset),
 	})
@@ -389,8 +388,8 @@ func (r *statisticsRepository) GetClimbRanking(
 		ViewerProfileID: uint64ToInt64(viewerProfileID),
 		ViewerIsAdmin:   viewerIsAdmin,
 		WorkoutType:     stringPtr(string(workoutType)),
-		StartDate:       timePtrToTimestamptz(startDate),
-		EndDate:         timePtrToTimestamptz(endDate),
+		StartDate:       startDate,
+		EndDate:         endDate,
 	})
 	if err != nil {
 		return nil, 0, mapDBError(err)
@@ -401,8 +400,8 @@ func (r *statisticsRepository) GetClimbRanking(
 		ViewerProfileID: uint64ToInt64(viewerProfileID),
 		ViewerIsAdmin:   viewerIsAdmin,
 		WorkoutType:     stringPtr(string(workoutType)),
-		StartDate:       timePtrToTimestamptz(startDate),
-		EndDate:         timePtrToTimestamptz(endDate),
+		StartDate:       startDate,
+		EndDate:         endDate,
 		LimitRows:       int32(limit),
 		OffsetRows:      int32(offset),
 	})
@@ -542,8 +541,8 @@ func (r *statisticsRepository) GetAllPersonalRecords(
 			ViewerProfileID:  uint64ToInt64(viewerProfileID),
 			ViewerIsAdmin:    viewerIsAdmin,
 			WorkoutType:      stringPtr(string(wt)),
-			StartDate:        timePtrToTimestamptz(startDate),
-			EndDate:          timePtrToTimestamptz(endDate),
+			StartDate:        startDate,
+			EndDate:          endDate,
 			ExcludedTypes:    excludedTypeStrs,
 			ExcludedSubTypes: excludedSubTypes,
 		})
@@ -556,32 +555,32 @@ func (r *statisticsRepository) GetAllPersonalRecords(
 			Distance: model.Float64Record{
 				ID:    int64ToUint64(metrics.DistanceID),
 				Value: metrics.DistanceValue,
-				Date:  timestamptzValue(metrics.DistanceDate),
+				Date:  metrics.DistanceDate,
 			},
 			MaxSpeed: model.Float64Record{
 				ID:    int64ToUint64(metrics.MaxSpeedID),
 				Value: metrics.MaxSpeedValue,
-				Date:  timestamptzValue(metrics.MaxSpeedDate),
+				Date:  metrics.MaxSpeedDate,
 			},
 			TotalUp: model.Float64Record{
 				ID:    int64ToUint64(metrics.TotalUpID),
 				Value: metrics.TotalUpValue,
-				Date:  timestamptzValue(metrics.TotalUpDate),
+				Date:  metrics.TotalUpDate,
 			},
 			AverageSpeed: model.Float64Record{
 				ID:    int64ToUint64(metrics.AverageSpeedID),
 				Value: metrics.AverageSpeedValue,
-				Date:  timestamptzValue(metrics.AverageSpeedDate),
+				Date:  metrics.AverageSpeedDate,
 			},
 			AverageSpeedNoPause: model.Float64Record{
 				ID:    int64ToUint64(metrics.AverageSpeedNoPauseID),
 				Value: metrics.AverageSpeedNoPauseValue,
-				Date:  timestamptzValue(metrics.AverageSpeedNoPauseDate),
+				Date:  metrics.AverageSpeedNoPauseDate,
 			},
 			Duration: model.DurationRecord{
 				ID:    int64ToUint64(metrics.DurationID),
 				Value: time.Duration(metrics.DurationValue),
-				Date:  timestamptzValue(metrics.DurationDate),
+				Date:  metrics.DurationDate,
 			},
 		}
 
@@ -610,13 +609,6 @@ func (r *statisticsRepository) GetAllPersonalRecords(
 		rs = append(rs, pr)
 	}
 	return rs, nil
-}
-
-func timestamptzValue(ts pgtype.Timestamptz) time.Time {
-	if !ts.Valid {
-		return time.Time{}
-	}
-	return ts.Time
 }
 
 func parseSinceTime(since string, now time.Time) *time.Time {

@@ -55,6 +55,9 @@ func (r RouteSegmentMapRow) Address() string {
 
 type RouteSegment interface {
 	GetByID(ctx context.Context, id uint64) (*model.RouteSegment, error)
+	GetByPublicUUID(ctx context.Context, publicUUID uuid.UUID) (*model.RouteSegment, error)
+	GetByRemoteIRI(ctx context.Context, remoteIRI string) (*model.RouteSegment, error)
+	GetCoverImage(ctx context.Context, id uint64) ([]byte, string, error)
 	CanRead(ctx context.Context, viewer *model.User, segmentID uint64) (bool, error)
 	Count(ctx context.Context, viewer *model.User, filters *model.RouteSegmentFilters) (int64, error)
 	List(ctx context.Context, viewer *model.User, filters *model.RouteSegmentFilters, limit int, offset int) ([]*model.RouteSegment, error)
@@ -73,6 +76,10 @@ type RouteSegment interface {
 	GetStats(ctx context.Context, routeSegmentID uint64, viewer *model.User) (*RouteSegmentStats, error)
 	RematchRouteSegment(ctx context.Context, segmentID uint64) error
 	RematchWorkout(ctx context.Context, workoutID uint64) error
+	CountReplies(ctx context.Context, segmentID uint64) (int64, error)
+	ListReplies(ctx context.Context, segmentID uint64, limit, offset int) ([]model.APStatus, error)
+	CreateReply(ctx context.Context, segmentID, profileID uint64, content, objectID string) (*model.APStatus, error)
+	DeleteReply(ctx context.Context, replyID uint64) error
 }
 
 type routeSegmentRepository struct {
@@ -108,6 +115,8 @@ func (r *routeSegmentRepository) GetByID(ctx context.Context, id uint64) (*model
 		row.PointsEwkt, row.Content, row.Checksum, row.Center,
 		row.TotalDistance, row.MinElevation, row.MaxElevation, row.TotalUp, row.TotalDown,
 		row.Bidirectional, row.Circular, row.Dirty,
+		row.PublicUuid, row.IsRemote, row.RemoteIri, row.RemoteUrl, row.ApStatusID,
+		row.Subcategory, row.EstimatedDuration, row.Tags, row.CoverImageContentType,
 	)
 	if rs.ProfileID != 0 {
 		if p, pErr := r.profileRepo.GetByID(ctx, rs.ProfileID); pErr == nil {
@@ -119,6 +128,151 @@ func (r *routeSegmentRepository) GetByID(ctx context.Context, id uint64) (*model
 		rs.RouteSegmentMatches = matches
 	}
 	return rs, nil
+}
+
+func (r *routeSegmentRepository) GetByPublicUUID(ctx context.Context, publicUUID uuid.UUID) (*model.RouteSegment, error) {
+	row, err := r.queries.GetRouteSegmentByPublicUUID(ctx, publicUUID)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	rs := mapRouteSegmentFromSQLC(
+		row.ID, row.CreatedAt, row.UpdatedAt, row.ProfileID,
+		row.Category, row.Visibility, row.Description, row.Difficulty,
+		row.GeoAddress, row.Name, row.Notes, row.AddressString, row.Filename,
+		row.PointsEwkt, row.Content, row.Checksum, row.Center,
+		row.TotalDistance, row.MinElevation, row.MaxElevation, row.TotalUp, row.TotalDown,
+		row.Bidirectional, row.Circular, row.Dirty,
+		row.PublicUuid, row.IsRemote, row.RemoteIri, row.RemoteUrl, row.ApStatusID,
+		row.Subcategory, row.EstimatedDuration, row.Tags, row.CoverImageContentType,
+	)
+	if img, ct, iErr := r.GetCoverImage(ctx, rs.ID); iErr == nil && len(img) > 0 {
+		rs.CoverImage = img
+		rs.CoverImageContentType = ct
+	}
+	if rs.ProfileID != 0 {
+		if p, pErr := r.profileRepo.GetByID(ctx, rs.ProfileID); pErr == nil {
+			rs.Profile = p
+		}
+	}
+	return rs, nil
+}
+
+func (r *routeSegmentRepository) GetByRemoteIRI(ctx context.Context, remoteIRI string) (*model.RouteSegment, error) {
+	iri := strings.TrimSpace(remoteIRI)
+	if iri == "" {
+		return nil, ErrInvalidInput
+	}
+	row, err := r.queries.GetRouteSegmentByRemoteIRI(ctx, &iri)
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	rs := mapRouteSegmentFromSQLC(
+		row.ID, row.CreatedAt, row.UpdatedAt, row.ProfileID,
+		row.Category, row.Visibility, row.Description, row.Difficulty,
+		row.GeoAddress, row.Name, row.Notes, row.AddressString, row.Filename,
+		row.PointsEwkt, row.Content, row.Checksum, row.Center,
+		row.TotalDistance, row.MinElevation, row.MaxElevation, row.TotalUp, row.TotalDown,
+		row.Bidirectional, row.Circular, row.Dirty,
+		row.PublicUuid, row.IsRemote, row.RemoteIri, row.RemoteUrl, row.ApStatusID,
+		row.Subcategory, row.EstimatedDuration, row.Tags, row.CoverImageContentType,
+	)
+	return rs, nil
+}
+
+func (r *routeSegmentRepository) GetCoverImage(ctx context.Context, id uint64) ([]byte, string, error) {
+	row, err := r.queries.GetRouteSegmentCoverImageByID(ctx, uint64ToInt64(id))
+	if err != nil {
+		return nil, "", mapDBError(err)
+	}
+	if len(row.CoverImage) == 0 {
+		return nil, "", ErrNotFound
+	}
+	return row.CoverImage, row.CoverImageContentType, nil
+}
+
+func (r *routeSegmentRepository) CountReplies(ctx context.Context, segmentID uint64) (int64, error) {
+	n, err := r.queries.CountRepliesByRouteSegmentID(ctx, uint64PtrToInt64Ptr(&segmentID))
+	return n, mapDBError(err)
+}
+
+func (r *routeSegmentRepository) ListReplies(ctx context.Context, segmentID uint64, limit, offset int) ([]model.APStatus, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := r.queries.ListRepliesByRouteSegmentID(ctx, sqlc.ListRepliesByRouteSegmentIDParams{
+		RouteSegmentID: uint64PtrToInt64Ptr(&segmentID),
+		Limit:          int32(limit),
+		Offset:         int32(offset),
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	out := make([]model.APStatus, 0, len(rows))
+	for _, row := range rows {
+		st := mapAPStatusFromSQLC(row)
+		if st.ProfileID != nil {
+			if p, pErr := r.profileRepo.GetByID(ctx, *st.ProfileID); pErr == nil {
+				st.Profile = p
+			}
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+func (r *routeSegmentRepository) CreateReply(ctx context.Context, segmentID, profileID uint64, content, objectID string) (*model.APStatus, error) {
+	if segmentID == 0 || profileID == 0 || strings.TrimSpace(content) == "" {
+		return nil, ErrInvalidInput
+	}
+	now := time.Now().UTC()
+	id := uuid.New()
+	if strings.TrimSpace(objectID) == "" {
+		objectID = "local-rs-reply:" + id.String()
+	}
+	origin := "local"
+	if strings.HasPrefix(objectID, "http://") || strings.HasPrefix(objectID, "https://") {
+		origin = "remote"
+	}
+	pid := uint64ToInt64(profileID)
+	rsID := uint64ToInt64(segmentID)
+	var parentObjPtr *string
+	if parent, pErr := r.queries.GetRouteSegmentStatusBySegmentID(ctx, &rsID); pErr == nil {
+		parentObjPtr = &parent.ObjectID
+	}
+	row, err := r.queries.CreateAPStatus(ctx, sqlc.CreateAPStatusParams{
+		CreatedAt:         &now,
+		UpdatedAt:         &now,
+		PublicUuid:        id,
+		ProfileID:         &pid,
+		RouteSegmentID:    &rsID,
+		StatusType:        model.APStatusTypeReply,
+		Origin:            origin,
+		ActivityID:        objectID,
+		ObjectID:          objectID,
+		InReplyToObjectID: parentObjPtr,
+		Activity:          json.RawMessage(`{}`),
+		Content:           &content,
+		PublishedAt:       &now,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	st := mapAPStatusFromSQLC(row)
+	if p, pErr := r.profileRepo.GetByID(ctx, profileID); pErr == nil {
+		st.Profile = p
+	}
+	return &st, nil
+}
+
+func (r *routeSegmentRepository) DeleteReply(ctx context.Context, replyID uint64) error {
+	now := time.Now().UTC()
+	return mapDBError(r.queries.SoftDeleteAPStatusByID(ctx, sqlc.SoftDeleteAPStatusByIDParams{
+		ID:        uint64ToInt64(replyID),
+		DeletedAt: &now,
+	}))
 }
 
 func (r *routeSegmentRepository) CanRead(ctx context.Context, viewer *model.User, segmentID uint64) (bool, error) {
@@ -136,7 +290,10 @@ func (r *routeSegmentRepository) Count(ctx context.Context, viewer *model.User, 
 	var ownerID *int64
 	var cat, diff, search *string
 	if filters != nil {
-		if filters.Owner == "mine" && vid > 0 {
+		if filters.OwnerProfileID != nil && *filters.OwnerProfileID > 0 {
+			oid := int64(*filters.OwnerProfileID)
+			ownerID = &oid
+		} else if filters.Owner == "mine" && vid > 0 {
 			ownerID = &vid
 		}
 		if filters.Category != "" {
@@ -168,7 +325,10 @@ func (r *routeSegmentRepository) List(ctx context.Context, viewer *model.User, f
 	var ownerID *int64
 	var cat, diff, search *string
 	if filters != nil {
-		if filters.Owner == "mine" && vid > 0 {
+		if filters.OwnerProfileID != nil && *filters.OwnerProfileID > 0 {
+			oid := int64(*filters.OwnerProfileID)
+			ownerID = &oid
+		} else if filters.Owner == "mine" && vid > 0 {
 			ownerID = &vid
 		}
 		if filters.Category != "" {
@@ -210,6 +370,8 @@ func (r *routeSegmentRepository) List(ctx context.Context, viewer *model.User, f
 			"", nil, row.Checksum, row.Center,
 			row.TotalDistance, row.MinElevation, row.MaxElevation, row.TotalUp, row.TotalDown,
 			row.Bidirectional, row.Circular, row.Dirty,
+			row.PublicUuid, row.IsRemote, row.RemoteIri, row.RemoteUrl, row.ApStatusID,
+			row.Subcategory, row.EstimatedDuration, row.Tags, row.CoverImageContentType,
 		)
 		if rs.ProfileID != 0 {
 			if cached, ok := profileCache[rs.ProfileID]; ok {
@@ -336,65 +498,96 @@ func (r *routeSegmentRepository) Save(ctx context.Context, rs *model.RouteSegmen
 	diff := string(rs.Difficulty)
 
 	if rs.ID == 0 {
+		if rs.PublicUUID == uuid.Nil {
+			rs.PublicUUID = uuid.New()
+		}
+		tags := rs.Tags
+		if tags == nil {
+			tags = []string{}
+		}
 		row, err := r.queries.CreateRouteSegment(ctx, sqlc.CreateRouteSegmentParams{
-			CreatedAt:     &now,
-			UpdatedAt:     &now,
-			ProfileID:     uint64ToInt64(rs.ProfileID),
-			Category:      stringPtr(rs.Category),
-			Visibility:    vis,
-			Description:   stringPtr(rs.Description),
-			Difficulty:    stringPtr(diff),
-			GeoAddress:    geoAddrJSON,
-			Name:          rs.Name,
-			Notes:         stringPtr(rs.Notes),
-			AddressString: stringPtr(rs.AddressString),
-			Filename:      stringPtr(rs.Filename),
-			Column13:      ewkt,
-			Content:       rs.Content,
-			Checksum:      rs.Checksum,
-			Center:        centerJSON,
-			TotalDistance: &rs.TotalDistance,
-			MinElevation:  &rs.MinElevation,
-			MaxElevation:  &rs.MaxElevation,
-			TotalUp:       &rs.TotalUp,
-			TotalDown:     &rs.TotalDown,
-			Bidirectional: &rs.Bidirectional,
-			Circular:      &rs.Circular,
-			Dirty:         &rs.Dirty,
+			CreatedAt:             &now,
+			UpdatedAt:             &now,
+			ProfileID:             uint64ToInt64(rs.ProfileID),
+			Category:              stringPtr(rs.Category),
+			Visibility:            vis,
+			Description:           stringPtr(rs.Description),
+			Difficulty:            stringPtr(diff),
+			GeoAddress:            geoAddrJSON,
+			Name:                  rs.Name,
+			Notes:                 stringPtr(rs.Notes),
+			AddressString:         stringPtr(rs.AddressString),
+			Filename:              stringPtr(rs.Filename),
+			Column13:              ewkt,
+			Content:               rs.Content,
+			Checksum:              rs.Checksum,
+			Center:                centerJSON,
+			TotalDistance:         &rs.TotalDistance,
+			MinElevation:          &rs.MinElevation,
+			MaxElevation:          &rs.MaxElevation,
+			TotalUp:               &rs.TotalUp,
+			TotalDown:             &rs.TotalDown,
+			Bidirectional:         &rs.Bidirectional,
+			Circular:              &rs.Circular,
+			Dirty:                 &rs.Dirty,
+			PublicUuid:            rs.PublicUUID,
+			IsRemote:              rs.IsRemote,
+			RemoteIri:             stringPtr(rs.RemoteIRI),
+			RemoteUrl:             stringPtr(rs.RemoteURL),
+			ApStatusID:            uint64PtrToInt64Ptr(rs.APStatusID),
+			Subcategory:           rs.Subcategory,
+			EstimatedDuration:     rs.EstimatedDuration,
+			Tags:                  tags,
+			CoverImage:            rs.CoverImage,
+			CoverImageContentType: rs.CoverImageContentType,
 		})
 		if err != nil {
 			return mapDBError(err)
 		}
 		rs.ID = int64ToUint64(row.ID)
+		rs.PublicUUID = row.PublicUuid
 		rs.CreatedAt = derefTime(row.CreatedAt)
 		rs.UpdatedAt = derefTime(row.UpdatedAt)
 		return nil
 	}
 
+	tags := rs.Tags
+	if tags == nil {
+		tags = []string{}
+	}
 	row, err := r.queries.UpdateRouteSegment(ctx, sqlc.UpdateRouteSegmentParams{
-		ID:            uint64ToInt64(rs.ID),
-		UpdatedAt:     &now,
-		Category:      stringPtr(rs.Category),
-		Visibility:    vis,
-		Description:   stringPtr(rs.Description),
-		Difficulty:    stringPtr(diff),
-		GeoAddress:    geoAddrJSON,
-		Name:          rs.Name,
-		Notes:         stringPtr(rs.Notes),
-		AddressString: stringPtr(rs.AddressString),
-		Filename:      stringPtr(rs.Filename),
-		Column12:      ewkt,
-		Content:       rs.Content,
-		Checksum:      rs.Checksum,
-		Center:        centerJSON,
-		TotalDistance: &rs.TotalDistance,
-		MinElevation:  &rs.MinElevation,
-		MaxElevation:  &rs.MaxElevation,
-		TotalUp:       &rs.TotalUp,
-		TotalDown:     &rs.TotalDown,
-		Bidirectional: &rs.Bidirectional,
-		Circular:      &rs.Circular,
-		Dirty:         &rs.Dirty,
+		ID:                    uint64ToInt64(rs.ID),
+		UpdatedAt:             &now,
+		Category:              stringPtr(rs.Category),
+		Visibility:            vis,
+		Description:           stringPtr(rs.Description),
+		Difficulty:            stringPtr(diff),
+		GeoAddress:            geoAddrJSON,
+		Name:                  rs.Name,
+		Notes:                 stringPtr(rs.Notes),
+		AddressString:         stringPtr(rs.AddressString),
+		Filename:              stringPtr(rs.Filename),
+		Column12:              ewkt,
+		Content:               rs.Content,
+		Checksum:              rs.Checksum,
+		Center:                centerJSON,
+		TotalDistance:         &rs.TotalDistance,
+		MinElevation:          &rs.MinElevation,
+		MaxElevation:          &rs.MaxElevation,
+		TotalUp:               &rs.TotalUp,
+		TotalDown:             &rs.TotalDown,
+		Bidirectional:         &rs.Bidirectional,
+		Circular:              &rs.Circular,
+		Dirty:                 &rs.Dirty,
+		IsRemote:              rs.IsRemote,
+		RemoteIri:             stringPtr(rs.RemoteIRI),
+		RemoteUrl:             stringPtr(rs.RemoteURL),
+		ApStatusID:            uint64PtrToInt64Ptr(rs.APStatusID),
+		Subcategory:           rs.Subcategory,
+		EstimatedDuration:     rs.EstimatedDuration,
+		Tags:                  tags,
+		CoverImage:            rs.CoverImage,
+		CoverImageContentType: rs.CoverImageContentType,
 	})
 	if err != nil {
 		return mapDBError(err)
@@ -793,6 +986,8 @@ func mapRouteSegmentFromSQLC(
 	pointsEWKT string, content, checksum []byte, center json.RawMessage,
 	totalDist, minEle, maxEle, totalUp, totalDown *float64,
 	bidirectional, circular, dirty *bool,
+	publicUUID uuid.UUID, isRemote bool, remoteIRI, remoteURL *string, apStatusID *int64,
+	subcategory string, estimatedDuration float64, tags []string, coverImageContentType string,
 ) *model.RouteSegment {
 	var geoAddr *geo.Address
 	if len(geoAddress) > 0 && string(geoAddress) != "null" {
@@ -811,27 +1006,36 @@ func mapRouteSegmentFromSQLC(
 			CreatedAt: derefTime(createdAt),
 			UpdatedAt: derefTime(updatedAt),
 		},
-		ProfileID:     int64ToUint64(profileID),
-		Category:      derefString(category),
-		Visibility:    model.WorkoutVisibility(visibility),
-		Description:   derefString(description),
-		Difficulty:    model.RouteSegmentDifficulty(derefString(difficulty)),
-		GeoAddress:    geoAddr,
-		Name:          name,
-		Notes:         derefString(notes),
-		AddressString: derefString(addressString),
-		Filename:      derefString(filename),
-		Points:        parseLineStringEWKT(pointsEWKT),
-		Content:       content,
-		Checksum:      checksum,
-		Center:        ctr,
-		TotalDistance: derefFloat64(totalDist),
-		MinElevation:  derefFloat64(minEle),
-		MaxElevation:  derefFloat64(maxEle),
-		TotalUp:       derefFloat64(totalUp),
-		TotalDown:     derefFloat64(totalDown),
-		Bidirectional: derefBool(bidirectional),
-		Circular:      derefBool(circular),
-		Dirty:         derefBool(dirty),
+		ProfileID:             int64ToUint64(profileID),
+		Category:              derefString(category),
+		Visibility:            model.WorkoutVisibility(visibility),
+		Description:           derefString(description),
+		Difficulty:            model.RouteSegmentDifficulty(derefString(difficulty)),
+		GeoAddress:            geoAddr,
+		Name:                  name,
+		Notes:                 derefString(notes),
+		AddressString:         derefString(addressString),
+		Filename:              derefString(filename),
+		Points:                parseLineStringEWKT(pointsEWKT),
+		Content:               content,
+		Checksum:              checksum,
+		Center:                ctr,
+		TotalDistance:         derefFloat64(totalDist),
+		MinElevation:          derefFloat64(minEle),
+		MaxElevation:          derefFloat64(maxEle),
+		TotalUp:               derefFloat64(totalUp),
+		TotalDown:             derefFloat64(totalDown),
+		Bidirectional:         derefBool(bidirectional),
+		Circular:              derefBool(circular),
+		Dirty:                 derefBool(dirty),
+		PublicUUID:            publicUUID,
+		IsRemote:              isRemote,
+		RemoteIRI:             derefString(remoteIRI),
+		RemoteURL:             derefString(remoteURL),
+		APStatusID:            int64PtrToUint64Ptr(apStatusID),
+		Subcategory:           subcategory,
+		EstimatedDuration:     estimatedDuration,
+		Tags:                  tags,
+		CoverImageContentType: coverImageContentType,
 	}
 }

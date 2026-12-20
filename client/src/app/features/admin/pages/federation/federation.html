@@ -1,0 +1,442 @@
+@if (error()) {
+  <div class="alert alert-danger" role="alert">{{ error() }}</div>
+}
+@if (successMessage()) {
+  <div class="alert alert-success" role="alert">{{ successMessage() }}</div>
+}
+
+<div class="card shadow-sm">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h3 class="h5 mb-0">{{ 'ActivityPub Federation' | translate }}</h3>
+    <ul class="nav nav-pills nav-sm">
+      <li class="nav-item">
+        <button
+          class="nav-link"
+          type="button"
+          [class.active]="activeTab() === 'overview'"
+          (click)="activeTab.set('overview')"
+        >
+          {{ 'Overview & Settings' | translate }}
+        </button>
+      </li>
+      <li class="nav-item">
+        <button
+          class="nav-link"
+          type="button"
+          [class.active]="activeTab() === 'instances'"
+          (click)="activeTab.set('instances')"
+        >
+          {{ 'Instances & Moderation' | translate }}
+        </button>
+      </li>
+      <li class="nav-item">
+        <button
+          class="nav-link"
+          type="button"
+          [class.active]="activeTab() === 'deliveries'"
+          (click)="activeTab.set('deliveries')"
+        >
+          {{ 'Delivery Queue' | translate }}
+        </button>
+      </li>
+      <li class="nav-item">
+        <button
+          class="nav-link"
+          type="button"
+          [class.active]="activeTab() === 'inbox'"
+          (click)="activeTab.set('inbox')"
+        >
+          {{ 'Inbox Log' | translate }}
+        </button>
+      </li>
+    </ul>
+  </div>
+
+  <div class="card-body">
+    @if (loading()) {
+      <div class="text-center py-4">
+        <div class="spinner-border text-primary" role="status"></div>
+      </div>
+    } @else {
+      @if (activeTab() === 'overview' && overview(); as ov) {
+        <div class="row g-3 mb-4">
+          <div class="col-6 col-md-3">
+            <div class="border rounded p-2">
+              <div class="small text-muted">{{ 'Local AP Users' | translate }}</div>
+              <div class="fs-5 fw-bold">{{ ov.local_ap_users }}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="border rounded p-2">
+              <div class="small text-muted">{{ 'Known Instances' | translate }}</div>
+              <div class="fs-5 fw-bold">{{ ov.known_instances }}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="border rounded p-2">
+              <div class="small text-muted">{{ 'Deliveries (Pending/Fail)' | translate }}</div>
+              <div class="fs-5 fw-bold">
+                {{ ov.deliveries_pending }} / {{ ov.deliveries_failed }}
+              </div>
+            </div>
+          </div>
+          <div class="col-6 col-md-3">
+            <div class="border rounded p-2">
+              <div class="small text-muted">{{ 'Inbox 24h (Errors)' | translate }}</div>
+              <div class="fs-5 fw-bold">{{ ov.inbox_events_24h }} ({{ ov.inbox_errors_24h }})</div>
+            </div>
+          </div>
+        </div>
+
+        <form (ngSubmit)="saveConfig()">
+          <div class="form-check form-switch mb-2">
+            <input
+              class="form-check-input"
+              id="apEnabled"
+              name="apEnabled"
+              type="checkbox"
+              [ngModel]="apEnabled()"
+              (ngModelChange)="apEnabled.set($event)"
+            />
+            <label class="form-check-label" for="apEnabled">
+              {{ 'Enable ActivityPub Federation' | translate }}
+            </label>
+          </div>
+          <div class="form-check form-switch mb-2">
+            <input
+              class="form-check-input"
+              id="authorizedFetch"
+              name="authorizedFetch"
+              type="checkbox"
+              [ngModel]="authorizedFetch()"
+              (ngModelChange)="authorizedFetch.set($event)"
+            />
+            <label class="form-check-label" for="authorizedFetch">
+              {{ 'Require Authorized Fetch (HTTP Signatures on GET)' | translate }}
+            </label>
+          </div>
+          <div class="form-check form-switch mb-3">
+            <input
+              class="form-check-input"
+              id="allowlistMode"
+              name="allowlistMode"
+              type="checkbox"
+              [ngModel]="allowlistMode()"
+              (ngModelChange)="allowlistMode.set($event)"
+            />
+            <label class="form-check-label" for="allowlistMode">
+              {{ 'Allowlist Mode (federate only with explicitly allowed domains)' | translate }}
+            </label>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="instanceName">{{ 'Instance Name' | translate }}</label>
+            <input
+              class="form-control"
+              id="instanceName"
+              name="instanceName"
+              type="text"
+              [ngModel]="instanceName()"
+              (ngModelChange)="instanceName.set($event)"
+            />
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="instanceDesc">{{
+              'Instance Description' | translate
+            }}</label>
+            <textarea
+              class="form-control"
+              id="instanceDesc"
+              name="instanceDesc"
+              rows="2"
+              [ngModel]="instanceDescription()"
+              (ngModelChange)="instanceDescription.set($event)"
+            ></textarea>
+          </div>
+          <button class="btn btn-primary" type="submit" [disabled]="savingConfig()">
+            {{ 'Save Settings' | translate }}
+          </button>
+        </form>
+      }
+
+      @if (activeTab() === 'instances') {
+        <h4 class="h6 mb-2">{{ 'Domain Moderation Rules' | translate }}</h4>
+        <form class="row g-2 mb-3" (ngSubmit)="createDomainBlock()">
+          <div class="col-md-3">
+            <input
+              class="form-control form-control-sm"
+              name="newBlockDomain"
+              type="text"
+              [ngModel]="newBlockDomain()"
+              [placeholder]="'domain.tld' | translate"
+              (ngModelChange)="newBlockDomain.set($event)"
+            />
+          </div>
+          <div class="col-md-3">
+            <select
+              class="form-select form-select-sm"
+              name="newBlockPolicy"
+              [ngModel]="newBlockPolicy()"
+              (ngModelChange)="newBlockPolicy.set($event)"
+            >
+              <option value="suspend">Suspend</option>
+              <option value="silence">Silence</option>
+              <option value="reject_media">Reject Media</option>
+              <option value="allow">Allow</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <input
+              class="form-control form-control-sm"
+              name="newBlockPublicComment"
+              type="text"
+              [ngModel]="newBlockPublicComment()"
+              [placeholder]="'Public reason (optional)' | translate"
+              (ngModelChange)="newBlockPublicComment.set($event)"
+            />
+          </div>
+          <div class="col-md-2">
+            <button class="btn btn-sm btn-primary w-100" type="submit">
+              {{ 'Add Rule' | translate }}
+            </button>
+          </div>
+        </form>
+
+        @if (domainBlocks().length > 0) {
+          <div class="table-responsive mb-4">
+            <table class="table table-sm align-middle">
+              <thead>
+                <tr>
+                  <th>{{ 'Domain' | translate }}</th>
+                  <th>{{ 'Policy' | translate }}</th>
+                  <th>{{ 'Comment' | translate }}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (b of domainBlocks(); track b.id) {
+                  <tr>
+                    <td>{{ b.domain }}</td>
+                    <td>
+                      <span class="badge text-bg-secondary">{{ b.policy }}</span>
+                    </td>
+                    <td class="small">{{ b.public_comment || '-' }}</td>
+                    <td class="text-end">
+                      <button
+                        class="btn btn-sm btn-outline-danger"
+                        type="button"
+                        (click)="deleteDomainBlock(b.id)"
+                      >
+                        {{ 'Delete' | translate }}
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        <h4 class="h6 mb-2">{{ 'Known Federated Instances' | translate }}</h4>
+        <div class="input-group input-group-sm mb-2">
+          <input
+            class="form-control"
+            type="search"
+            [ngModel]="instancesSearch()"
+            [placeholder]="'Filter domains...' | translate"
+            (keyup.enter)="loadInstancesAndBlocks()"
+            (ngModelChange)="instancesSearch.set($event)"
+          />
+          <button
+            class="btn btn-outline-secondary"
+            type="button"
+            (click)="loadInstancesAndBlocks()"
+          >
+            {{ 'Search' | translate }}
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle">
+            <thead>
+              <tr>
+                <th>{{ 'Domain' | translate }}</th>
+                <th>{{ 'Actors' | translate }}</th>
+                <th>{{ 'Delivered' | translate }}</th>
+                <th>{{ 'Failed' | translate }}</th>
+                <th>{{ 'Policy' | translate }}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (inst of instances(); track inst.domain) {
+                <tr>
+                  <td>{{ inst.domain }}</td>
+                  <td>{{ inst.actors_count }}</td>
+                  <td>{{ inst.delivered_count }}</td>
+                  <td>{{ inst.failed_count }}</td>
+                  <td>
+                    @if (inst.policy) {
+                      <span class="badge text-bg-warning">{{ inst.policy }}</span>
+                    } @else {
+                      <span class="text-muted small">-</span>
+                    }
+                  </td>
+                  <td class="text-end">
+                    <div class="btn-group btn-group-sm">
+                      <button
+                        class="btn btn-outline-warning"
+                        type="button"
+                        (click)="quickModerateInstance(inst.domain, 'silence')"
+                      >
+                        {{ 'Silence' | translate }}
+                      </button>
+                      <button
+                        class="btn btn-outline-danger"
+                        type="button"
+                        (click)="quickModerateInstance(inst.domain, 'suspend')"
+                      >
+                        {{ 'Suspend' | translate }}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      @if (activeTab() === 'deliveries') {
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <select
+            class="form-select form-select-sm w-auto"
+            [ngModel]="deliveryStatus()"
+            (ngModelChange)="deliveryStatus.set($event); loadDeliveries()"
+          >
+            <option value="">{{ 'All statuses' | translate }}</option>
+            <option value="pending">Pending</option>
+            <option value="failed">Failed</option>
+            <option value="dead_letter">Dead Letter</option>
+            <option value="delivered">Delivered</option>
+          </select>
+          <input
+            class="form-control form-control-sm w-auto"
+            type="search"
+            [ngModel]="deliveryDomain()"
+            [placeholder]="'Filter domain...' | translate"
+            (keyup.enter)="loadDeliveries()"
+            (ngModelChange)="deliveryDomain.set($event)"
+          />
+          <button class="btn btn-sm btn-outline-primary" type="button" (click)="retryAllFailed()">
+            {{ 'Retry All Failed' | translate }}
+          </button>
+          <button class="btn btn-sm btn-outline-danger" type="button" (click)="purgeDeadLetter()">
+            {{ 'Purge Dead-Letter' | translate }}
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle small">
+            <thead>
+              <tr>
+                <th>{{ 'Domain' | translate }}</th>
+                <th>{{ 'Status' | translate }}</th>
+                <th>{{ 'Attempts' | translate }}</th>
+                <th>{{ 'Last Error' | translate }}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (d of deliveries(); track d.id) {
+                <tr>
+                  <td>{{ d.target_domain }}</td>
+                  <td>
+                    <span class="badge text-bg-secondary">{{ d.status }}</span>
+                  </td>
+                  <td>{{ d.attempts }}</td>
+                  <td
+                    class="text-danger text-truncate"
+                    style="max-width: 220px"
+                    [title]="d.last_error || ''"
+                  >
+                    {{ d.last_error || '-' }}
+                  </td>
+                  <td class="text-end">
+                    <button
+                      class="btn btn-sm btn-outline-primary"
+                      type="button"
+                      (click)="retryDelivery(d.id)"
+                    >
+                      {{ 'Retry' | translate }}
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      @if (activeTab() === 'inbox') {
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <select
+            class="form-select form-select-sm w-auto"
+            [ngModel]="inboxStatus()"
+            (ngModelChange)="inboxStatus.set($event); loadInboxEvents()"
+          >
+            <option value="">{{ 'All statuses' | translate }}</option>
+            <option value="processed">Processed</option>
+            <option value="ignored">Ignored</option>
+            <option value="failed">Failed</option>
+            <option value="rejected">Rejected</option>
+          </select>
+          <input
+            class="form-control form-control-sm w-auto"
+            type="search"
+            [ngModel]="inboxDomain()"
+            [placeholder]="'Filter domain...' | translate"
+            (keyup.enter)="loadInboxEvents()"
+            (ngModelChange)="inboxDomain.set($event)"
+          />
+          <button
+            class="btn btn-sm btn-outline-secondary"
+            type="button"
+            (click)="loadInboxEvents()"
+          >
+            {{ 'Filter' | translate }}
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle small">
+            <thead>
+              <tr>
+                <th>{{ 'Time' | translate }}</th>
+                <th>{{ 'Type' | translate }}</th>
+                <th>{{ 'Domain' | translate }}</th>
+                <th>{{ 'Status' | translate }}</th>
+                <th>{{ 'Error' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (ev of inboxEvents(); track ev.id) {
+                <tr>
+                  <td>{{ ev.created_at | date: 'short' }}</td>
+                  <td>{{ ev.activity_type }}</td>
+                  <td>{{ ev.actor_domain }}</td>
+                  <td>
+                    <span class="badge text-bg-secondary">{{ ev.status }}</span>
+                  </td>
+                  <td
+                    class="text-danger text-truncate"
+                    style="max-width: 220px"
+                    [title]="ev.error_message || ''"
+                  >
+                    {{ ev.error_message || '-' }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  </div>
+</div>

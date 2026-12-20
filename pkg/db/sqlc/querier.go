@@ -7,6 +7,8 @@ package sqlc
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type Querier interface {
@@ -24,9 +26,11 @@ type Querier interface {
 	CountApprovedFollowers(ctx context.Context, followingProfileID int64) (int64, error)
 	CountApprovedFollowing(ctx context.Context, profileID int64) (int64, error)
 	CountClimbRanking(ctx context.Context, arg CountClimbRankingParams) (int64, error)
+	CountDeliveriesAdmin(ctx context.Context, arg CountDeliveriesAdminParams) (int64, error)
 	CountDistanceRecordRanking(ctx context.Context, arg CountDistanceRecordRankingParams) (int64, error)
 	CountEquipmentByProfileID(ctx context.Context, profileID int64) (int64, error)
 	CountFailedJobs(ctx context.Context) (int64, error)
+	CountInboxEvents(ctx context.Context, arg CountInboxEventsParams) (int64, error)
 	CountMatchesBySegmentIDs(ctx context.Context, dollar_1 []int64) ([]CountMatchesBySegmentIDsRow, error)
 	CountMatchesBySegmentIDsVisible(ctx context.Context, arg CountMatchesBySegmentIDsVisibleParams) ([]CountMatchesBySegmentIDsVisibleRow, error)
 	CountMeasurementsByUserID(ctx context.Context, userID int64) (int64, error)
@@ -36,14 +40,15 @@ type Querier interface {
 	CountPowerRecordRanking(ctx context.Context, arg CountPowerRecordRankingParams) (int64, error)
 	CountRecentFeedFollowing(ctx context.Context, viewerProfileID int64) (int64, error)
 	CountRecentFeedGlobal(ctx context.Context, viewerProfileID int64) (int64, error)
+	CountRepliesByRouteSegmentID(ctx context.Context, routeSegmentID *int64) (int64, error)
 	CountRepliesByWorkoutID(ctx context.Context, workoutID int64) (int64, error)
-	CountRepliesMapByWorkoutIDs(ctx context.Context, dollar_1 []int64) ([]CountRepliesMapByWorkoutIDsRow, error)
+	CountRepliesMapByWorkoutIDs(ctx context.Context, workoutIds []int64) ([]CountRepliesMapByWorkoutIDsRow, error)
 	CountRouteSegmentLikes(ctx context.Context, routeSegmentID *int64) (int64, error)
 	CountRouteSegmentMatchesVisible(ctx context.Context, arg CountRouteSegmentMatchesVisibleParams) (int64, error)
 	CountRouteSegments(ctx context.Context, arg CountRouteSegmentsParams) (int64, error)
 	CountUsers(ctx context.Context) (int64, error)
 	CountVisibleWorkoutsByProfile(ctx context.Context, arg CountVisibleWorkoutsByProfileParams) (int64, error)
-	CountWorkoutLikesMap(ctx context.Context, dollar_1 []int64) ([]CountWorkoutLikesMapRow, error)
+	CountWorkoutLikesMap(ctx context.Context, workoutIds []int64) ([]CountWorkoutLikesMapRow, error)
 	CountWorkoutsByProfileAndFilters(ctx context.Context, arg CountWorkoutsByProfileAndFiltersParams) (int64, error)
 	CreateAPStatus(ctx context.Context, arg CreateAPStatusParams) (ApStatus, error)
 	CreateAPStatusWorkout(ctx context.Context, arg CreateAPStatusWorkoutParams) (ApOutboxWorkout, error)
@@ -60,26 +65,33 @@ type Querier interface {
 	CreateWorkout(ctx context.Context, arg CreateWorkoutParams) (Workout, error)
 	DeleteAPStatusByObjectID(ctx context.Context, objectID string) (int64, error)
 	DeleteAPStatusLike(ctx context.Context, arg DeleteAPStatusLikeParams) (int64, error)
+	DeleteAPStatusLikeByActivityID(ctx context.Context, activityID *string) (int64, error)
+	DeleteAPStatusLikeByWorkoutAndProfile(ctx context.Context, arg DeleteAPStatusLikeByWorkoutAndProfileParams) (int64, error)
 	DeleteAPStatusWorkoutByProfileAndWorkout(ctx context.Context, arg DeleteAPStatusWorkoutByProfileAndWorkoutParams) (int64, error)
 	DeleteAllAuthCodes(ctx context.Context) error
 	DeleteAllSessions(ctx context.Context) error
 	DeleteAllWebpushSubscriptionsByUserID(ctx context.Context, userID int64) (int64, error)
 	DeleteAuthCodesByClientID(ctx context.Context, clientID string) error
 	DeleteAuthCodesByUserID(ctx context.Context, userID int64) error
+	DeleteDeadLetterDeliveries(ctx context.Context) (int64, error)
+	DeleteDomainBlock(ctx context.Context, id int64) (int64, error)
 	DeleteEquipmentByID(ctx context.Context, arg DeleteEquipmentByIDParams) error
 	DeleteExpiredSessions(ctx context.Context) error
 	DeleteFailedJobs(ctx context.Context) (int64, error)
 	DeleteFollower(ctx context.Context, arg DeleteFollowerParams) (int64, error)
+	DeleteFollowerByIDAndFollowingProfile(ctx context.Context, arg DeleteFollowerByIDAndFollowingProfileParams) (int64, error)
 	DeleteHammerheadByUserID(ctx context.Context, userID int64) error
 	DeleteIntervalRecordsByWorkoutID(ctx context.Context, workoutID int64) error
 	DeleteMeasurementByID(ctx context.Context, arg DeleteMeasurementByIDParams) error
 	DeleteOAuthClientByClientID(ctx context.Context, clientID string) (int64, error)
+	DeleteProfileAvatar(ctx context.Context, profileID int64) error
 	DeleteRouteImageAttachment(ctx context.Context, workoutID int64) error
 	DeleteRouteSegment(ctx context.Context, id int64) (int64, error)
 	DeleteRouteSegmentMatchesBySegmentID(ctx context.Context, routeSegmentID int64) error
 	DeleteRouteSegmentMatchesByWorkoutID(ctx context.Context, workoutID int64) error
 	DeleteSession(ctx context.Context, token string) error
 	DeleteUser(ctx context.Context, id int64) error
+	DeleteUserBlock(ctx context.Context, arg DeleteUserBlockParams) (int64, error)
 	DeleteUserIdentity(ctx context.Context, arg DeleteUserIdentityParams) error
 	DeleteWebpushSubscription(ctx context.Context, arg DeleteWebpushSubscriptionParams) (int64, error)
 	DeleteWorkoutByID(ctx context.Context, id int64) (int64, error)
@@ -97,8 +109,10 @@ type Querier interface {
 	FindSession(ctx context.Context, token string) ([]byte, error)
 	GetAPStatusByActivityID(ctx context.Context, activityID string) (ApStatus, error)
 	GetAPStatusByID(ctx context.Context, id int64) (ApStatus, error)
+	GetAPStatusByIDAndProfile(ctx context.Context, arg GetAPStatusByIDAndProfileParams) (ApStatus, error)
 	GetAPStatusByObjectID(ctx context.Context, objectID string) (ApStatus, error)
 	GetAPStatusByWorkoutID(ctx context.Context, workoutID int64) (ApStatus, error)
+	GetAPStatusLikeByWorkoutAndProfile(ctx context.Context, arg GetAPStatusLikeByWorkoutAndProfileParams) (ApStatusLike, error)
 	GetAPStatusWorkoutByID(ctx context.Context, id int64) (ApOutboxWorkout, error)
 	GetAttachmentByIDAndWorkoutID(ctx context.Context, arg GetAttachmentByIDAndWorkoutIDParams) (WorkoutAttachment, error)
 	GetAuthCodeByHashForUpdate(ctx context.Context, codeHash string) (OauthAuthorizationCode, error)
@@ -106,9 +120,13 @@ type Querier interface {
 	GetAuthSessionByRefreshHash(ctx context.Context, refreshTokenHash string) (AuthSession, error)
 	GetAuthSessionByRefreshHashForUpdate(ctx context.Context, refreshTokenHash string) (AuthSession, error)
 	GetConfig(ctx context.Context) (Config, error)
+	GetDeliveryByID(ctx context.Context, id int64) (ApOutboxDelivery, error)
+	GetDomainBlockByDomain(ctx context.Context, domain string) (ApDomainBlock, error)
+	GetDomainBlockByID(ctx context.Context, id int64) (ApDomainBlock, error)
 	GetEquipmentByProfileAndID(ctx context.Context, arg GetEquipmentByProfileAndIDParams) (Equipment, error)
 	GetFederatedProviderApp(ctx context.Context, arg GetFederatedProviderAppParams) (FederatedProviderApp, error)
 	GetFirstProfile(ctx context.Context) (Profile, error)
+	GetFollowerByID(ctx context.Context, id int64) (Follower, error)
 	GetFollowerPair(ctx context.Context, arg GetFollowerPairParams) (Follower, error)
 	GetHammerheadByHammerheadUserID(ctx context.Context, hammerheadUserID string) (HammerheadConnection, error)
 	GetHammerheadByUserID(ctx context.Context, userID int64) (HammerheadConnection, error)
@@ -121,6 +139,7 @@ type Querier interface {
 	GetOutboxEntryForWorkout(ctx context.Context, workoutID int64) (ApStatus, error)
 	GetOverviewCounts(ctx context.Context, expiresAt time.Time) (GetOverviewCountsRow, error)
 	GetPersonalRecordMetrics(ctx context.Context, arg GetPersonalRecordMetricsParams) (GetPersonalRecordMetricsRow, error)
+	GetProfileAvatarByUsername(ctx context.Context, lower string) (GetProfileAvatarByUsernameRow, error)
 	GetProfileByID(ctx context.Context, id int64) (Profile, error)
 	GetProfileByURL(ctx context.Context, url *string) (Profile, error)
 	GetProfileByUserID(ctx context.Context, userID *int64) (Profile, error)
@@ -129,6 +148,9 @@ type Querier interface {
 	GetPublishedWorkoutsMap(ctx context.Context, arg GetPublishedWorkoutsMapParams) ([]int64, error)
 	GetRouteImageAttachment(ctx context.Context, workoutID int64) (WorkoutAttachment, error)
 	GetRouteSegmentByID(ctx context.Context, id int64) (GetRouteSegmentByIDRow, error)
+	GetRouteSegmentByPublicUUID(ctx context.Context, publicUuid uuid.UUID) (GetRouteSegmentByPublicUUIDRow, error)
+	GetRouteSegmentByRemoteIRI(ctx context.Context, remoteIri *string) (GetRouteSegmentByRemoteIRIRow, error)
+	GetRouteSegmentCoverImageByID(ctx context.Context, id int64) (GetRouteSegmentCoverImageByIDRow, error)
 	GetRouteSegmentStats(ctx context.Context, routeSegmentID int64) (GetRouteSegmentStatsRow, error)
 	GetRouteSegmentStatsVisible(ctx context.Context, arg GetRouteSegmentStatsVisibleParams) (GetRouteSegmentStatsVisibleRow, error)
 	GetRouteSegmentStatusBySegmentID(ctx context.Context, routeSegmentID *int64) (ApStatus, error)
@@ -144,6 +166,8 @@ type Querier interface {
 	GetUserWorkoutTotals(ctx context.Context, arg GetUserWorkoutTotalsParams) ([]GetUserWorkoutTotalsRow, error)
 	GetWorkoutByID(ctx context.Context, id int64) (Workout, error)
 	GetWorkoutByProfileAndDate(ctx context.Context, arg GetWorkoutByProfileAndDateParams) (Workout, error)
+	GetWorkoutByPublicUUID(ctx context.Context, publicUuid uuid.UUID) (Workout, error)
+	GetWorkoutByRemoteAPStatusID(ctx context.Context, remoteApStatusID *int64) (Workout, error)
 	GetWorkoutFileByWorkoutID(ctx context.Context, workoutID int64) (WorkoutFile, error)
 	GetWorkoutFilesByWorkoutIDs(ctx context.Context, dollar_1 []int64) ([]WorkoutFile, error)
 	GetWorkoutGeoMetaByID(ctx context.Context, id int64) (WorkoutGeoMetum, error)
@@ -156,6 +180,7 @@ type Querier interface {
 	InsertAPStatusLike(ctx context.Context, arg InsertAPStatusLikeParams) error
 	InsertConfig(ctx context.Context, arg InsertConfigParams) (Config, error)
 	InsertDefaultUserNotificationSettings(ctx context.Context, arg InsertDefaultUserNotificationSettingsParams) error
+	InsertInboxEvent(ctx context.Context, arg InsertInboxEventParams) (int64, error)
 	InsertIntervalRecord(ctx context.Context, arg InsertIntervalRecordParams) error
 	InsertRouteSegmentMatch(ctx context.Context, arg InsertRouteSegmentMatchParams) (RouteSegmentMatch, error)
 	InsertWorkoutAttachment(ctx context.Context, arg InsertWorkoutAttachmentParams) (WorkoutAttachment, error)
@@ -166,6 +191,7 @@ type Querier interface {
 	InsertWorkoutStats(ctx context.Context, arg InsertWorkoutStatsParams) (WorkoutStat, error)
 	IsFollowingActive(ctx context.Context, arg IsFollowingActiveParams) (bool, error)
 	IsFollowingApproved(ctx context.Context, arg IsFollowingApprovedParams) (bool, error)
+	IsUserBlockedOrMuted(ctx context.Context, arg IsUserBlockedOrMutedParams) (bool, error)
 	LikedWorkoutMapByProfile(ctx context.Context, arg LikedWorkoutMapByProfileParams) ([]int64, error)
 	ListActiveAuthSessionsByUser(ctx context.Context, arg ListActiveAuthSessionsByUserParams) ([]AuthSession, error)
 	ListActiveSessions(ctx context.Context) ([]ListActiveSessionsRow, error)
@@ -174,23 +200,34 @@ type Querier interface {
 	ListAllUserIDs(ctx context.Context) ([]int64, error)
 	ListAllWorkoutIDs(ctx context.Context) ([]int64, error)
 	ListApprovedFollowers(ctx context.Context, followingProfileID int64) ([]Follower, error)
+	ListApprovedFollowersPaginated(ctx context.Context, arg ListApprovedFollowersPaginatedParams) ([]Follower, error)
 	ListApprovedFollowing(ctx context.Context, profileID int64) ([]Follower, error)
+	ListApprovedFollowingPaginated(ctx context.Context, arg ListApprovedFollowingPaginatedParams) ([]Follower, error)
 	ListClimbRanking(ctx context.Context, arg ListClimbRankingParams) ([]ListClimbRankingRow, error)
+	ListDeliveriesAdmin(ctx context.Context, arg ListDeliveriesAdminParams) ([]ApOutboxDelivery, error)
+	ListDeliveryTargetsForStatus(ctx context.Context, followingProfileID int64) ([]ListDeliveryTargetsForStatusRow, error)
 	ListDistanceRecordRanking(ctx context.Context, arg ListDistanceRecordRankingParams) ([]ListDistanceRecordRankingRow, error)
+	ListDomainBlocks(ctx context.Context) ([]ApDomainBlock, error)
 	ListEquipmentByProfileAndIDs(ctx context.Context, arg ListEquipmentByProfileAndIDsParams) ([]Equipment, error)
 	ListEquipmentByProfileID(ctx context.Context, arg ListEquipmentByProfileIDParams) ([]Equipment, error)
 	ListEquipmentByWorkoutID(ctx context.Context, workoutID int64) ([]Equipment, error)
 	ListEquipmentWorkoutsSummary(ctx context.Context, equipmentID int64) ([]ListEquipmentWorkoutsSummaryRow, error)
 	ListFailedJobs(ctx context.Context, arg ListFailedJobsParams) ([]GueJob, error)
+	ListFederatedInstances(ctx context.Context, arg ListFederatedInstancesParams) ([]ListFederatedInstancesRow, error)
 	ListFollowerRequests(ctx context.Context, followingProfileID int64) ([]Follower, error)
+	ListFollowingAllPaginated(ctx context.Context, arg ListFollowingAllPaginatedParams) ([]Follower, error)
+	ListInboxEvents(ctx context.Context, arg ListInboxEventsParams) ([]ApInboxEvent, error)
 	ListMeasurementsByUserID(ctx context.Context, arg ListMeasurementsByUserIDParams) ([]Measurement, error)
 	ListOAuthClientsWithActiveSessionCounts(ctx context.Context, expiresAt time.Time) ([]ListOAuthClientsWithActiveSessionCountsRow, error)
 	ListOutboxEntriesByProfile(ctx context.Context, arg ListOutboxEntriesByProfileParams) ([]ApStatus, error)
+	ListPendingDeliveriesDue(ctx context.Context, arg ListPendingDeliveriesDueParams) ([]ListPendingDeliveriesDueRow, error)
 	ListPendingDeliveriesForEntry(ctx context.Context, id int64) ([]ListPendingDeliveriesForEntryRow, error)
 	ListPowerRecordRanking(ctx context.Context, arg ListPowerRecordRankingParams) ([]ListPowerRecordRankingRow, error)
 	ListRecentFeedFollowing(ctx context.Context, arg ListRecentFeedFollowingParams) ([]Workout, error)
 	ListRecentFeedGlobal(ctx context.Context, arg ListRecentFeedGlobalParams) ([]Workout, error)
 	ListRecentWorkoutLikesByWorkoutIDs(ctx context.Context, arg ListRecentWorkoutLikesByWorkoutIDsParams) ([]ListRecentWorkoutLikesByWorkoutIDsRow, error)
+	ListRemoteProfilesByDomain(ctx context.Context, arg ListRemoteProfilesByDomainParams) ([]Profile, error)
+	ListRepliesByRouteSegmentID(ctx context.Context, arg ListRepliesByRouteSegmentIDParams) ([]ApStatus, error)
 	ListRepliesByWorkoutID(ctx context.Context, arg ListRepliesByWorkoutIDParams) ([]ApStatus, error)
 	ListRouteSegmentLikes(ctx context.Context, routeSegmentID *int64) ([]ApStatusLike, error)
 	ListRouteSegmentMatchesByWorkoutID(ctx context.Context, workoutID int64) ([]ListRouteSegmentMatchesByWorkoutIDRow, error)
@@ -200,6 +237,7 @@ type Querier interface {
 	ListStoredDistanceRecords(ctx context.Context, arg ListStoredDistanceRecordsParams) ([]ListStoredDistanceRecordsRow, error)
 	ListStoredPowerRecords(ctx context.Context, arg ListStoredPowerRecordsParams) ([]ListStoredPowerRecordsRow, error)
 	ListUnreadNotifications(ctx context.Context, arg ListUnreadNotificationsParams) ([]Notification, error)
+	ListUserBlocks(ctx context.Context, arg ListUserBlocksParams) ([]ApUserBlock, error)
 	ListUserIdentitiesByUserID(ctx context.Context, userID int64) ([]UserIdentity, error)
 	ListUserIdentitiesByUserIDs(ctx context.Context, dollar_1 []int64) ([]UserIdentity, error)
 	ListUserNotificationSettings(ctx context.Context, userID int64) ([]UserNotificationSetting, error)
@@ -222,13 +260,18 @@ type Querier interface {
 	ListWorkoutsByProfile(ctx context.Context, profileID int64) ([]Workout, error)
 	ListWorkoutsByProfileAndFilters(ctx context.Context, arg ListWorkoutsByProfileAndFiltersParams) ([]Workout, error)
 	MarkAllNotificationsAsRead(ctx context.Context, arg MarkAllNotificationsAsReadParams) (int64, error)
+	MarkDeliveryFailed(ctx context.Context, arg MarkDeliveryFailedParams) error
+	MarkDeliverySucceeded(ctx context.Context, arg MarkDeliverySucceededParams) error
 	MarkNotificationAsRead(ctx context.Context, arg MarkNotificationAsReadParams) (int64, error)
 	MarkProfileWorkoutsDirty(ctx context.Context, arg MarkProfileWorkoutsDirtyParams) error
 	MatchRouteSegmentBatched(ctx context.Context, arg MatchRouteSegmentBatchedParams) ([]MatchRouteSegmentBatchedRow, error)
 	PublishAPStatusReply(ctx context.Context, arg PublishAPStatusReplyParams) error
 	PurgeWorkoutRecordMetrics(ctx context.Context, arg PurgeWorkoutRecordMetricsParams) error
 	RejectFollowerRequest(ctx context.Context, arg RejectFollowerRequestParams) (Follower, error)
+	RejectFollowerRequestByID(ctx context.Context, arg RejectFollowerRequestByIDParams) (Follower, error)
 	RequeueFailedJobs(ctx context.Context, runAt time.Time) (int64, error)
+	ResetAllFailedDeliveries(ctx context.Context, nextRetryAt *time.Time) (int64, error)
+	ResetDeliveryForRetry(ctx context.Context, arg ResetDeliveryForRetryParams) error
 	ResolveWorkoutIDByObjectOrActivityID(ctx context.Context, objectID string) (int64, error)
 	ResolveWorkoutIDFromReplyObjectID(ctx context.Context, objectID string) (int64, error)
 	RevokeAllAuthSessions(ctx context.Context, revokedAt *time.Time) error
@@ -242,20 +285,32 @@ type Querier interface {
 	SetRouteSegmentDirty(ctx context.Context, arg SetRouteSegmentDirtyParams) error
 	SetUserAPIKey(ctx context.Context, arg SetUserAPIKeyParams) error
 	SetWorkoutDirty(ctx context.Context, arg SetWorkoutDirtyParams) error
+	SoftDeleteAPStatusByID(ctx context.Context, arg SoftDeleteAPStatusByIDParams) error
 	UpdateAPStatusActivityJSON(ctx context.Context, arg UpdateAPStatusActivityJSONParams) error
+	UpdateAPStatusFull(ctx context.Context, arg UpdateAPStatusFullParams) error
+	UpdateAPStatusRouteSegmentLink(ctx context.Context, arg UpdateAPStatusRouteSegmentLinkParams) error
 	UpdateAPStatusWorkoutContent(ctx context.Context, arg UpdateAPStatusWorkoutContentParams) (ApOutboxWorkout, error)
+	UpdateAPStatusWorkoutLink(ctx context.Context, arg UpdateAPStatusWorkoutLinkParams) error
 	UpdateConfig(ctx context.Context, arg UpdateConfigParams) (Config, error)
 	UpdateEquipment(ctx context.Context, arg UpdateEquipmentParams) (Equipment, error)
+	UpdateInboxEventStatus(ctx context.Context, arg UpdateInboxEventStatusParams) error
 	UpdateProfile(ctx context.Context, arg UpdateProfileParams) (Profile, error)
+	UpdateProfileAvatarTimestamp(ctx context.Context, arg UpdateProfileAvatarTimestampParams) error
+	UpdateProfilePublicKey(ctx context.Context, arg UpdateProfilePublicKeyParams) error
 	UpdateReplyContentByObjectID(ctx context.Context, arg UpdateReplyContentByObjectIDParams) (int64, error)
 	UpdateRouteSegment(ctx context.Context, arg UpdateRouteSegmentParams) (UpdateRouteSegmentRow, error)
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error)
 	UpdateWorkout(ctx context.Context, arg UpdateWorkoutParams) (Workout, error)
 	UpdateWorkoutAttachment(ctx context.Context, arg UpdateWorkoutAttachmentParams) (WorkoutAttachment, error)
 	UpdateWorkoutStats(ctx context.Context, arg UpdateWorkoutStatsParams) (WorkoutStat, error)
+	UpgradeLocalWorkoutStatus(ctx context.Context, arg UpgradeLocalWorkoutStatusParams) error
+	UpsertDeliveryTarget(ctx context.Context, arg UpsertDeliveryTargetParams) (ApOutboxDelivery, error)
+	UpsertDomainBlock(ctx context.Context, arg UpsertDomainBlockParams) (ApDomainBlock, error)
 	UpsertFollower(ctx context.Context, arg UpsertFollowerParams) (Follower, error)
 	UpsertHammerheadConnection(ctx context.Context, arg UpsertHammerheadConnectionParams) (HammerheadConnection, error)
 	UpsertMeasurement(ctx context.Context, arg UpsertMeasurementParams) (Measurement, error)
+	UpsertProfileAvatar(ctx context.Context, arg UpsertProfileAvatarParams) error
+	UpsertUserBlock(ctx context.Context, arg UpsertUserBlockParams) (ApUserBlock, error)
 	UpsertUserNotificationSettings(ctx context.Context, arg UpsertUserNotificationSettingsParams) (UserNotificationSetting, error)
 	UpsertWebpushSubscription(ctx context.Context, arg UpsertWebpushSubscriptionParams) (UserWebpushSubscription, error)
 	UpsertWorkoutFile(ctx context.Context, arg UpsertWorkoutFileParams) (WorkoutFile, error)

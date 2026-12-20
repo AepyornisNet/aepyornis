@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/service"
@@ -23,14 +22,11 @@ func EnqueueWorkoutUpdate(ctx context.Context, client *gue.Client, workoutID uin
 }
 
 func makeUpdateWorkoutHandler(
-	cfg *config.Config,
 	client *gue.Client,
 	logger *slog.Logger,
-	apOutboxRepo repository.APOutbox,
-	deliveryRepo repository.APStatusDelivery,
-	userRepo repository.User,
 	workoutRepo repository.Workout,
 	workoutSvc service.WorkoutService,
+	apWorkoutSvc service.ActivityPubWorkoutService,
 ) gue.WorkFunc {
 	return func(ctx context.Context, j *gue.Job) error {
 		var args idArgs
@@ -61,17 +57,14 @@ func makeUpdateWorkoutHandler(
 
 		syncWorkoutAttachmentImage(ctx, workoutRepo, l, w)
 
-		if w.Profile == nil || w.Profile.UserID == nil {
+		if w.IsRemote || w.Profile == nil || w.Profile.UserID == nil {
 			return nil
 		}
 
-		user, err := userRepo.GetByID(ctx, *w.Profile.UserID)
-		if err != nil {
-			return fmt.Errorf("update_workout: get user %d: %w", *w.Profile.UserID, err)
-		}
-
-		if err := SyncWorkoutActivityPub(ctx, client, cfg, apOutboxRepo, deliveryRepo, workoutRepo, user, w, nil); err != nil {
-			l.Warn("Failed to sync workout ActivityPub state", "error", err)
+		if apWorkoutSvc != nil {
+			if err := apWorkoutSvc.SyncWorkout(ctx, w.ID); err != nil {
+				l.Warn("Failed to sync workout ActivityPub state", "error", err)
+			}
 		}
 
 		return nil

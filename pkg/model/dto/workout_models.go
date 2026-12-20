@@ -10,6 +10,7 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/templatehelpers"
+	"github.com/google/uuid"
 )
 
 // UserZoneMetrics carries pre-fetched physiological thresholds for workout zone calculations.
@@ -22,6 +23,7 @@ type UserZoneMetrics struct {
 // WorkoutResponse represents a workout in API v2 responses
 type WorkoutResponse struct {
 	ID                   uint64                  `json:"id"`
+	PublicUUID           uuid.UUID               `json:"public_uuid"`
 	Date                 time.Time               `json:"date"`
 	Dirty                bool                    `json:"dirty"`
 	Name                 string                  `json:"name"`
@@ -42,6 +44,8 @@ type WorkoutResponse struct {
 	HasTracks            bool                    `json:"has_tracks"`
 	HasLocationData      bool                    `json:"has_location_data"`
 	ActivityPubPublished bool                    `json:"activity_pub_published"`
+	IsRemote             bool                    `json:"is_remote"`
+	RemoteURL            string                  `json:"remote_url,omitempty"`
 	LikesCount           int64                   `json:"likes_count"`
 	LikedByMe            bool                    `json:"liked_by_me"`
 	RepliesCount         int64                   `json:"replies_count"`
@@ -312,6 +316,7 @@ type CalendarEventResponse struct {
 func NewWorkoutResponse(w *model.Workout) WorkoutResponse {
 	wr := WorkoutResponse{
 		ID:                w.ID,
+		PublicUUID:        w.PublicUUID,
 		Date:              w.Date,
 		Dirty:             w.Dirty,
 		Name:              w.Name,
@@ -329,6 +334,8 @@ func NewWorkoutResponse(w *model.Workout) WorkoutResponse {
 		HasFile:           w.HasFile(),
 		HasTracks:         w.HasTracks(),
 		HasLocationData:   w.HasTracks(),
+		IsRemote:          w.IsRemote,
+		RemoteURL:         w.RemoteURL,
 	}
 
 	// Add user data when profile/user info is available.
@@ -1165,13 +1172,10 @@ func NewWorkoutReplyResponse(r *model.APStatus) WorkoutReplyResponse {
 		if name := strings.TrimSpace(r.Profile.DisplayName); name != "" {
 			res.ActorName = &name
 		}
-		if r.Profile.AvatarRemoteURL != nil && strings.TrimSpace(*r.Profile.AvatarRemoteURL) != "" {
-			avatarURL := strings.TrimSpace(*r.Profile.AvatarRemoteURL)
+		if avatarURL := r.Profile.EffectiveAvatarURL(); avatarURL != "" {
 			res.AvatarURL = &avatarURL
 		}
-		if r.Profile != nil {
-			res.User = NewUserSummaryResponseFromProfile(r.Profile)
-		}
+		res.User = NewUserSummaryResponseFromProfile(r.Profile)
 	}
 	return res
 }
@@ -1201,13 +1205,10 @@ func NewWorkoutLikeResponse(l *model.APStatusLike) WorkoutLikeResponse {
 		if name := strings.TrimSpace(l.Profile.DisplayName); name != "" {
 			res.ActorName = &name
 		}
-		if l.Profile.AvatarRemoteURL != nil && strings.TrimSpace(*l.Profile.AvatarRemoteURL) != "" {
-			avatarURL := strings.TrimSpace(*l.Profile.AvatarRemoteURL)
+		if avatarURL := l.Profile.EffectiveAvatarURL(); avatarURL != "" {
 			res.AvatarURL = &avatarURL
 		}
-		if l.Profile != nil {
-			res.User = NewUserSummaryResponseFromProfile(l.Profile)
-		}
+		res.User = NewUserSummaryResponseFromProfile(l.Profile)
 	}
 
 	return res

@@ -30,7 +30,7 @@
       <div class="d-flex flex-wrap gap-3 fs-6 fw-semibold mb-3">
         <a
           class="w-100 fs-5 fw-semibold text-decoration-none link-body-emphasis"
-          [routerLink]="['/workouts', workout.id]"
+          [routerLink]="['/workouts', workout.public_uuid || workout.id]"
         >
           {{ workout.name }}
         </a>
@@ -67,7 +67,10 @@
       </div>
 
       @if (workout.attachments && workout.attachments.length > 0) {
-        <a class="d-block mt-3 text-decoration-none" [routerLink]="['/workouts', workout.id]">
+        <a
+          class="d-block mt-3 text-decoration-none"
+          [routerLink]="['/workouts', workout.public_uuid || workout.id]"
+        >
           <img
             class="img-fluid rounded"
             loading="lazy"

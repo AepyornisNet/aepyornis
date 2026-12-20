@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { form, FormField, FormRoot } from '@angular/forms/signals';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
@@ -7,7 +8,7 @@ import { AppConfig } from '../../../../core/types/user';
 
 @Component({
   selector: 'app-admin-application-settings',
-  imports: [FormField, FormRoot, TranslatePipe],
+  imports: [FormField, FormRoot, RouterLink, TranslatePipe],
   templateUrl: './application-settings.html',
   styleUrl: './application-settings.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

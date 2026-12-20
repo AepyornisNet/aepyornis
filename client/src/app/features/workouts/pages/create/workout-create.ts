@@ -57,7 +57,7 @@ export class WorkoutCreate implements OnInit {
   // Equipment list
   public readonly equipment = signal<Equipment[]>([]);
 
-  public readonly defaultVisibility = signal<'' | 'followers' | 'public'>('');
+  public readonly defaultVisibility = signal<'' | 'followers' | 'public'>('followers');
   public readonly metricKeys = ALL_METRIC_KEYS;
   public readonly storeOriginalFile = signal(true);
   public readonly metricPreferences = signal<MetricPreferences>(defaultMetricPreferences());
@@ -70,7 +70,7 @@ export class WorkoutCreate implements OnInit {
   public readonly uploadFiles = signal<UploadFileItem[]>([]);
   public readonly fileUploadModel = signal({
     type: 'auto',
-    visibility: '' as '' | 'followers' | 'public',
+    visibility: 'followers' as '' | 'followers' | 'public',
     notes: '',
   });
 
@@ -174,7 +174,7 @@ export class WorkoutCreate implements OnInit {
     try {
       const profileResponse = await firstValueFrom(this.api.getProfile());
       const defaultVisibility = (profileResponse?.results?.profile?.default_workout_visibility ??
-        '') as '' | 'followers' | 'public';
+        'followers') as '' | 'followers' | 'public';
       this.defaultVisibility.set(defaultVisibility);
       this.manualWorkoutModel.update((m) => ({ ...m, visibility: defaultVisibility }));
       this.fileUploadModel.update((m) => ({ ...m, visibility: defaultVisibility }));
@@ -266,6 +266,9 @@ export class WorkoutCreate implements OnInit {
   }
 
   public async submitFileUpload(): Promise<void> {
+    if (this.loading()) {
+      return;
+    }
     const files = this.uploadFiles();
     if (files.length === 0) {
       this.error.set(this.translate.instant('Please select at least one file'));
@@ -390,6 +393,9 @@ export class WorkoutCreate implements OnInit {
   }
 
   public async submitManualWorkout(): Promise<void> {
+    if (this.loading()) {
+      return;
+    }
     const type = this._manualWorkoutType();
 
     if (!type) {
