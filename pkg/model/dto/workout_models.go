@@ -384,13 +384,17 @@ func NewWorkoutResponse(w *model.Workout) WorkoutResponse {
 		}
 		wr.Attachments = make([]WorkoutAttachmentItem, 0, len(w.Attachments))
 		for _, attachment := range w.Attachments {
+			attURL := fmt.Sprintf("/api/v2/workouts/%s/attachments/%d", workoutRef, attachment.ID)
+			if !attachment.UpdatedAt.IsZero() {
+				attURL += fmt.Sprintf("?v=%d", attachment.UpdatedAt.UTC().Unix())
+			}
 			wr.Attachments = append(wr.Attachments, WorkoutAttachmentItem{
 				ID:          attachment.ID,
 				Kind:        attachment.Kind,
 				Filename:    attachment.Filename,
 				ContentType: attachment.ContentType,
 				Order:       attachment.SortOrder,
-				URL:         fmt.Sprintf("/api/v2/workouts/%s/attachments/%d", workoutRef, attachment.ID),
+				URL:         attURL,
 			})
 		}
 	}

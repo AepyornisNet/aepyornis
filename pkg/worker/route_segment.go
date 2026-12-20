@@ -38,7 +38,7 @@ func makeUpdateRouteSegmentHandler(
 			return fmt.Errorf("update_route_segment: get route segment %d: %w", args.ID, err)
 		}
 
-		if len(rs.CoverImage) == 0 && len(rs.Points.Points) >= 2 {
+		if (len(rs.CoverImage) == 0 || rs.Dirty) && len(rs.Points.Points) >= 2 {
 			if img, imgErr := model.GenerateRouteSegmentImage(rs); imgErr == nil && len(img) > 0 {
 				rs.CoverImage = img
 				rs.CoverImageContentType = model.RouteImageMIMEType

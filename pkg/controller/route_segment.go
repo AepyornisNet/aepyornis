@@ -685,6 +685,15 @@ func (rc *routeSegmentController) RefreshRouteSegment(c *echo.Context) error {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
+	if len(rs.Points.Points) >= 2 {
+		if img, imgErr := model.GenerateRouteSegmentImage(rs); imgErr == nil && len(img) > 0 {
+			rs.CoverImage = img
+			rs.CoverImageContentType = model.RouteImageMIMEType
+		} else if imgErr != nil {
+			rc.logger.Warn("failed to regenerate route segment cover image on refresh", "route_segment_id", rs.ID, "error", imgErr)
+		}
+	}
+
 	if err := rc.routeSegmentRepo.Save(c.Request().Context(), rs); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
