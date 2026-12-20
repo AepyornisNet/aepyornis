@@ -34,6 +34,7 @@ import {
   DistanceRecordEntry,
   Totals,
   Workout,
+  WorkoutAttachment,
   WorkoutBreakdown,
   WorkoutDetail,
   WorkoutListParams,
@@ -418,6 +419,27 @@ export class Api {
     return this.http.post<APIResponse<{ message: string }>>(
       `${this.baseUrl}/workouts/${id}/republish`,
       {},
+    );
+  }
+
+  public uploadWorkoutAttachments(
+    workoutId: number,
+    files: File[],
+  ): Observable<APIResponse<WorkoutAttachment[]>> {
+    const formData = new FormData();
+    files.forEach((file) => formData.append('file', file));
+    return this.http.post<APIResponse<WorkoutAttachment[]>>(
+      `${this.baseUrl}/workouts/${workoutId}/attachments`,
+      formData,
+    );
+  }
+
+  public deleteWorkoutAttachment(
+    workoutId: number,
+    attachmentId: number,
+  ): Observable<APIResponse<WorkoutAttachment[]>> {
+    return this.http.delete<APIResponse<WorkoutAttachment[]>>(
+      `${this.baseUrl}/workouts/${workoutId}/attachments/${attachmentId}`,
     );
   }
 

@@ -468,7 +468,49 @@ func (s *activityPubWorkoutService) ImportRemoteWorkout(ctx context.Context, apS
 		_ = s.workoutSvc.ReprocessWorkout(ctx, parsedWorkout)
 	}
 	s.syncRemoteWorkoutRouteImage(ctx, authorProf, parsedWorkout, meta.RouteImageURL)
+	s.syncRemoteWorkoutImages(ctx, authorProf, parsedWorkout, meta.ImageURLs)
 	return s.outboxRepo.SetWorkoutID(ctx, status.ID, parsedWorkout.ID)
+}
+
+func (s *activityPubWorkoutService) syncRemoteWorkoutImages(ctx context.Context, authorProf *model.Profile, w *model.Workout, imageURLs []string) {
+	if w == nil || w.ID == 0 || s.cfg.Offline {
+		return
+	}
+
+	images := make([]model.WorkoutAttachment, 0, len(imageURLs))
+	for i, rawURL := range imageURLs {
+		if len(images) >= MaxWorkoutImages {
+			break
+		}
+		downloaded, _, err := s.downloadRemoteSignedBytes(ctx, authorProf, rawURL, "image/jpeg, image/png, image/gif, image/*, */*", MaxWorkoutImageUploadBytes+1)
+		if err != nil || len(downloaded) == 0 {
+			s.logger.Warn("failed to download remote workout image", "workout_id", w.ID, "url", rawURL, "error", err)
+			continue
+		}
+		normalized, ct, normErr := NormalizeWorkoutImage(downloaded)
+		if normErr != nil {
+			s.logger.Warn("failed to normalize remote workout image", "workout_id", w.ID, "url", rawURL, "error", normErr)
+			continue
+		}
+		ext := ".png"
+		if ct == "image/jpeg" {
+			ext = ".jpg"
+		}
+		sum := sha256.Sum256(normalized)
+		images = append(images, model.WorkoutAttachment{
+			WorkoutID:   w.ID,
+			Kind:        model.WorkoutAttachmentKindImage,
+			Filename:    fmt.Sprintf("photo-%d%s", i+1, ext),
+			Content:     normalized,
+			Checksum:    sum[:],
+			ContentType: ct,
+			SortOrder:   i + 1,
+		})
+	}
+
+	if err := s.workoutRepo.ReplaceImageAttachments(ctx, w.ID, images); err != nil {
+		s.logger.Warn("failed to store remote workout images", "workout_id", w.ID, "error", err)
+	}
 }
 
 func (s *activityPubWorkoutService) syncRemoteWorkoutRouteImage(ctx context.Context, authorProf *model.Profile, w *model.Workout, routeImageURL string) {

@@ -1,7 +1,12 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Api } from '../../../core/services/api';
-import { MapDataDetails, WorkoutDetail, WorkoutRecords } from '../../../core/types/workout';
+import {
+  MapDataDetails,
+  WorkoutAttachment,
+  WorkoutDetail,
+  WorkoutRecords,
+} from '../../../core/types/workout';
 import { Like } from '../../../core/types/like';
 
 /**
@@ -16,6 +21,7 @@ export class WorkoutDetailDataService {
   public readonly workout = signal<WorkoutDetail | null>(null);
   public readonly likes = signal<Like[]>([]);
   public readonly likesLoading = signal(false);
+  public readonly likePending = signal(false);
   public readonly loading = signal(false);
   public readonly error = signal<string | null>(null);
 
@@ -113,6 +119,10 @@ export class WorkoutDetailDataService {
     () => this.hasHeartRateDistribution() || this.hasPowerDistribution(),
   );
 
+  public readonly userPhotos = computed(() =>
+    (this.workout()?.attachments ?? []).filter((att) => att.kind === 'image'),
+  );
+
   public async loadWorkout(id: string | number): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
@@ -147,6 +157,40 @@ export class WorkoutDetailDataService {
       this.likes.set([]);
     } finally {
       this.likesLoading.set(false);
+    }
+  }
+
+  public setAttachments(attachments: WorkoutAttachment[]): void {
+    this.workout.update((current) => (current ? { ...current, attachments } : current));
+  }
+
+  public async toggleLike(): Promise<void> {
+    const current = this.workout();
+    if (!current || this.likePending()) {
+      return;
+    }
+
+    this.likePending.set(true);
+    try {
+      const response = current.liked_by_me
+        ? await firstValueFrom(this.api.unlikeWorkout(current.id))
+        : await firstValueFrom(this.api.likeWorkout(current.id));
+      if (response?.results) {
+        this.workout.update((w) =>
+          w
+            ? {
+                ...w,
+                liked_by_me: response.results.liked,
+                likes_count: response.results.likes_count,
+              }
+            : w,
+        );
+        void this.loadWorkoutLikes(current.public_uuid || current.id);
+      }
+    } catch (err) {
+      console.error('Failed to toggle workout like:', err);
+    } finally {
+      this.likePending.set(false);
     }
   }
 

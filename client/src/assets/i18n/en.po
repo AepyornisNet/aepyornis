@@ -2652,3 +2652,42 @@ msgstr "Profile picture removed"
 
 msgid "Failed to remove profile picture: {{message}}"
 msgstr "Failed to remove profile picture: {{message}}"
+
+msgid "Photos"
+msgstr "Photos"
+
+msgid "Add photos"
+msgstr "Add photos"
+
+msgid "Remove photo"
+msgstr "Remove photo"
+
+msgid "Drop photos here or click to upload"
+msgstr "Drop photos here or click to upload"
+
+msgid "PNG, JPEG, or GIF up to 10 MB ({{remaining}} remaining)"
+msgstr "PNG, JPEG, or GIF up to 10 MB ({{remaining}} remaining)"
+
+msgid "Unsupported image format. Please choose PNG, JPEG, or GIF files."
+msgstr "Unsupported image format. Please choose PNG, JPEG, or GIF files."
+
+msgid "Maximum {{max}} photos per workout."
+msgstr "Maximum {{max}} photos per workout."
+
+msgid "Failed to update workout photos. Please try again."
+msgstr "Failed to update workout photos. Please try again."
+
+msgid "Elevation gain"
+msgstr "Elevation gain"
+
+msgid "Avg heart rate"
+msgstr "Avg heart rate"
+
+msgid "Avg power"
+msgstr "Avg power"
+
+msgid "Previous"
+msgstr "Previous"
+
+msgid "Next"
+msgstr "Next"

@@ -4,7 +4,10 @@ import (
 	"crypto/sha256"
 )
 
-const WorkoutAttachmentKindRouteImage = "route_image"
+const (
+	WorkoutAttachmentKindRouteImage = "route_image"
+	WorkoutAttachmentKindImage      = "image"
+)
 
 type WorkoutAttachment struct {
 	Model

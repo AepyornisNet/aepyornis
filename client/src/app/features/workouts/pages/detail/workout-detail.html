@@ -1,6 +1,6 @@
-<div class="container-fluid my-2">
+<div class="wd-page">
   @if (dataService.loading()) {
-    <div class="text-center py-5">
+    <div class="wd-state-center">
       <div class="spinner-border text-primary" role="status">
         <span class="visually-hidden">{{ 'Loading' | translate }}</span>
       </div>
@@ -8,448 +8,554 @@
   }
 
   @if (dataService.error()) {
-    <div class="alert alert-danger" role="alert">
-      {{ dataService.error() }}
+    <div class="wd-surface wd-section">
+      <div class="alert alert-danger mb-3" role="alert">
+        {{ dataService.error() }}
+      </div>
+      <button class="btn btn-primary" type="button" (click)="goBack()">
+        {{ 'Workouts' | translate }}
+      </button>
     </div>
-    <button class="btn btn-primary" (click)="goBack()">
-      {{ 'Workouts' | translate }}
-    </button>
   }
 
-  @if (!dataService.loading() && !dataService.error() && dataService.workout()) {
-    <div class="row">
-      <div class="col-12 col-lg-8">
-        <div class="workout-header">
-          <div>
-            <div class="d-flex align-items-center gap-3 flex-wrap">
-              <h1 class="display-4 mb-0">
-                <app-icon size="32" [name]="dataService.workout()!.type" />
-                {{ dataService.workout()!.name }}
-              </h1>
-              @if (dataService.workout()!.locked) {
-                <span class="badge bg-warning">
-                  <app-icon name="locked" size="16" />
-                  {{ 'Locked' | translate }}
-                </span>
+  @if (!dataService.loading() && !dataService.error() && dataService.workout(); as workout) {
+    <!-- Athletic Masthead & Integrated Telemetry Strip -->
+    <section class="wd-hero">
+      <div class="wd-hero-top">
+        <div class="wd-hero-meta">
+          @if (workout.user; as workoutUser) {
+            <div class="wd-author">
+              <app-avatar [size]="30" [user]="workoutUser" />
+              @if (workoutUser.username) {
+                <a class="wd-author-name" [routerLink]="['/profile', workoutUser.username]">
+                  {{ workoutUser.name || workoutUser.username }}
+                </a>
+              } @else {
+                <span class="wd-author-name">{{ workoutUser.name || workoutUser.username }}</span>
               }
-              @if (dataService.workout()!.dirty) {
-                <span class="badge bg-info">
-                  <app-icon name="refresh" size="16" />
-                  {{ 'Updating' | translate }}
-                </span>
-              }
-              @if (dataService.workout()!.is_remote) {
-                <span class="badge bg-secondary">{{ 'Remote' | translate }}</span>
-                @if (dataService.workout()!.remote_url) {
-                  <a
-                    class="btn btn-sm btn-outline-secondary"
-                    rel="noopener noreferrer"
-                    target="_blank"
-                    [href]="dataService.workout()!.remote_url"
-                  >
-                    {{ 'Open source' | translate }}
-                  </a>
-                }
+              @if (
+                workoutUser.handle &&
+                workoutUser.handle !== (workoutUser.name || workoutUser.username)
+              ) {
+                <span class="wd-author-handle">{{ workoutUser.handle }}</span>
               }
             </div>
+            <span class="wd-dot">&middot;</span>
+          }
 
-            @if (dataService.workout()!.user; as workoutUser) {
-              <div class="d-flex align-items-center gap-2 mt-2">
-                <app-avatar [size]="28" [user]="workoutUser" />
-                @if (workoutUser.username) {
-                  <a
-                    class="text-decoration-none link-body-emphasis fw-semibold"
-                    [routerLink]="['/profile', workoutUser.username]"
-                  >
-                    {{ workoutUser.name || workoutUser.username }}
-                  </a>
-                } @else {
-                  <span class="fw-semibold">{{ workoutUser.name || workoutUser.username }}</span>
-                }
-                @if (
-                  workoutUser.handle &&
-                  workoutUser.handle !== (workoutUser.name || workoutUser.username)
-                ) {
-                  <span class="text-body-secondary small">{{ workoutUser.handle }}</span>
-                }
-              </div>
+          <span class="wd-meta-piece">
+            <app-icon name="date" size="13" />
+            <span>{{ workout.date | formatDate }}</span>
+          </span>
+
+          @if (workout.address_string) {
+            <span class="wd-dot">&middot;</span>
+            <span class="wd-meta-piece">
+              <app-icon name="location" size="13" />
+              <span>{{ workout.address_string }}</span>
+            </span>
+          }
+
+          <div class="wd-hero-chips">
+            @if (workout.visibility === 'public') {
+              <span class="wd-chip wd-chip-public">{{ 'Public' | translate }}</span>
+            } @else if (workout.visibility === 'followers') {
+              <span class="wd-chip wd-chip-followers">{{ 'Followers' | translate }}</span>
+            } @else {
+              <span class="wd-chip wd-chip-private">{{ 'Private' | translate }}</span>
+            }
+            @if (workout.locked) {
+              <span class="wd-chip wd-chip-warn">
+                <app-icon name="locked" size="11" />
+                {{ 'Locked' | translate }}
+              </span>
+            }
+            @if (workout.dirty) {
+              <span class="wd-chip wd-chip-info">
+                <app-icon name="refresh" size="11" />
+                {{ 'Updating' | translate }}
+              </span>
+            }
+            @if (workout.is_remote) {
+              <span class="wd-chip wd-chip-private">{{ 'Remote' | translate }}</span>
             }
           </div>
         </div>
 
-        <!-- Workout Stats -->
-        <div class="workout-stats">
-          @if (dataService.workout()!.total_distance) {
-            <div class="stat-card">
-              <div class="stat-label">{{ 'Distance' | translate }}</div>
-              <div class="stat-value d-flex align-items-center gap-2">
-                <app-icon
-                  size="22"
-                  [class]="getMetricDef('distance').colorClass"
-                  [name]="getMetricDef('distance').icon"
-                />
-                <span>{{ dataService.workout()!.total_distance! | formatDistance }}</span>
+        <div class="wd-hero-main">
+          <div class="wd-hero-identity">
+            <div class="wd-sport-emblem">
+              <app-icon size="26" [name]="workout.type" />
+            </div>
+            <div class="min-w-0">
+              <h1 class="wd-title">{{ workout.name }}</h1>
+              <div class="wd-sport-subtitle">
+                <span>{{ sportLabel(workout.type) | translate }}</span>
+                @if (workout.sub_type) {
+                  <span class="wd-dot">&middot;</span>
+                  <span>{{ sportSubtypeLabel(workout.sub_type) | translate }}</span>
+                }
+                @if (workout.custom_type) {
+                  <span class="wd-dot">&middot;</span>
+                  <span>{{ workout.custom_type }}</span>
+                }
               </div>
             </div>
-          }
+          </div>
 
-          @if (dataService.workout()!.total_duration) {
-            <div class="stat-card">
-              <div class="stat-label">{{ 'Duration' | translate }}</div>
-              <div class="stat-value d-flex align-items-center gap-2">
-                <app-icon
-                  size="22"
-                  [class]="getMetricDef('duration').colorClass"
-                  [name]="getMetricDef('duration').icon"
-                />
-                <span>{{ dataService.workout()!.total_duration! | formatDuration }}</span>
-              </div>
-            </div>
-          }
+          <div class="wd-hero-controls">
+            @if (isAuthenticated()) {
+              <button
+                class="wd-like-pill"
+                type="button"
+                [class.is-liked]="workout.liked_by_me"
+                [disabled]="dataService.likePending()"
+                (click)="toggleLike()"
+              >
+                <app-icon size="15" [name]="workout.liked_by_me ? 'heart-solid' : 'heart'" />
+                <span class="wd-tabular">{{ workout.likes_count || 0 }}</span>
+              </button>
+            }
 
-          @if (dataService.workout()!.average_speed_no_pause) {
-            <div class="stat-card">
-              <div class="stat-label">
-                {{ averageSpeedLabel(dataService.workout()!.type) | translate }}
-              </div>
-              <div class="stat-value d-flex align-items-center gap-2">
-                <app-icon
-                  size="22"
-                  [class]="getMetricDef('speed').colorClass"
-                  [name]="getMetricDef('speed').icon"
-                />
-                <span>{{
-                  dataService.workout()!.average_speed_no_pause!
-                    | formatSpeed: dataService.workout()!.type
-                }}</span>
-              </div>
-            </div>
-          }
+            @if (workout.is_remote && workout.remote_url) {
+              <a
+                class="wd-pill-link"
+                rel="noopener noreferrer"
+                target="_blank"
+                [href]="workout.remote_url"
+              >
+                {{ 'Open source' | translate }}
+              </a>
+            }
 
-          @if (dataService.workout()!.total_repetitions) {
-            <div class="stat-card">
-              <div class="stat-label">{{ 'Repetitions' | translate }}</div>
-              <div class="stat-value d-flex align-items-center gap-2">
-                <app-icon
-                  size="22"
-                  [class]="getMetricDef('repetitions').colorClass"
-                  [name]="getMetricDef('repetitions').icon"
-                />
-                <span>{{ dataService.workout()!.total_repetitions! }}</span>
-              </div>
-            </div>
-          }
-
-          @if (dataService.workout()!.total_weight) {
-            <div class="stat-card">
-              <div class="stat-label">{{ 'Weight' | translate }}</div>
-              <div class="stat-value d-flex align-items-center gap-2">
-                <app-icon
-                  size="22"
-                  [class]="getMetricDef('weight').colorClass"
-                  [name]="getMetricDef('weight').icon"
-                />
-                <span>{{ dataService.workout()!.total_weight! }}</span>
-              </div>
-            </div>
-          }
+            @if (isWorkoutOwner()) {
+              <app-workout-actions
+                [hasMapData]="dataService.hasTrack()!"
+                [workout]="workout"
+                (workoutDeleted)="onWorkoutDeleted()"
+                (workoutUpdated)="onWorkoutUpdated($event)"
+              />
+            }
+          </div>
         </div>
+      </div>
 
-        <!-- Map -->
-        @if (dataService.hasTrack()) {
-          <div class="card shadow-sm mb-4">
-            <div class="card-body p-0">
-              <div class="map-container">
-                <app-workout-map
-                  [center]="dataService.workout()!.map_data!.center"
-                  [mapData]="dataService.recordsDetails()"
-                />
-              </div>
+      <!-- Integrated Telemetry Strip -->
+      <div class="wd-metrics-bar">
+        @if (workout.total_distance) {
+          <div class="wd-metric-item">
+            <div class="wd-metric-label">
+              <app-icon
+                size="14"
+                [class]="getMetricDef('distance').colorClass"
+                [name]="getMetricDef('distance').icon"
+              />
+              <span>{{ 'Distance' | translate }}</span>
+            </div>
+            <div class="wd-metric-value">{{ workout.total_distance | formatDistance }}</div>
+          </div>
+        }
+
+        @if (workout.total_duration) {
+          <div class="wd-metric-item">
+            <div class="wd-metric-label">
+              <app-icon
+                size="14"
+                [class]="getMetricDef('duration').colorClass"
+                [name]="getMetricDef('duration').icon"
+              />
+              <span>{{ 'Duration' | translate }}</span>
+            </div>
+            <div class="wd-metric-value">{{ workout.total_duration | formatDuration }}</div>
+          </div>
+        }
+
+        @if (workout.average_speed_no_pause) {
+          <div class="wd-metric-item">
+            <div class="wd-metric-label">
+              <app-icon
+                size="14"
+                [class]="getMetricDef('speed').colorClass"
+                [name]="getMetricDef('speed').icon"
+              />
+              <span>{{ averageSpeedLabel(workout.type) | translate }}</span>
+            </div>
+            <div class="wd-metric-value">
+              {{ workout.average_speed_no_pause | formatSpeed: workout.type }}
             </div>
           </div>
         }
 
-        <!-- Chart -->
-        @if (dataService.hasChartData()) {
-          <div class="card shadow-sm mb-4">
-            <div class="card-header">
-              <ul #statistics="ngbNav" class="nav nav-tabs card-header-tabs" ngbNav>
-                @if (dataService.hasTimeChartData()) {
-                  <li ngbNavItem [destroyOnHide]="false">
-                    <button ngbNavLink>{{ 'Time chart' | translate }}</button>
-                    <ng-template ngbNavContent>
-                      <div class="chart-container">
-                        <app-workout-chart
-                          [extraMetrics]="dataService.recordsExtraMetrics()"
-                          [mapData]="dataService.recordsDetails()"
-                          [workout]="dataService.workout()"
-                        />
-                      </div>
-                    </ng-template>
-                  </li>
-                }
-                @if (dataService.hasDistanceChartData()) {
-                  <li ngbNavItem [destroyOnHide]="false">
-                    <button ngbNavLink>{{ 'Distance chart' | translate }}</button>
-                    <ng-template ngbNavContent>
-                      <div class="chart-container">
-                        <app-workout-chart
-                          [extraMetrics]="dataService.recordsExtraMetrics()"
-                          [mapData]="dataService.recordsDetails()"
-                          [viewMode]="'distance'"
-                          [workout]="dataService.workout()"
-                        />
-                      </div>
-                    </ng-template>
-                  </li>
-                }
-                @if (hasWorkoutStatisticsTab() && dataService.workout()) {
-                  <li ngbNavItem>
-                    <button ngbNavLink>{{ 'Statistics' | translate }}</button>
-                    <ng-template ngbNavContent>
-                      <app-workout-statistics [workout]="dataService.workout()!" />
-                    </ng-template>
-                  </li>
-                }
-                @if (dataService.hasHeartRateDistribution()) {
-                  <li ngbNavItem>
-                    <button ngbNavLink>{{ 'Heart rate zones' | translate }}</button>
-                    <ng-template ngbNavContent>
-                      <app-workout-zone-distribution
-                        type="heart-rate"
-                        [mapData]="dataService.recordsDetails()"
-                      />
-                    </ng-template>
-                  </li>
-                }
-                @if (dataService.hasPowerDistribution()) {
-                  <li ngbNavItem>
-                    <button ngbNavLink>{{ 'Power zones' | translate }}</button>
-                    <ng-template ngbNavContent>
-                      <app-workout-zone-distribution
-                        type="power"
-                        [mapData]="dataService.recordsDetails()"
-                      />
-                    </ng-template>
-                  </li>
-                }
-                @if (dataService.hasPowerData()) {
-                  <li ngbNavItem>
-                    <button ngbNavLink>{{ 'Performance curve' | translate }}</button>
-                    <ng-template ngbNavContent>
-                      <div class="chart-container">
-                        <app-workout-performance-curve [mapData]="dataService.recordsDetails()" />
-                      </div>
-                    </ng-template>
-                  </li>
-                }
-              </ul>
+        @if (workout.total_up) {
+          <div class="wd-metric-item">
+            <div class="wd-metric-label">
+              <app-icon
+                size="14"
+                [class]="getMetricDef('elevation').colorClass"
+                [name]="getMetricDef('elevation').icon"
+              />
+              <span>{{ 'Elevation gain' | translate }}</span>
             </div>
-            <div class="card-body tab-content" [ngbNavOutlet]="statistics"></div>
+            <div class="wd-metric-value">{{ workout.total_up | formatElevation }}</div>
           </div>
+        }
+
+        @if (workout.average_heart_rate) {
+          <div class="wd-metric-item">
+            <div class="wd-metric-label">
+              <app-icon
+                size="14"
+                [class]="getMetricDef('heart-rate').colorClass"
+                [name]="getMetricDef('heart-rate').icon"
+              />
+              <span>{{ 'Avg heart rate' | translate }}</span>
+            </div>
+            <div class="wd-metric-value">{{ workout.average_heart_rate.toFixed(0) }} bpm</div>
+          </div>
+        }
+
+        @if (workout.average_power) {
+          <div class="wd-metric-item">
+            <div class="wd-metric-label">
+              <app-icon
+                size="14"
+                [class]="getMetricDef('power').colorClass"
+                [name]="getMetricDef('power').icon"
+              />
+              <span>{{ 'Avg power' | translate }}</span>
+            </div>
+            <div class="wd-metric-value">{{ workout.average_power.toFixed(0) }} W</div>
+          </div>
+        }
+
+        @if (workout.total_repetitions) {
+          <div class="wd-metric-item">
+            <div class="wd-metric-label">
+              <app-icon
+                size="14"
+                [class]="getMetricDef('repetitions').colorClass"
+                [name]="getMetricDef('repetitions').icon"
+              />
+              <span>{{ 'Repetitions' | translate }}</span>
+            </div>
+            <div class="wd-metric-value">{{ workout.total_repetitions }}</div>
+          </div>
+        }
+
+        @if (workout.total_weight) {
+          <div class="wd-metric-item">
+            <div class="wd-metric-label">
+              <app-icon
+                size="14"
+                [class]="getMetricDef('weight').colorClass"
+                [name]="getMetricDef('weight').icon"
+              />
+              <span>{{ 'Weight' | translate }}</span>
+            </div>
+            <div class="wd-metric-value">{{ workout.total_weight }}</div>
+          </div>
+        }
+      </div>
+    </section>
+
+    <div class="row g-4 mt-1">
+      <!-- Primary Visual & Analytics Column -->
+      <div class="col-12 col-xl-8 wd-column">
+        @if (dataService.hasTrack()) {
+          <section class="wd-surface wd-map-surface">
+            <div class="wd-map-container">
+              <app-workout-map
+                [center]="workout.map_data!.center"
+                [mapData]="dataService.recordsDetails()"
+              />
+            </div>
+          </section>
+        }
+
+        @if (dataService.hasChartData()) {
+          <section class="wd-surface wd-section">
+            <ul #statistics="ngbNav" class="nav wd-segmented-nav" ngbNav>
+              @if (dataService.hasTimeChartData()) {
+                <li ngbNavItem [destroyOnHide]="false">
+                  <button ngbNavLink>{{ 'Time chart' | translate }}</button>
+                  <ng-template ngbNavContent>
+                    <div class="wd-chart-container">
+                      <app-workout-chart
+                        [extraMetrics]="dataService.recordsExtraMetrics()"
+                        [mapData]="dataService.recordsDetails()"
+                        [workout]="workout"
+                      />
+                    </div>
+                  </ng-template>
+                </li>
+              }
+              @if (dataService.hasDistanceChartData()) {
+                <li ngbNavItem [destroyOnHide]="false">
+                  <button ngbNavLink>{{ 'Distance chart' | translate }}</button>
+                  <ng-template ngbNavContent>
+                    <div class="wd-chart-container">
+                      <app-workout-chart
+                        [extraMetrics]="dataService.recordsExtraMetrics()"
+                        [mapData]="dataService.recordsDetails()"
+                        [viewMode]="'distance'"
+                        [workout]="workout"
+                      />
+                    </div>
+                  </ng-template>
+                </li>
+              }
+              @if (hasWorkoutStatisticsTab()) {
+                <li ngbNavItem>
+                  <button ngbNavLink>{{ 'Statistics' | translate }}</button>
+                  <ng-template ngbNavContent>
+                    <app-workout-statistics [workout]="workout" />
+                  </ng-template>
+                </li>
+              }
+              @if (dataService.hasHeartRateDistribution()) {
+                <li ngbNavItem>
+                  <button ngbNavLink>{{ 'Heart rate zones' | translate }}</button>
+                  <ng-template ngbNavContent>
+                    <app-workout-zone-distribution
+                      type="heart-rate"
+                      [mapData]="dataService.recordsDetails()"
+                    />
+                  </ng-template>
+                </li>
+              }
+              @if (dataService.hasPowerDistribution()) {
+                <li ngbNavItem>
+                  <button ngbNavLink>{{ 'Power zones' | translate }}</button>
+                  <ng-template ngbNavContent>
+                    <app-workout-zone-distribution
+                      type="power"
+                      [mapData]="dataService.recordsDetails()"
+                    />
+                  </ng-template>
+                </li>
+              }
+              @if (dataService.hasPowerData()) {
+                <li ngbNavItem>
+                  <button ngbNavLink>{{ 'Performance curve' | translate }}</button>
+                  <ng-template ngbNavContent>
+                    <div class="wd-chart-container">
+                      <app-workout-performance-curve [mapData]="dataService.recordsDetails()" />
+                    </div>
+                  </ng-template>
+                </li>
+              }
+            </ul>
+            <div class="tab-content" [ngbNavOutlet]="statistics"></div>
+          </section>
         }
 
         @if (
           dataService.hasChartData() &&
-          ((dataService.workout()!.total_distance &&
-            dataService.workout()!.total_distance! > 1000) ||
+          ((workout.total_distance && workout.total_distance > 1000) ||
             dataService.hasPowerRecords())
         ) {
-          <div class="card shadow-sm mb-4">
-            <div class="card-header">
-              <ul #intervalsNav="ngbNav" class="nav nav-tabs card-header-tabs" ngbNav>
-                <!-- Workout Breakdown (Laps + Intervals) -->
+          <section class="wd-surface wd-section">
+            <ul #intervalsNav="ngbNav" class="nav wd-segmented-nav" ngbNav>
+              <li ngbNavItem>
+                <button ngbNavLink>{{ 'Breakdown' | translate }}</button>
+                <ng-template ngbNavContent>
+                  <app-workout-breakdown
+                    [extraMetrics]="dataService.recordsExtraMetrics()"
+                    [totalDistance]="workout.total_distance"
+                    [workoutId]="workout.id"
+                  />
+                </ng-template>
+              </li>
+
+              @if (dataService.hasRouteSegmentMatches()) {
                 <li ngbNavItem>
-                  <button ngbNavLink>{{ 'Breakdown' | translate }}</button>
+                  <button ngbNavLink>{{ 'Matching route segments' | translate }}</button>
                   <ng-template ngbNavContent>
-                    <app-workout-breakdown
-                      [extraMetrics]="dataService.recordsExtraMetrics()"
-                      [totalDistance]="dataService.workout()!.total_distance"
-                      [workoutId]="dataService.workout()!.id"
+                    <app-route-segment-matches
+                      [matches]="workout.route_segment_matches!"
+                      [viewMode]="false"
                     />
                   </ng-template>
                 </li>
+              }
 
-                <!-- Route Segment Matches -->
-                @if (dataService.hasRouteSegmentMatches()) {
-                  <li ngbNavItem>
-                    <button ngbNavLink>{{ 'Matching route segments' | translate }}</button>
-                    <ng-template ngbNavContent>
-                      <app-route-segment-matches
-                        [matches]="dataService.workout()!.route_segment_matches!"
-                        [viewMode]="false"
-                      />
-                    </ng-template>
-                  </li>
-                }
+              @if (dataService.hasClimbs()) {
+                <li ngbNavItem>
+                  <button ngbNavLink>{{ 'Climbs and descents' | translate }}</button>
+                  <ng-template ngbNavContent>
+                    <app-workout-climbs [climbs]="workout.climbs!" />
+                  </ng-template>
+                </li>
+              }
 
-                <!-- Climbs -->
-                @if (dataService.hasClimbs()) {
-                  <li ngbNavItem>
-                    <button ngbNavLink>{{ 'Climbs and descents' | translate }}</button>
-                    <ng-template ngbNavContent>
-                      <app-workout-climbs [climbs]="dataService.workout()!.climbs!" />
-                    </ng-template>
-                  </li>
-                }
+              @if (dataService.hasRecords()) {
+                <li ngbNavItem>
+                  <button ngbNavLink>{{ 'Best distances' | translate }}</button>
+                  <ng-template ngbNavContent>
+                    <app-workout-records
+                      [records]="workout.interval_bests!"
+                      [workoutType]="workout.type!"
+                    />
+                  </ng-template>
+                </li>
+              }
 
-                <!-- Distance Records -->
-                @if (dataService.hasRecords()) {
-                  <li ngbNavItem>
-                    <button ngbNavLink>{{ 'Best distances' | translate }}</button>
-                    <ng-template ngbNavContent>
-                      <app-workout-records
-                        [records]="dataService.workout()!.interval_bests!"
-                        [workoutType]="dataService.workout()!.type!"
-                      />
-                    </ng-template>
-                  </li>
-                }
-
-                <!-- Power Records -->
-                @if (dataService.hasPowerRecords()) {
-                  <li ngbNavItem>
-                    <button ngbNavLink>{{ 'Best power' | translate }}</button>
-                    <ng-template ngbNavContent>
-                      <app-workout-power-records
-                        [records]="dataService.workout()!.interval_power_bests!"
-                        [workoutType]="dataService.workout()!.type!"
-                      />
-                    </ng-template>
-                  </li>
-                }
-              </ul>
-            </div>
-            <div class="card-body tab-content" [ngbNavOutlet]="intervalsNav"></div>
-          </div>
+              @if (dataService.hasPowerRecords()) {
+                <li ngbNavItem>
+                  <button ngbNavLink>{{ 'Best power' | translate }}</button>
+                  <ng-template ngbNavContent>
+                    <app-workout-power-records
+                      [records]="workout.interval_power_bests!"
+                      [workoutType]="workout.type!"
+                    />
+                  </ng-template>
+                </li>
+              }
+            </ul>
+            <div class="tab-content" [ngbNavOutlet]="intervalsNav"></div>
+          </section>
         }
       </div>
-      <div class="col-12 col-lg-4">
-        <!-- Additional Details -->
-        <div class="card shadow-sm mb-4">
-          <div class="card-header">
-            <h5 class="mb-0">{{ 'Details' | translate }}</h5>
-          </div>
-          <div class="card-body">
-            <dl class="row mb-0">
-              @if (dataService.workout()!.user; as workoutUser) {
-                <dt class="col-sm-3">{{ 'User' | translate }}</dt>
-                <dd class="col-sm-9">
-                  <div class="d-flex align-items-center gap-2">
-                    <app-avatar [size]="24" [user]="workoutUser" />
-                    @if (workoutUser.username) {
-                      <a
-                        class="text-decoration-none link-body-emphasis fw-medium"
-                        [routerLink]="['/profile', workoutUser.username]"
-                      >
-                        {{ workoutUser.name || workoutUser.username }}
-                      </a>
-                    } @else {
-                      <span>{{ workoutUser.name || workoutUser.username }}</span>
-                    }
-                  </div>
-                </dd>
-              }
 
-              <dt class="col-sm-3">{{ 'Type' | translate }}</dt>
-              <dd class="col-sm-9">
-                <app-icon size="20" [name]="dataService.workout()!.type" />
-                {{ sportLabel(dataService.workout()!.type) | translate }}
-                @if (dataService.workout()!.custom_type) {
-                  <em>({{ dataService.workout()!.custom_type }})</em>
+      <!-- Editorial Context & Social Rail -->
+      <aside class="col-12 col-xl-4 wd-rail">
+        @if (workout.notes) {
+          <section class="wd-surface wd-section wd-notes-surface">
+            <div class="wd-section-head">
+              <span class="wd-eyebrow">
+                <app-icon name="note" size="14" />
+                <span>{{ 'Notes' | translate }}</span>
+              </span>
+            </div>
+            <p class="wd-notes-body mb-0">{{ workout.notes }}</p>
+          </section>
+        }
+
+        @if (dataService.userPhotos().length > 0) {
+          <section class="wd-surface wd-section">
+            <div class="wd-section-head">
+              <span class="wd-eyebrow">
+                <app-icon name="camera" size="14" />
+                <span>{{ 'Photos' | translate }}</span>
+              </span>
+              <span class="wd-count-pill">{{ dataService.userPhotos().length }}</span>
+            </div>
+
+            <div
+              class="wd-photo-mosaic"
+              [class.wd-mosaic-1]="dataService.userPhotos().length === 1"
+              [class.wd-mosaic-2]="dataService.userPhotos().length === 2"
+              [class.wd-mosaic-3]="dataService.userPhotos().length === 3"
+              [class.wd-mosaic-many]="dataService.userPhotos().length >= 4"
+            >
+              @for (photo of dataService.userPhotos(); track photo.id; let idx = $index) {
+                <button
+                  class="wd-photo-tile"
+                  type="button"
+                  [attr.aria-label]="photo.filename || workout.name"
+                  (click)="openPhotoLightbox(idx)"
+                >
+                  <img
+                    class="wd-photo-img"
+                    loading="lazy"
+                    [alt]="photo.filename || workout.name"
+                    [src]="photo.url"
+                  />
+                </button>
+              }
+            </div>
+          </section>
+        }
+
+        <section class="wd-surface wd-section">
+          <div class="wd-section-head">
+            <span class="wd-eyebrow">
+              <app-icon name="info" size="14" />
+              <span>{{ 'Details' | translate }}</span>
+            </span>
+          </div>
+
+          <div class="wd-meta-list">
+            <div class="wd-meta-row">
+              <span class="wd-meta-key">{{ 'Type' | translate }}</span>
+              <span class="wd-meta-val d-inline-flex align-items-center gap-1">
+                <app-icon size="15" [name]="workout.type" />
+                <span>{{ sportLabel(workout.type) | translate }}</span>
+                @if (workout.custom_type) {
+                  <em>({{ workout.custom_type }})</em>
                 }
-              </dd>
-
-              @if (dataService.workout()!.sub_type) {
-                <dt class="col-sm-3">{{ 'Sub type' | translate }}</dt>
-                <dd class="col-sm-9">
-                  {{ sportSubtypeLabel(dataService.workout()!.sub_type) | translate }}
-                </dd>
-              }
-
-              <dt class="col-sm-3">{{ 'Date' | translate }}</dt>
-              <dd class="col-sm-9">{{ dataService.workout()!.date | formatDate }}</dd>
-
-              @if (dataService.workout()!.address_string) {
-                <dt class="col-sm-3">{{ 'Location' | translate }}</dt>
-                <dd class="col-sm-9">{{ dataService.workout()!.address_string }}</dd>
-              }
-
-              @if (dataService.workout()!.creator) {
-                <dt class="col-sm-3">{{ 'Source' | translate }}</dt>
-                <dd class="col-sm-9">{{ dataService.workout()!.creator }}</dd>
-              }
-
-              @if (dataService.workout()!.locked) {
-                <dt class="col-sm-3">{{ 'Status' | translate }}</dt>
-                <dd class="col-sm-9">
-                  <span class="badge bg-warning">{{ 'Locked' | translate }}</span>
-                </dd>
-              }
-            </dl>
-          </div>
-        </div>
-
-        <!-- Notes -->
-        @if (dataService.workout()!.notes) {
-          <div class="card shadow-sm mb-4">
-            <div class="card-header">
-              <h5 class="mb-0">{{ 'Notes' | translate }}</h5>
+              </span>
             </div>
-            <div class="card-body">
-              <p class="mb-0" style="white-space: pre-wrap">{{ dataService.workout()!.notes }}</p>
-            </div>
-          </div>
-        }
 
-        <!-- Likes -->
-        @if ((dataService.workout()!.likes_count || 0) > 0) {
-          <div class="card shadow-sm mb-4">
-            <div class="card-header">
-              <h5 class="mb-0">
-                {{ 'Likes' | translate }}
-                <span class="badge bg-secondary ms-2">{{
-                  dataService.workout()!.likes_count
+            @if (workout.sub_type) {
+              <div class="wd-meta-row">
+                <span class="wd-meta-key">{{ 'Sub type' | translate }}</span>
+                <span class="wd-meta-val">{{
+                  sportSubtypeLabel(workout.sub_type) | translate
                 }}</span>
-              </h5>
+              </div>
+            }
+
+            <div class="wd-meta-row">
+              <span class="wd-meta-key">{{ 'Date' | translate }}</span>
+              <span class="wd-meta-val">{{ workout.date | formatDate }}</span>
             </div>
-            <app-likes-list [likes]="dataService.likes()" [loading]="dataService.likesLoading()" />
+
+            @if (workout.address_string) {
+              <div class="wd-meta-row">
+                <span class="wd-meta-key">{{ 'Location' | translate }}</span>
+                <span class="wd-meta-val">{{ workout.address_string }}</span>
+              </div>
+            }
+
+            @if (workout.creator) {
+              <div class="wd-meta-row">
+                <span class="wd-meta-key">{{ 'Source' | translate }}</span>
+                <span class="wd-meta-val">{{ workout.creator }}</span>
+              </div>
+            }
           </div>
-        }
 
-        <!-- Comments/Replies -->
-        <app-workout-comments [workoutId]="dataService.workout()!.id" />
-
-        <!-- Equipment -->
-        @if (dataService.workout()!.equipment && dataService.workout()!.equipment!.length > 0) {
-          <div class="card shadow-sm mb-4">
-            <div class="card-header">
-              <h5 class="mb-0">{{ 'Equipment' | translate }}</h5>
-            </div>
-            <div class="card-body">
-              <div class="list-group">
-                @for (equip of dataService.workout()!.equipment; track equip.id) {
-                  <a class="list-group-item" [routerLink]="['/equipment', equip.id]">
-                    <h6 class="mb-1">{{ equip.name }}</h6>
-                    @if (equip.description) {
-                      <p class="mb-0 text-muted">{{ equip.description }}</p>
-                    }
+          @if (workout.equipment && workout.equipment.length > 0) {
+            <div class="wd-equipment-block">
+              <div class="wd-eyebrow mb-2">
+                <app-icon name="equipment" size="13" />
+                <span>{{ 'Equipment' | translate }}</span>
+              </div>
+              <div class="wd-equipment-chips">
+                @for (equip of workout.equipment; track equip.id) {
+                  <a class="wd-equip-chip" [routerLink]="['/equipment', equip.id]">
+                    <app-icon name="equipment" size="13" />
+                    <span>{{ equip.name }}</span>
                   </a>
                 }
               </div>
             </div>
-          </div>
+          }
+        </section>
+
+        @if ((workout.likes_count || 0) > 0) {
+          <section class="wd-surface wd-section">
+            <div class="wd-section-head">
+              <span class="wd-eyebrow">
+                <app-icon name="heart-solid" size="13" />
+                <span>{{ 'Likes' | translate }}</span>
+              </span>
+              <span class="wd-count-pill">{{ workout.likes_count }}</span>
+            </div>
+            <app-likes-list [likes]="dataService.likes()" [loading]="dataService.likesLoading()" />
+          </section>
         }
 
-        @if (isWorkoutOwner()) {
-          <app-workout-actions
-            [hasMapData]="dataService.hasTrack()!"
-            [workout]="dataService.workout()!"
-            (workoutDeleted)="onWorkoutDeleted()"
-            (workoutUpdated)="onWorkoutUpdated($event)"
-          />
-        }
-      </div>
+        <app-workout-comments [workoutId]="workout.id" />
+      </aside>
     </div>
+
+    <app-image-lightbox
+      [activeIndex]="lightboxIndex()"
+      [images]="photoGalleryImages()"
+      (closed)="closePhotoLightbox()"
+      (indexChanged)="lightboxIndex.set($event)"
+    />
   }
 </div>

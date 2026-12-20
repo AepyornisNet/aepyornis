@@ -1,13 +1,15 @@
-<div class="card shadow-sm mb-4">
-  <div class="card-header">
-    <h5 class="mb-0">
-      {{ 'Comments' | translate }}
-      @if (totalCount() > 0) {
-        <span class="badge bg-secondary ms-2">{{ totalCount() }}</span>
-      }
-    </h5>
+<section class="wd-comments-surface">
+  <div class="wd-comments-head">
+    <span class="wd-comments-eyebrow">
+      <app-icon name="chat" size="14" />
+      <span>{{ 'Comments' | translate }}</span>
+    </span>
+    @if (totalCount() > 0) {
+      <span class="wd-comments-count">{{ totalCount() }}</span>
+    }
   </div>
-  <div class="card-body">
+
+  <div class="wd-comments-body">
     @if (loadingReplies()) {
       <div class="text-center py-3">
         <div class="spinner-border spinner-border-sm text-primary" role="status">
@@ -15,31 +17,31 @@
         </div>
       </div>
     } @else if (replies().length === 0) {
-      <p class="text-muted mb-0">{{ 'No comments yet' | translate }}</p>
+      <p class="text-body-secondary small mb-0">{{ 'No comments yet' | translate }}</p>
     } @else {
       <div class="comments-list">
         @for (comment of replies(); track comment.id) {
-          <div class="comment-item mb-3 pb-3" [class.border-bottom]="$index < replies().length - 1">
+          <div class="comment-item" [class.has-divider]="$index < replies().length - 1">
             <div class="d-flex gap-2">
               <app-avatar
-                [size]="36"
+                [size]="34"
                 [user]="{
                   name: getAuthorName(comment),
                   icon_url: comment.user?.icon_url || comment.avatar_url,
                 }"
               />
-              <div class="comment-content flex-grow-1">
+              <div class="comment-content flex-grow-1 min-w-0">
                 <div class="comment-header mb-1 d-flex justify-content-between align-items-center">
-                  <div>
+                  <div class="min-w-0">
                     <strong class="comment-author">{{ getAuthorName(comment) }}</strong>
                     @if (getAuthorHandle(comment)) {
-                      <small class="text-muted">{{ getAuthorHandle(comment) }}</small>
+                      <small class="text-body-secondary ms-1">{{ getAuthorHandle(comment) }}</small>
                     }
-                    <small class="text-muted ms-2">{{ getPublishDate(comment) }}</small>
+                    <small class="text-body-secondary ms-2">{{ getPublishDate(comment) }}</small>
                   </div>
                   @if (canDeleteComment(comment)) {
                     <button
-                      class="btn btn-sm btn-link text-danger p-0"
+                      class="btn btn-sm btn-link text-danger p-0 text-decoration-none"
                       type="button"
                       (click)="deleteComment(comment)"
                     >
@@ -56,7 +58,8 @@
         @if (hasMore()) {
           <div class="text-center pt-2">
             <button
-              class="btn btn-outline-primary btn-sm"
+              class="btn btn-outline-primary btn-sm rounded-pill"
+              type="button"
               [disabled]="loadingMore()"
               (click)="loadMore()"
             >
@@ -74,23 +77,28 @@
       </div>
     }
   </div>
+
   @if (isAuthenticated()) {
-    <div class="card-footer">
-      <form class="comment-form" [formRoot]="commentSignalForm" (ngSubmit)="submitComment()">
+    <div class="wd-comments-composer">
+      <form class="comment-form" [formRoot]="commentSignalForm">
         <div class="mb-2">
           <label class="form-label visually-hidden" for="newComment">{{
             'Add a comment' | translate
           }}</label>
           <textarea
-            class="form-control"
+            class="form-control wd-comment-textarea"
             id="newComment"
-            rows="3"
+            rows="2"
             [formField]="commentSignalForm.content"
             [placeholder]="('Add a comment' | translate) + '...'"
           ></textarea>
         </div>
         <div class="d-flex justify-content-end">
-          <button class="btn btn-primary" type="submit" [disabled]="!canSubmit()">
+          <button
+            class="btn btn-primary btn-sm rounded-pill px-3"
+            type="submit"
+            [disabled]="!canSubmit()"
+          >
             @if (isSubmitting()) {
               <span
                 aria-hidden="true"
@@ -104,4 +112,4 @@
       </form>
     </div>
   }
-</div>
+</section>

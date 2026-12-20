@@ -15,11 +15,12 @@ import { WorkoutReply } from '../../../../core/types/workout';
 import { Api } from '../../../../core/services/api';
 import { User } from '../../../../core/services/user';
 import { Avatar } from '../../../../core/components/avatar/avatar';
+import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 
 @Component({
   selector: 'app-workout-comments',
   standalone: true,
-  imports: [CommonModule, FormField, FormRoot, TranslatePipe, Avatar],
+  imports: [CommonModule, FormField, FormRoot, TranslatePipe, Avatar, AppIcon],
   templateUrl: './workout-comments.html',
   styleUrl: './workout-comments.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

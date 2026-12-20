@@ -30,6 +30,7 @@ func (a *App) registerActivityPubController(e *echo.Group) {
 	apGroup.GET("/users/:username/outbox/:id", aoc.OutboxItem)
 	apGroup.GET("/users/:username/outbox/:id/fit", aoc.OutboxFit)
 	apGroup.GET("/users/:username/outbox/:id/route-image", aoc.OutboxRouteImage)
+	apGroup.GET("/users/:username/outbox/:id/attachments/:attachment_id", aoc.OutboxAttachment)
 	apGroup.GET("/users/:username/outbox/:id/replies", aoc.OutboxReplies)
 	apGroup.GET("/users/:username/following", auc.Following)
 	apGroup.GET("/users/:username/followers", auc.Followers)
@@ -229,6 +230,8 @@ func (a *App) registerWorkoutController(apiGroupOptional, apiGroup *echo.Group) 
 	workoutGroup.POST("/:id/toggle-lock", wc.ToggleWorkoutLock)
 	workoutGroup.POST("/:id/refresh", wc.RefreshWorkout)
 	workoutGroup.POST("/:id/republish", wc.RepublishWorkout)
+	workoutGroup.POST("/:id/attachments", wc.UploadWorkoutAttachments)
+	workoutGroup.DELETE("/:id/attachments/:attachment_id", wc.DeleteWorkoutAttachment)
 	workoutGroup.DELETE("/:id", wc.DeleteWorkout)
 }
 

@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   OnInit,
+  signal,
 } from '@angular/core';
 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -40,6 +41,11 @@ import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
 import { FormatDatePipe } from '../../../../core/pipes/format-date.pipe';
 import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe';
 import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
+import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
+import {
+  ImageLightbox,
+  LightboxImage,
+} from '../../../../core/components/image-lightbox/image-lightbox';
 
 import { getMetricDef } from '../../../../core/config/metrics';
 import { Like } from '../../../../core/types/like';
@@ -68,12 +74,14 @@ import { Avatar } from '../../../../core/components/avatar/avatar';
     NgbNavContent,
     WorkoutPerformanceCurveComponent,
     WorkoutCommentsComponent,
+    ImageLightbox,
     LikesList,
     TranslatePipe,
     FormatSpeedPipe,
     FormatDatePipe,
     FormatDurationPipe,
     FormatDistancePipe,
+    FormatElevationPipe,
   ],
   templateUrl: './workout-detail.html',
   styleUrl: './workout-detail.scss',
@@ -101,6 +109,20 @@ export class WorkoutDetailPage implements OnInit {
 
     return workout.user?.id === userInfo.profile.id;
   });
+  public readonly lightboxIndex = signal<number | null>(null);
+  public readonly photoGalleryImages = computed<LightboxImage[]>(() => {
+    const workoutName = this.dataService.workout()?.name || '';
+    return this.dataService.userPhotos().map((att) => ({
+      id: att.id,
+      url: att.url,
+      alt: att.filename || workoutName,
+      caption: att.filename,
+      canDelete: false,
+    }));
+  });
+  public isAuthenticated(): boolean {
+    return this.userService.isAuthenticated();
+  }
   public readonly sportLabel = getSportLabel;
   public readonly sportSubtypeLabel = getSportSubtypeLabel;
   public readonly averageSpeedLabel = getAverageSpeedLabel;
@@ -138,6 +160,18 @@ export class WorkoutDetailPage implements OnInit {
   public onWorkoutUpdated(workout: Workout): void {
     // Reload the workout to get the updated state
     this.dataService.loadWorkout(workout.public_uuid || workout.id);
+  }
+
+  public openPhotoLightbox(index: number): void {
+    this.lightboxIndex.set(index);
+  }
+
+  public closePhotoLightbox(): void {
+    this.lightboxIndex.set(null);
+  }
+
+  public toggleLike(): void {
+    void this.dataService.toggleLike();
   }
 
   public onWorkoutDeleted(): void {

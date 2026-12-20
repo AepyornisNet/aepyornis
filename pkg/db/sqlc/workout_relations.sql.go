@@ -11,6 +11,18 @@ import (
 	"time"
 )
 
+const countWorkoutImagesByWorkoutID = `-- name: CountWorkoutImagesByWorkoutID :one
+SELECT COUNT(*) FROM workout_attachments
+WHERE workout_id = $1 AND kind = 'image'
+`
+
+func (q *Queries) CountWorkoutImagesByWorkoutID(ctx context.Context, workoutID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countWorkoutImagesByWorkoutID, workoutID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteIntervalRecordsByWorkoutID = `-- name: DeleteIntervalRecordsByWorkoutID :exec
 DELETE FROM workout_interval_records
 WHERE workout_id = $1
@@ -78,6 +90,34 @@ WHERE workout_id = $1
 
 func (q *Queries) DeleteWorkoutGeoMetaByWorkoutID(ctx context.Context, workoutID int64) error {
 	_, err := q.db.Exec(ctx, deleteWorkoutGeoMetaByWorkoutID, workoutID)
+	return err
+}
+
+const deleteWorkoutImageAttachmentByID = `-- name: DeleteWorkoutImageAttachmentByID :execrows
+DELETE FROM workout_attachments
+WHERE id = $1 AND workout_id = $2 AND kind = 'image'
+`
+
+type DeleteWorkoutImageAttachmentByIDParams struct {
+	ID        int64
+	WorkoutID int64
+}
+
+func (q *Queries) DeleteWorkoutImageAttachmentByID(ctx context.Context, arg DeleteWorkoutImageAttachmentByIDParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteWorkoutImageAttachmentByID, arg.ID, arg.WorkoutID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteWorkoutImageAttachmentsByWorkoutID = `-- name: DeleteWorkoutImageAttachmentsByWorkoutID :exec
+DELETE FROM workout_attachments
+WHERE workout_id = $1 AND kind = 'image'
+`
+
+func (q *Queries) DeleteWorkoutImageAttachmentsByWorkoutID(ctx context.Context, workoutID int64) error {
+	_, err := q.db.Exec(ctx, deleteWorkoutImageAttachmentsByWorkoutID, workoutID)
 	return err
 }
 
@@ -227,6 +267,18 @@ func (q *Queries) GetIntervalRecordsWithRank(ctx context.Context, arg GetInterva
 		return nil, err
 	}
 	return items, nil
+}
+
+const getMaxAttachmentSortOrderByWorkoutID = `-- name: GetMaxAttachmentSortOrderByWorkoutID :one
+SELECT COALESCE(MAX(sort_order), 0)::integer FROM workout_attachments
+WHERE workout_id = $1
+`
+
+func (q *Queries) GetMaxAttachmentSortOrderByWorkoutID(ctx context.Context, workoutID int64) (int32, error) {
+	row := q.db.QueryRow(ctx, getMaxAttachmentSortOrderByWorkoutID, workoutID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const getRouteImageAttachment = `-- name: GetRouteImageAttachment :one

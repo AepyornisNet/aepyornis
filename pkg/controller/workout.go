@@ -4,12 +4,14 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -52,6 +54,8 @@ type WorkoutController interface {
 	RepublishWorkout(c *echo.Context) error
 	DownloadWorkout(c *echo.Context) error
 	DownloadWorkoutAttachment(c *echo.Context) error
+	UploadWorkoutAttachments(c *echo.Context) error
+	DeleteWorkoutAttachment(c *echo.Context) error
 	GetWorkoutFilterOptions(c *echo.Context) error
 	DownloadWorkoutsZip(c *echo.Context) error
 	AddEquipmentToWorkouts(c *echo.Context) error
@@ -1747,8 +1751,170 @@ func (wc *workoutController) DownloadWorkoutAttachment(c *echo.Context) error {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
 
+	if workout.Visibility == model.WorkoutVisibilityPublic {
+		c.Response().Header().Set("Cache-Control", "public, max-age=3600")
+	} else {
+		c.Response().Header().Set("Cache-Control", "private, max-age=3600")
+	}
 	c.Response().Header().Set(echo.HeaderContentDisposition, "inline; filename=\""+attachment.Filename+"\"")
 	return c.Blob(http.StatusOK, attachment.ContentType, attachment.Content)
+}
+
+// UploadWorkoutAttachments uploads one or more photo attachments for a workout
+// @Summary      Upload workout photos
+// @Tags         workouts
+// @Security     ApiKeyAuth
+// @Security     ApiKeyQuery
+// @Security     CookieAuth
+// @Param        id   path  string  true  "Workout ID or UUID"
+// @Accept       multipart/form-data
+// @Produce      json
+// @Success      201  {object}  dto.Response[[]dto.WorkoutAttachmentItem]
+// @Failure      400  {object}  dto.Response[string]
+// @Failure      403  {object}  dto.Response[string]
+// @Failure      404  {object}  dto.Response[string]
+// @Router       /workouts/{id}/attachments [post]
+func (wc *workoutController) UploadWorkoutAttachments(c *echo.Context) error {
+	workout, err := wc.getOwnedWorkout(c)
+	if err != nil {
+		return renderApiError(c, http.StatusNotFound, err)
+	}
+	if workout.IsRemote {
+		return renderApiError(c, http.StatusForbidden, errors.New("cannot upload images to remote workouts"))
+	}
+
+	form, err := c.MultipartForm()
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	files := append([]*multipart.FileHeader(nil), form.File["file"]...)
+	files = append(files, form.File["files"]...)
+	if len(files) == 0 {
+		return renderApiError(c, http.StatusBadRequest, errors.New("at least one image file is required"))
+	}
+
+	ctx := c.Request().Context()
+	existingCount, err := wc.workoutRepo.CountImageAttachments(ctx, workout.ID)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+	if existingCount+int64(len(files)) > service.MaxWorkoutImages {
+		return renderApiError(c, http.StatusBadRequest, service.ErrWorkoutImageLimit)
+	}
+
+	for _, fh := range files {
+		src, openErr := fh.Open()
+		if openErr != nil {
+			return renderApiError(c, http.StatusBadRequest, openErr)
+		}
+		rawBytes, readErr := io.ReadAll(io.LimitReader(src, service.MaxWorkoutImageUploadBytes+1))
+		_ = src.Close()
+		if readErr != nil {
+			return renderApiError(c, http.StatusBadRequest, readErr)
+		}
+
+		normalized, contentType, normErr := service.NormalizeWorkoutImage(rawBytes)
+		if normErr != nil {
+			return renderApiError(c, http.StatusBadRequest, normErr)
+		}
+
+		filename := sanitizeAttachmentFilename(fh.Filename, contentType)
+		sum := sha256.Sum256(normalized)
+		if _, addErr := wc.workoutRepo.AddImageAttachment(ctx, workout.ID, filename, contentType, normalized, sum[:]); addErr != nil {
+			return renderApiError(c, http.StatusInternalServerError, addErr)
+		}
+	}
+
+	wc.syncWorkoutAttachmentsToActivityPub(ctx, workout)
+
+	updated, err := wc.workoutRepo.GetDetailsByID(ctx, workout.ID)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+	resp := dto.NewWorkoutResponse(updated)
+	return c.JSON(http.StatusCreated, dto.Response[[]dto.WorkoutAttachmentItem]{
+		Results: resp.Attachments,
+	})
+}
+
+// DeleteWorkoutAttachment removes a user-uploaded image attachment from a workout
+// @Summary      Delete workout photo
+// @Tags         workouts
+// @Security     ApiKeyAuth
+// @Security     ApiKeyQuery
+// @Security     CookieAuth
+// @Param        id             path  string  true  "Workout ID or UUID"
+// @Param        attachment_id  path  int     true  "Attachment ID"
+// @Produce      json
+// @Success      200  {object}  dto.Response[[]dto.WorkoutAttachmentItem]
+// @Failure      403  {object}  dto.Response[string]
+// @Failure      404  {object}  dto.Response[string]
+// @Router       /workouts/{id}/attachments/{attachment_id} [delete]
+func (wc *workoutController) DeleteWorkoutAttachment(c *echo.Context) error {
+	workout, err := wc.getOwnedWorkout(c)
+	if err != nil {
+		return renderApiError(c, http.StatusNotFound, err)
+	}
+	if workout.IsRemote {
+		return renderApiError(c, http.StatusForbidden, errors.New("cannot delete images from remote workouts"))
+	}
+
+	attachmentID, err := cast.ToUint64E(c.Param("attachment_id"))
+	if err != nil || attachmentID == 0 {
+		return renderApiError(c, http.StatusNotFound, errors.New("attachment not found"))
+	}
+
+	ctx := c.Request().Context()
+	if err := wc.workoutRepo.DeleteImageAttachment(ctx, workout.ID, attachmentID); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return renderApiError(c, http.StatusNotFound, errors.New("attachment not found"))
+		}
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	wc.syncWorkoutAttachmentsToActivityPub(ctx, workout)
+
+	updated, err := wc.workoutRepo.GetDetailsByID(ctx, workout.ID)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+	resp := dto.NewWorkoutResponse(updated)
+	return c.JSON(http.StatusOK, dto.Response[[]dto.WorkoutAttachmentItem]{
+		Results: resp.Attachments,
+	})
+}
+
+func (wc *workoutController) syncWorkoutAttachmentsToActivityPub(ctx context.Context, workout *model.Workout) {
+	if workout == nil || workout.IsRemote {
+		return
+	}
+	if wc.client != nil {
+		if err := worker.EnqueueWorkoutUpdate(ctx, wc.client, workout.ID); err != nil {
+			wc.logger.Error("Failed to enqueue workout update after attachment change", "workout_id", workout.ID, "error", err)
+		}
+		return
+	}
+	if wc.apWorkoutSvc != nil && wc.cfg != nil && wc.cfg.IsActivityPubEnabled() {
+		if err := wc.apWorkoutSvc.SyncWorkout(ctx, workout.ID); err != nil {
+			wc.logger.Warn("Failed to sync workout ActivityPub state after attachment change", "workout_id", workout.ID, "error", err)
+		}
+	}
+}
+
+func sanitizeAttachmentFilename(rawName, contentType string) string {
+	base := strings.TrimSpace(filepath.Base(rawName))
+	if base == "" || base == "." || base == "/" {
+		base = "photo"
+	}
+	ext := strings.TrimSuffix(base, filepath.Ext(base))
+	if ext == "" {
+		ext = "photo"
+	}
+	if contentType == "image/jpeg" {
+		return ext + ".jpg"
+	}
+	return ext + ".png"
 }
 
 func (wc *workoutController) GetWorkoutFilterOptions(c *echo.Context) error {

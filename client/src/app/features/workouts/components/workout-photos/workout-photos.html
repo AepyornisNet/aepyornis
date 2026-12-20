@@ -1,0 +1,122 @@
+<div class="card shadow-sm mb-4 workout-photos-card">
+  <div class="card-header d-flex align-items-center justify-content-between gap-2 flex-wrap">
+    <div class="d-flex align-items-center gap-2">
+      <app-icon name="camera" size="18" />
+      <h5 class="mb-0">{{ 'Photos' | translate }}</h5>
+      @if (photos().length > 0) {
+        <span class="badge rounded-pill text-bg-secondary">{{ photos().length }}</span>
+      }
+    </div>
+
+    @if (canManage() && remainingSlots() > 0) {
+      <label
+        class="btn btn-sm btn-outline-primary mb-0 d-inline-flex align-items-center gap-1"
+        [class.disabled]="uploading()"
+      >
+        @if (uploading()) {
+          <span aria-hidden="true" class="spinner-border spinner-border-sm" role="status"></span>
+        } @else {
+          <app-icon name="upload" size="14" />
+        }
+        <span>{{ 'Add photos' | translate }}</span>
+        <input
+          accept="image/png,image/jpeg,image/gif"
+          class="d-none"
+          multiple
+          type="file"
+          [disabled]="uploading()"
+          (change)="onFileInputChange($event)"
+        />
+      </label>
+    }
+  </div>
+
+  <div class="card-body">
+    @if (error()) {
+      <div class="alert alert-danger py-2 small mb-3" role="alert">
+        {{ error() }}
+      </div>
+    }
+
+    @if (photos().length > 0) {
+      <div class="photo-grid" [class.photo-grid-single]="photos().length === 1">
+        @for (photo of photos(); track photo.id; let idx = $index) {
+          <div
+            class="photo-tile"
+            role="button"
+            tabindex="0"
+            (click)="openLightbox(idx)"
+            (keydown.enter)="openLightbox(idx)"
+            (keydown.space)="$event.preventDefault(); openLightbox(idx)"
+          >
+            <img
+              class="photo-img"
+              loading="lazy"
+              [alt]="photo.filename || workoutName()"
+              [src]="photo.url"
+            />
+            @if (canManage()) {
+              <button
+                class="photo-delete-btn btn btn-sm btn-danger"
+                type="button"
+                [attr.aria-label]="'Remove photo' | translate"
+                [disabled]="deletingId() === photo.id"
+                [title]="'Remove photo' | translate"
+                (click)="deletePhoto(photo.id, $event)"
+              >
+                @if (deletingId() === photo.id) {
+                  <span
+                    aria-hidden="true"
+                    class="spinner-border spinner-border-sm"
+                    role="status"
+                  ></span>
+                } @else {
+                  <app-icon name="delete" size="14" />
+                }
+              </button>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    @if (canManage() && remainingSlots() > 0) {
+      <label
+        class="photo-dropzone"
+        [class.is-dragging]="dragging()"
+        [class.mt-3]="photos().length > 0"
+        (dragleave)="onDragLeave($event)"
+        (dragover)="onDragOver($event)"
+        (drop)="onDrop($event)"
+      >
+        <input
+          accept="image/png,image/jpeg,image/gif"
+          class="d-none"
+          multiple
+          type="file"
+          [disabled]="uploading()"
+          (change)="onFileInputChange($event)"
+        />
+        <app-icon class="text-body-secondary mb-1" name="image" size="24" />
+        <span class="fw-medium small">
+          {{ 'Drop photos here or click to upload' | translate }}
+        </span>
+        <span class="text-body-secondary x-small">
+          {{
+            'PNG, JPEG, or GIF up to 10 MB ({{remaining}} remaining)'
+              | translate: { remaining: remainingSlots() }
+          }}
+        </span>
+      </label>
+    }
+  </div>
+</div>
+
+<app-image-lightbox
+  [activeIndex]="lightboxIndex()"
+  [deleting]="deletingId() !== null"
+  [images]="lightboxImages()"
+  (closed)="closeLightbox()"
+  (deleteRequested)="onLightboxDelete($event)"
+  (indexChanged)="lightboxIndex.set($event)"
+/>

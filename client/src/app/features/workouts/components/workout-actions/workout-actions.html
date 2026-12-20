@@ -1,139 +1,148 @@
-<div class="workout-actions">
-  <!-- Messages -->
-  @if (successMessage()) {
-    <div class="alert alert-success alert-dismissible fade show" role="alert">
-      {{ successMessage() }}
-    </div>
+<div class="wd-actions-bar">
+  @if (!workout().is_remote) {
+    <button
+      class="wd-action-btn wd-action-btn-primary"
+      type="button"
+      [disabled]="isProcessing()"
+      [title]="'Edit Workout' | translate"
+      (click)="edit()"
+    >
+      <app-icon name="edit" size="14" />
+      <span>{{ 'Edit' | translate }}</span>
+    </button>
   }
 
-  @if (errorMessage()) {
-    <div class="alert alert-danger alert-dismissible fade show" role="alert">
-      {{ errorMessage() }}
+  <div class="d-inline-block" display="dynamic" ngbDropdown placement="bottom-end">
+    <button
+      class="wd-action-btn wd-action-icon-btn"
+      ngbDropdownToggle
+      type="button"
+      [attr.aria-label]="'Actions' | translate"
+      [disabled]="isProcessing()"
+      [title]="'Actions' | translate"
+    >
+      <app-icon name="more" size="16" />
+    </button>
+
+    <div class="wd-actions-menu shadow-lg" ngbDropdownMenu>
+      @if (!workout().is_remote) {
+        <button
+          class="wd-menu-item"
+          ngbDropdownItem
+          type="button"
+          [disabled]="isProcessing()"
+          (click)="toggleLock()"
+        >
+          <app-icon size="15" [name]="workout().locked ? 'unlocked' : 'locked'" />
+          <span>{{ workout().locked ? ('Unlock' | translate) : ('Lock' | translate) }}</span>
+        </button>
+      }
+
+      @if (workout().has_file) {
+        <button
+          class="wd-menu-item"
+          ngbDropdownItem
+          type="button"
+          [disabled]="isProcessing()"
+          (click)="download()"
+        >
+          <app-icon name="download" size="15" />
+          <span>{{ 'Download' | translate }}</span>
+        </button>
+      }
+
+      @if (!workout().is_remote && workout().has_file) {
+        <button
+          class="wd-menu-item"
+          ngbDropdownItem
+          type="button"
+          [disabled]="isProcessing()"
+          (click)="refresh()"
+        >
+          <app-icon name="refresh" size="15" />
+          <span>{{ 'Refresh' | translate }}</span>
+        </button>
+      }
+
+      @if (!workout().is_remote && workout().visibility) {
+        <button
+          class="wd-menu-item"
+          ngbDropdownItem
+          type="button"
+          [disabled]="isProcessing()"
+          (click)="republish()"
+        >
+          <app-icon name="share" size="15" />
+          <span>{{ 'Republish' | translate }}</span>
+        </button>
+      }
+
+      @if (hasMapData()) {
+        <a
+          class="wd-menu-item"
+          ngbDropdownItem
+          [routerLink]="['/workouts', workout().id, 'create-route-segment']"
+        >
+          <app-icon name="route-segment-add" size="15" />
+          <span>{{ 'Create route segment' | translate }}</span>
+        </a>
+      }
+
+      @if (!workout().is_remote) {
+        <div class="dropdown-divider"></div>
+        <button
+          class="wd-menu-item text-danger"
+          ngbDropdownItem
+          type="button"
+          [disabled]="isProcessing()"
+          (click)="confirmDelete()"
+        >
+          <app-icon name="delete" size="15" />
+          <span>{{ 'Delete' | translate }}</span>
+        </button>
+      }
     </div>
-  }
-
-  <!-- Actions -->
-  <div class="d-grid gap-2">
-    <!-- Lock/Unlock -->
-    @if (!workout().is_remote) {
-      <button
-        class="btn btn-sm"
-        [class.btn-outline-secondary]="!workout().locked"
-        [class.btn-warning]="workout().locked"
-        [disabled]="isProcessing()"
-        [title]="workout().locked ? ('Unlock Workout' | translate) : ('Lock Workout' | translate)"
-        (click)="toggleLock()"
-      >
-        <app-icon size="16" [name]="workout().locked ? 'locked' : 'unlocked'" />
-        <span class="ms-1">{{
-          workout().locked ? ('Unlock' | translate) : ('Lock' | translate)
-        }}</span>
-      </button>
-    }
-
-    <!-- Download -->
-    @if (workout().has_file) {
-      <button
-        class="btn btn-sm btn-outline-secondary"
-        [disabled]="isProcessing()"
-        [title]="'Download Original File' | translate"
-        (click)="download()"
-      >
-        <app-icon name="download" size="16" />
-        <span class="ms-1">{{ 'Download' | translate }}</span>
-      </button>
-    }
-
-    <!-- Edit -->
-    @if (!workout().is_remote) {
-      <button
-        class="btn btn-sm btn-outline-secondary"
-        [disabled]="isProcessing()"
-        [title]="'Edit Workout' | translate"
-        (click)="edit()"
-      >
-        <app-icon name="edit" size="16" />
-        <span class="ms-1">{{ 'Edit' | translate }}</span>
-      </button>
-    }
-
-    <!-- Refresh & Republish -->
-    @if (!workout().is_remote && workout().has_file) {
-      <button
-        class="btn btn-sm btn-outline-secondary"
-        [disabled]="isProcessing()"
-        [title]="'Refresh Workout Data' | translate"
-        (click)="refresh()"
-      >
-        <app-icon name="refresh" size="16" />
-        <span class="ms-1">{{ 'Refresh' | translate }}</span>
-      </button>
-    }
-
-    @if (!workout().is_remote && workout().visibility) {
-      <button
-        class="btn btn-sm btn-outline-secondary"
-        [disabled]="isProcessing()"
-        [title]="'Republish to ActivityPub' | translate"
-        (click)="republish()"
-      >
-        <app-icon name="refresh" size="16" />
-        <span class="ms-1">{{ 'Republish' | translate }}</span>
-      </button>
-    }
-
-    @if (hasMapData()) {
-      <button
-        class="btn btn-sm btn-outline-primary"
-        [routerLink]="['/workouts', workout()!.id, 'create-route-segment']"
-      >
-        <app-icon name="route-segment-add" size="16" />
-        <span class="ms-1">{{ 'Create route segment' | translate }}</span>
-      </button>
-    }
-
-    <!-- Delete -->
-    @if (!workout().is_remote) {
-      <button
-        class="btn btn-sm btn-outline-danger"
-        [disabled]="isProcessing()"
-        [title]="'Delete Workout' | translate"
-        (click)="confirmDelete()"
-      >
-        <app-icon name="delete" size="16" />
-        <span class="ms-1">{{ 'Delete' | translate }}</span>
-      </button>
-    }
   </div>
+</div>
 
-  <!-- Delete Confirmation Modal -->
-  @if (showDeleteConfirm()) {
-    <div class="modal d-block" style="background-color: rgba(0, 0, 0, 0.5)" tabindex="-1">
-      <div class="modal-dialog">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title">{{ 'Confirm Delete' | translate }}</h5>
-            <button class="btn-close" type="button" (click)="cancelDelete()">
-              <span class="visually-hidden">{{ 'Close' | translate }}</span>
-            </button>
-          </div>
-          <div class="modal-body">
-            <p>{{ 'Are You Sure You Want To Delete This Workout' | translate }}</p>
-            <p>
-              <strong>{{ workout().name }}</strong>
-            </p>
-            <p class="text-muted">{{ 'This action cannot be undone.' | translate }}</p>
-          </div>
-          <div class="modal-footer">
-            <button class="btn btn-secondary" type="button" (click)="cancelDelete()">
-              {{ 'Cancel' | translate }}
-            </button>
-            <button class="btn btn-danger" type="button" (click)="delete()">
-              {{ 'Delete' | translate }}
-            </button>
-          </div>
+@if (successMessage()) {
+  <div class="wd-action-toast wd-toast-success" role="status">
+    {{ successMessage() }}
+  </div>
+}
+
+@if (errorMessage()) {
+  <div class="wd-action-toast wd-toast-danger" role="alert">
+    {{ errorMessage() }}
+  </div>
+}
+
+@if (showDeleteConfirm()) {
+  <div class="modal d-block" style="background-color: rgba(0, 0, 0, 0.55)" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">{{ 'Confirm Delete' | translate }}</h5>
+          <button class="btn-close" type="button" (click)="cancelDelete()">
+            <span class="visually-hidden">{{ 'Close' | translate }}</span>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p>{{ 'Are You Sure You Want To Delete This Workout' | translate }}</p>
+          <p>
+            <strong>{{ workout().name }}</strong>
+          </p>
+          <p class="text-muted mb-0">{{ 'This action cannot be undone.' | translate }}</p>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" type="button" (click)="cancelDelete()">
+            {{ 'Cancel' | translate }}
+          </button>
+          <button class="btn btn-danger" type="button" (click)="delete()">
+            {{ 'Delete' | translate }}
+          </button>
         </div>
       </div>
     </div>
-  }
-</div>
+  </div>
+}

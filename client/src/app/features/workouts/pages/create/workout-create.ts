@@ -17,6 +17,8 @@ import {
   UploadFileItem,
 } from '../../../../core/components/file-upload-list/file-upload-list';
 import { Equipment } from '../../../../core/types/equipment';
+import { WorkoutAttachment } from '../../../../core/types/workout';
+import { WorkoutPhotosComponent } from '../../components/workout-photos/workout-photos';
 import {
   ALL_METRIC_KEYS,
   defaultMetricPreferences,
@@ -35,7 +37,14 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-workout-create',
-  imports: [FormField, FormRoot, FormsModule, FileUploadList, TranslatePipe],
+  imports: [
+    FormField,
+    FormRoot,
+    FormsModule,
+    FileUploadList,
+    WorkoutPhotosComponent,
+    TranslatePipe,
+  ],
   templateUrl: './workout-create.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -48,6 +57,7 @@ export class WorkoutCreate implements OnInit {
   // Edit mode
   public readonly editMode = signal(false);
   public readonly workoutId = signal<number | null>(null);
+  public readonly attachments = signal<WorkoutAttachment[]>([]);
 
   // State
   public readonly loading = signal(false);
@@ -192,6 +202,7 @@ export class WorkoutCreate implements OnInit {
 
       if (response && response.results) {
         const workout = response.results;
+        this.attachments.set(workout.attachments || []);
 
         // Set manual workout type
         this._manualWorkoutType.set(workout.type);
@@ -252,6 +263,10 @@ export class WorkoutCreate implements OnInit {
 
   private getTimezone(): string {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
+
+  public onAttachmentsChanged(attachments: WorkoutAttachment[]): void {
+    this.attachments.set(attachments);
   }
 
   public async loadEquipment(): Promise<void> {

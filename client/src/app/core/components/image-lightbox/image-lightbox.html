@@ -1,0 +1,64 @@
+@if (isOpen() && currentImage(); as img) {
+  <div
+    aria-modal="true"
+    class="lightbox-backdrop"
+    role="dialog"
+    tabindex="-1"
+    (click)="onBackdropClick($event)"
+    (keydown.escape)="close()"
+  >
+    <div class="lightbox-toolbar">
+      <span class="lightbox-counter"> {{ activeIndex()! + 1 }} / {{ images().length }} </span>
+      <div class="d-flex align-items-center gap-2">
+        @if (img.canDelete) {
+          <button
+            class="btn btn-sm btn-outline-light"
+            type="button"
+            [disabled]="deleting()"
+            [title]="'Remove photo' | translate"
+            (click)="onDeleteCurrent()"
+          >
+            <app-icon name="delete" size="16" />
+          </button>
+        }
+        <button
+          class="btn btn-sm btn-outline-light"
+          type="button"
+          [attr.aria-label]="'Close' | translate"
+          (click)="close()"
+        >
+          <app-icon name="close" size="18" />
+        </button>
+      </div>
+    </div>
+
+    @if (hasMultiple()) {
+      <button
+        class="lightbox-nav lightbox-prev"
+        type="button"
+        [attr.aria-label]="'Previous' | translate"
+        (click)="$event.stopPropagation(); previous()"
+      >
+        <app-icon name="chevron-left" size="24" />
+      </button>
+    }
+
+    <div class="lightbox-stage">
+      <img class="lightbox-img" [alt]="img.alt" [src]="img.url" />
+      @if (img.caption) {
+        <div class="lightbox-caption">{{ img.caption }}</div>
+      }
+    </div>
+
+    @if (hasMultiple()) {
+      <button
+        class="lightbox-nav lightbox-next"
+        type="button"
+        [attr.aria-label]="'Next' | translate"
+        (click)="$event.stopPropagation(); next()"
+      >
+        <app-icon name="chevron-right" size="24" />
+      </button>
+    }
+  </div>
+}

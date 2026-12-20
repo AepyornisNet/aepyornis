@@ -215,6 +215,22 @@ RETURNING *;
 DELETE FROM workout_attachments
 WHERE workout_id = $1 AND kind = 'route_image';
 
+-- name: CountWorkoutImagesByWorkoutID :one
+SELECT COUNT(*) FROM workout_attachments
+WHERE workout_id = $1 AND kind = 'image';
+
+-- name: GetMaxAttachmentSortOrderByWorkoutID :one
+SELECT COALESCE(MAX(sort_order), 0)::integer FROM workout_attachments
+WHERE workout_id = $1;
+
+-- name: DeleteWorkoutImageAttachmentByID :execrows
+DELETE FROM workout_attachments
+WHERE id = $1 AND workout_id = $2 AND kind = 'image';
+
+-- name: DeleteWorkoutImageAttachmentsByWorkoutID :exec
+DELETE FROM workout_attachments
+WHERE workout_id = $1 AND kind = 'image';
+
 -- name: DeleteIntervalRecordsByWorkoutID :exec
 DELETE FROM workout_interval_records
 WHERE workout_id = $1;

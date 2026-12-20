@@ -66,18 +66,49 @@
         }
       </div>
 
-      @if (workout.attachments && workout.attachments.length > 0) {
+      @if (routeImage(); as routeAtt) {
         <a
-          class="d-block mt-3 text-decoration-none"
+          class="feed-route-link d-block mt-3 text-decoration-none"
           [routerLink]="['/workouts', workout.public_uuid || workout.id]"
         >
           <img
-            class="img-fluid rounded"
+            class="feed-route-img img-fluid w-100 rounded-3"
             loading="lazy"
-            [alt]="workout.attachments[0].filename || workout.name"
-            [src]="workout.attachments[0].url"
+            [alt]="routeAtt.filename || workout.name"
+            [src]="routeAtt.url"
           />
         </a>
+      }
+
+      @if (visiblePhotos().length > 0) {
+        <div
+          class="feed-media-grid"
+          [class.feed-media-count-1]="visiblePhotos().length === 1"
+          [class.feed-media-count-2]="visiblePhotos().length === 2"
+          [class.feed-media-count-3]="visiblePhotos().length === 3"
+          [class.feed-media-count-4]="visiblePhotos().length >= 4"
+          [class.mt-2]="!!routeImage()"
+          [class.mt-3]="!routeImage()"
+        >
+          @for (att of visiblePhotos(); track att.id; let idx = $index) {
+            <button
+              class="feed-media-tile"
+              type="button"
+              [attr.aria-label]="att.filename || workout.name"
+              (click)="openMediaLightbox(idx)"
+            >
+              <img
+                class="feed-media-img"
+                loading="lazy"
+                [alt]="att.filename || workout.name"
+                [src]="att.url"
+              />
+              @if (idx === 3 && extraPhotosCount() > 0) {
+                <span class="feed-media-more">+{{ extraPhotosCount() }}</span>
+              }
+            </button>
+          }
+        </div>
       }
 
       <div
@@ -219,3 +250,10 @@
     />
   </div>
 </ng-template>
+
+<app-image-lightbox
+  [activeIndex]="lightboxIndex()"
+  [images]="lightboxImages()"
+  (closed)="closeMediaLightbox()"
+  (indexChanged)="lightboxIndex.set($event)"
+/>

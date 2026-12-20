@@ -129,7 +129,7 @@
     }
 
     <!-- Manual Workout Form -->
-    <div [class.col-12]="editMode()" [class.col-lg-6]="!editMode()">
+    <div class="col-12" [class.col-lg-6]="!editMode()" [class.col-lg-7]="editMode()">
       <div class="card shadow-sm">
         <div class="card-header">
           <h5 class="mb-0">
@@ -444,5 +444,17 @@
         </div>
       </div>
     </div>
+
+    @if (editMode() && workoutId()) {
+      <div class="col-12 col-lg-5">
+        <app-workout-photos
+          [attachments]="attachments()"
+          [canManage]="true"
+          [workoutId]="workoutId()!"
+          [workoutName]="manualWorkoutModel().name"
+          (attachmentsChanged)="onAttachmentsChanged($event)"
+        />
+      </div>
+    }
   </div>
 </div>
