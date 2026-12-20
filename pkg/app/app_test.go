@@ -98,7 +98,7 @@ func TestApp_Configure_CreatesActivityPubEnabledAdminWhenEnabled(t *testing.T) {
 	assert.True(t, admin.ActivityPub)
 	assert.NotEmpty(t, admin.Profile.PublicKey)
 	assert.NotEmpty(t, admin.Profile.PrivateKey)
-	assert.Equal(t, model.WorkoutVisibilityFollowers, admin.DefaultWorkoutVisibility)
+	assert.Equal(t, model.WorkoutVisibilityPrivate, admin.DefaultWorkoutVisibility)
 }
 
 func TestApp_Configure_CreatesPrivateAdminDefaultsWhenActivityPubDisabled(t *testing.T) {
@@ -120,5 +120,6 @@ func TestApp_Configure_CreatesPrivateAdminDefaultsWhenActivityPubDisabled(t *tes
 
 	assert.True(t, admin.Admin)
 	assert.False(t, admin.ActivityPub)
-	assert.Equal(t, model.WorkoutVisibilityPrivate, admin.DefaultWorkoutVisibility)
+	assert.True(t, admin.ManuallyApprovesFollowers)
+	assert.Equal(t, model.WorkoutVisibilityFollowers, admin.DefaultWorkoutVisibility)
 }

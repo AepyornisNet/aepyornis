@@ -106,13 +106,13 @@ export const ALL_METRIC_KEYS: MetricKey[] = [
 
 export function defaultMetricPreferences(): MetricPreferences {
   return {
-    'heart-rate': { store: true, visibility: 'public' },
+    'heart-rate': { store: true, visibility: '' },
     cadence: { store: true, visibility: 'public' },
     speed: { store: true, visibility: 'public' },
     power: { store: true, visibility: 'public' },
     temperature: { store: true, visibility: 'public' },
     elevation: { store: true, visibility: 'public' },
-    'respiration-rate': { store: true, visibility: 'public' },
+    'respiration-rate': { store: true, visibility: '' },
   };
 }
 
@@ -128,7 +128,7 @@ export function normalizeMetricPreferences(
     if (val) {
       base[key] = {
         store: val.store ?? true,
-        visibility: val.visibility ?? 'public',
+        visibility: val.visibility ?? base[key].visibility,
       };
     }
   }

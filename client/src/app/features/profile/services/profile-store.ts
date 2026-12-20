@@ -49,7 +49,7 @@ export class ProfileStore {
   public readonly deletingBlockIds = signal<Record<number, boolean>>({});
   public readonly creatingBlock = signal(false);
   public readonly activityPubBio = signal('');
-  public readonly manuallyApprovesFollowers = signal(false);
+  public readonly manuallyApprovesFollowers = signal(true);
   public readonly savingActivityPub = signal(false);
   public readonly hammerheadConnection = signal<HammerheadConnectionStatus | null>(null);
   public readonly loadingHammerhead = signal(false);
@@ -70,7 +70,7 @@ export class ProfileStore {
     map_style: 'default',
     auto_import_directory: '',
     prefer_full_date: false,
-    default_workout_visibility: '' as '' | 'followers' | 'public',
+    default_workout_visibility: 'followers' as '' | 'followers' | 'public',
     preferred_units: {
       speed: 'km/h',
       distance: 'km',
@@ -178,8 +178,8 @@ export class ProfileStore {
           map_style: response.results.profile.map_style || 'default',
           auto_import_directory: response.results.profile.auto_import_directory || '',
           prefer_full_date: Boolean(response.results.profile.prefer_full_date),
-          default_workout_visibility: (response.results.profile.default_workout_visibility ||
-            '') as '' | 'followers' | 'public',
+          default_workout_visibility: (response.results.profile.default_workout_visibility ??
+            'followers') as '' | 'followers' | 'public',
           preferred_units: {
             speed: response.results.profile.preferred_units?.speed || 'km/h',
             distance: response.results.profile.preferred_units?.distance || 'km',

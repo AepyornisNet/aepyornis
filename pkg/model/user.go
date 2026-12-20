@@ -275,6 +275,8 @@ func (u *User) ResetDefaults() {
 	u.DefaultWorkoutVisibility = WorkoutVisibilityPrivate
 	u.StoreOriginalFile = true
 	u.DefaultMetricPreferences = DefaultMetricPreferences()
+	u.ManuallyApprovesFollowers = true
+	u.Profile.ManuallyApprovesFollowers = true
 }
 
 func (u *User) EffectiveDefaultMetricPreferences() MetricPreferences {
