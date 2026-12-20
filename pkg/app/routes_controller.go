@@ -50,6 +50,8 @@ func (a *App) registerUserController(apiGroupPublic, apiGroupOptional, apiGroup 
 	apiGroupPublic.GET("/users/:username/avatar", uc.GetUserAvatar)
 	apiGroup.GET("/whoami", uc.GetWhoami)
 	apiGroupOptional.GET("/user-profile", uc.GetUserProfileByHandle)
+	apiGroupOptional.GET("/user-profile/followers", uc.GetUserFollowersByHandle)
+	apiGroupOptional.GET("/user-profile/following", uc.GetUserFollowingByHandle)
 	apiGroup.GET("/user-profile/search", uc.SearchProfiles)
 	apiGroup.POST("/user-profile/follow", uc.FollowUserByHandle)
 	apiGroup.POST("/user-profile/unfollow", uc.UnfollowUserByHandle)

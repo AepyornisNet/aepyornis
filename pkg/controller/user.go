@@ -26,6 +26,8 @@ import (
 type UserController interface {
 	GetWhoami(c *echo.Context) error
 	GetUserProfileByHandle(c *echo.Context) error
+	GetUserFollowersByHandle(c *echo.Context) error
+	GetUserFollowingByHandle(c *echo.Context) error
 	SearchProfiles(c *echo.Context) error
 	FollowUserByHandle(c *echo.Context) error
 	UnfollowUserByHandle(c *echo.Context) error
@@ -570,6 +572,114 @@ func (uc *userController) GetUserProfileByHandle(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, resp)
+}
+
+func (uc *userController) GetUserFollowersByHandle(c *echo.Context) error {
+	return uc.listProfileSocialConnections(c, true)
+}
+
+func (uc *userController) GetUserFollowingByHandle(c *echo.Context) error {
+	return uc.listProfileSocialConnections(c, false)
+}
+
+func (uc *userController) listProfileSocialConnections(c *echo.Context, followers bool) error {
+	targetProfile, status, err := uc.resolveProfileForSocialList(c)
+	if err != nil {
+		return renderApiError(c, status, err)
+	}
+
+	var pagination dto.PaginationParams
+	if err := c.Bind(&pagination); err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+	if err := c.Validate(&pagination); err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+	pagination.SetDefaults()
+
+	ctx := c.Request().Context()
+	var (
+		totalCount int64
+		rows       []model.Follower
+	)
+	if followers {
+		totalCount, err = uc.followerRepo.CountApprovedFollowers(ctx, targetProfile.ID)
+		if err == nil {
+			rows, err = uc.followerRepo.ListApprovedFollowersPaginated(ctx, targetProfile.ID, pagination.PerPage, pagination.GetOffset())
+		}
+	} else {
+		totalCount, err = uc.followerRepo.CountApprovedFollowing(ctx, targetProfile.ID)
+		if err == nil {
+			rows, err = uc.followerRepo.ListApprovedFollowingPaginated(ctx, targetProfile.ID, pagination.PerPage, pagination.GetOffset())
+		}
+	}
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	results := make([]dto.UserSummaryResponse, 0, len(rows))
+	for _, row := range rows {
+		var p *model.Profile
+		if followers {
+			p = row.Profile
+		} else {
+			p = row.FollowingProfile
+		}
+		if summary := dto.NewUserSummaryResponseFromProfile(p); summary != nil {
+			results = append(results, *summary)
+		}
+	}
+
+	return c.JSON(http.StatusOK, dto.PaginatedResponse[dto.UserSummaryResponse]{
+		Results:    results,
+		Page:       pagination.Page,
+		PerPage:    pagination.PerPage,
+		TotalPages: pagination.CalculateTotalPages(totalCount),
+		TotalCount: totalCount,
+	})
+}
+
+func (uc *userController) resolveProfileForSocialList(c *echo.Context) (*model.Profile, int, error) {
+	var req dto.UserHandleRequest
+	if err := c.Bind(&req); err != nil {
+		return nil, http.StatusBadRequest, err
+	}
+	if err := c.Validate(&req); err != nil {
+		return nil, http.StatusBadRequest, err
+	}
+
+	handle := strings.TrimSpace(req.Handle)
+	if handle != "" {
+		username, host, parsedAsRemote, err := uc.parseHandleWithHost(c, handle)
+		if err != nil {
+			return nil, http.StatusNotFound, err
+		}
+		if parsedAsRemote {
+			remoteProfile, err := uc.apProfileSvc.GetByHandleOrIRI(c.Request().Context(), fmt.Sprintf("@%s@%s", username, host))
+			if err != nil || remoteProfile == nil {
+				return nil, http.StatusNotFound, repository.ErrNotFound
+			}
+			return remoteProfile, http.StatusOK, nil
+		}
+	}
+
+	viewer := currentUser(c)
+	targetUser := viewer
+	if handle != "" {
+		var err error
+		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
+		if err != nil {
+			return nil, http.StatusNotFound, err
+		}
+	} else if viewer.IsAnonymous() {
+		return nil, http.StatusNotFound, dto.ErrNotAuthorized
+	}
+
+	if viewer.ID != targetUser.ID && !targetUser.ActivityPubEnabled() {
+		return nil, http.StatusNotFound, repository.ErrNotFound
+	}
+
+	return &targetUser.Profile, http.StatusOK, nil
 }
 
 // FollowUserByHandle follows an ActivityPub-enabled local user

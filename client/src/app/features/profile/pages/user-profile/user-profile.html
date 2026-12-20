@@ -86,18 +86,30 @@
         </div>
 
         <div class="app-metrics-bar">
-          <div class="app-metric-item">
+          <button
+            class="app-metric-item app-metric-action"
+            type="button"
+            (click)="selectTab('activity')"
+          >
             <div class="app-metric-label">{{ 'Posts' | translate }}</div>
             <div class="app-metric-value">{{ profile.posts_count }}</div>
-          </div>
-          <div class="app-metric-item">
+          </button>
+          <button
+            class="app-metric-item app-metric-action"
+            type="button"
+            (click)="selectTab('followers')"
+          >
             <div class="app-metric-label">{{ 'Followers' | translate }}</div>
             <div class="app-metric-value">{{ profile.followers_count }}</div>
-          </div>
-          <div class="app-metric-item">
+          </button>
+          <button
+            class="app-metric-item app-metric-action"
+            type="button"
+            (click)="selectTab('following')"
+          >
             <div class="app-metric-label">{{ 'Following' | translate }}</div>
             <div class="app-metric-value">{{ profile.following_count }}</div>
-          </div>
+          </button>
           <div class="app-metric-item">
             <div class="app-metric-label">{{ 'Member since' | translate }}</div>
             <div class="app-metric-value fs-5">{{ profile.member_since | date: 'mediumDate' }}</div>
@@ -140,16 +152,324 @@
       </div>
     }
 
-    <div class="row g-4">
-      <div [class]="profileSummary()?.is_external ? 'col-12' : 'col-12 col-xl-8'">
-        <app-recent-activity [handle]="currentHandle()" />
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+      <div class="app-segmented-nav app-segmented-sm" role="tablist">
+        <button
+          class="app-seg-item"
+          role="tab"
+          type="button"
+          [attr.aria-selected]="activeTab() === 'activity'"
+          [class.active]="activeTab() === 'activity'"
+          (click)="selectTab('activity')"
+        >
+          <app-icon name="workout" size="14" />
+          <span>{{ 'Workouts' | translate }}</span>
+          @if (profileSummary(); as summary) {
+            <span class="app-tabular opacity-75">{{ summary.posts_count }}</span>
+          }
+        </button>
+        <button
+          class="app-seg-item"
+          role="tab"
+          type="button"
+          [attr.aria-selected]="activeTab() === 'route-segments'"
+          [class.active]="activeTab() === 'route-segments'"
+          (click)="selectTab('route-segments')"
+        >
+          <app-icon name="route-segment" size="14" />
+          <span>{{ 'Route Segments' | translate }}</span>
+          @if (routeSegmentsTotalCount() !== null) {
+            <span class="app-tabular opacity-75">{{ routeSegmentsTotalCount() }}</span>
+          }
+        </button>
+        <button
+          class="app-seg-item"
+          role="tab"
+          type="button"
+          [attr.aria-selected]="activeTab() === 'followers'"
+          [class.active]="activeTab() === 'followers'"
+          (click)="selectTab('followers')"
+        >
+          <span>{{ 'Followers' | translate }}</span>
+          @if (profileSummary(); as summary) {
+            <span class="app-tabular opacity-75">{{ summary.followers_count }}</span>
+          }
+        </button>
+        <button
+          class="app-seg-item"
+          role="tab"
+          type="button"
+          [attr.aria-selected]="activeTab() === 'following'"
+          [class.active]="activeTab() === 'following'"
+          (click)="selectTab('following')"
+        >
+          <span>{{ 'Following' | translate }}</span>
+          @if (profileSummary(); as summary) {
+            <span class="app-tabular opacity-75">{{ summary.following_count }}</span>
+          }
+        </button>
       </div>
-
-      @if (!profileSummary()?.is_external) {
-        <aside class="col-12 col-xl-4 app-rail">
-          <app-records [records]="records()" />
-        </aside>
-      }
     </div>
+
+    @if (activeTab() === 'activity') {
+      <div class="row g-4">
+        <div [class]="profileSummary()?.is_external ? 'col-12' : 'col-12 col-xl-8'">
+          <app-recent-activity [handle]="currentHandle()" />
+        </div>
+
+        @if (!profileSummary()?.is_external) {
+          <aside class="col-12 col-xl-4 app-rail">
+            <app-records [records]="records()" />
+          </aside>
+        }
+      </div>
+    }
+
+    @if (activeTab() === 'route-segments') {
+      @if (loadingRouteSegments()) {
+        <section class="app-surface app-section">
+          <div class="app-state-center py-4">
+            <div class="spinner-border spinner-border-sm text-primary" role="status">
+              <span class="visually-hidden">{{ 'Loading' | translate }}</span>
+            </div>
+          </div>
+        </section>
+      } @else if (routeSegments().length === 0) {
+        <section class="app-surface app-section">
+          <p class="small text-body-secondary mb-0">{{ 'No route segments found' | translate }}</p>
+        </section>
+      } @else {
+        <div class="app-table-wrap">
+          <table class="app-table">
+            <thead>
+              <tr>
+                <th>{{ 'Name' | translate }}</th>
+                <th class="text-end">{{ 'Distance' | translate }}</th>
+                <th class="text-end d-none d-md-table-cell">
+                  {{ 'Elevation Gain' | translate }}
+                </th>
+                <th class="text-end d-none d-sm-table-cell">{{ 'Efforts' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (segment of routeSegments(); track segment.id) {
+                <tr
+                  style="cursor: pointer"
+                  [routerLink]="['/route-segments', segment.public_uuid || segment.id]"
+                >
+                  <td>
+                    <div class="d-flex align-items-center gap-3">
+                      <div
+                        class="app-hero-emblem"
+                        style="width: 2.2rem; height: 2.2rem; border-radius: 0.65rem"
+                      >
+                        <app-icon size="16" [name]="segment.category || 'route-segment'" />
+                      </div>
+                      <div class="min-w-0">
+                        <div class="fw-semibold text-body">
+                          {{ segment.name || ('(no name)' | translate) }}
+                        </div>
+                        @if (segment.address_string) {
+                          <div class="small text-body-secondary">
+                            {{ segment.address_string }}
+                          </div>
+                        }
+                        <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                          @if (segment.category) {
+                            <span class="app-chip app-chip-accent">
+                              <app-icon name="route-segment" size="10" />
+                              <span>{{ sportLabel(segment.category) | translate }}</span>
+                            </span>
+                          }
+                          @if (segment.difficulty) {
+                            <span class="app-chip app-chip-warn text-capitalize">
+                              {{ segment.difficulty | translate }}
+                            </span>
+                          }
+                          @if (segment.bidirectional) {
+                            <span class="app-chip app-chip-info">
+                              <app-icon name="bidirectional" size="10" />
+                              <span>{{ 'Bidirectional' | translate }}</span>
+                            </span>
+                          }
+                          @if (segment.circular) {
+                            <span class="app-chip">
+                              <app-icon name="circular" size="10" />
+                              <span>{{ 'Circular' | translate }}</span>
+                            </span>
+                          }
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="text-end text-nowrap">
+                    <strong class="app-tabular">{{
+                      segment.total_distance | formatDistance
+                    }}</strong>
+                  </td>
+                  <td class="text-end text-nowrap d-none d-md-table-cell app-tabular">
+                    <span class="text-body-secondary small">+</span
+                    >{{ segment.total_up | formatElevation }}
+                  </td>
+                  <td class="text-end d-none d-sm-table-cell">
+                    <span class="app-count-pill">{{ segment.match_count }}</span>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        @if (routeSegmentsTotalPages() > 1) {
+          <div class="d-flex align-items-center justify-content-between mt-3">
+            <button
+              class="app-btn app-btn-secondary app-btn-sm"
+              type="button"
+              [disabled]="routeSegmentsPage() <= 1 || loadingRouteSegments()"
+              (click)="loadRouteSegments(routeSegmentsPage() - 1)"
+            >
+              {{ 'Previous' | translate }}
+            </button>
+            <span class="small text-body-secondary app-tabular">
+              {{ routeSegmentsPage() }} / {{ routeSegmentsTotalPages() }}
+            </span>
+            <button
+              class="app-btn app-btn-secondary app-btn-sm"
+              type="button"
+              [disabled]="
+                routeSegmentsPage() >= routeSegmentsTotalPages() || loadingRouteSegments()
+              "
+              (click)="loadRouteSegments(routeSegmentsPage() + 1)"
+            >
+              {{ 'Next' | translate }}
+            </button>
+          </div>
+        }
+      }
+    }
+
+    @if (activeTab() === 'followers') {
+      <section class="app-surface app-section">
+        @if (loadingFollowers()) {
+          <div class="app-state-center py-4">
+            <div class="spinner-border spinner-border-sm text-primary" role="status">
+              <span class="visually-hidden">{{ 'Loading' | translate }}</span>
+            </div>
+          </div>
+        } @else if (followers().length === 0) {
+          <p class="small text-body-secondary mb-0">{{ 'No followers yet' | translate }}</p>
+        } @else {
+          <div class="app-meta-list">
+            @for (person of followers(); track person.handle || person.username || person.id) {
+              <a
+                class="app-meta-row align-items-center text-decoration-none text-reset"
+                [routerLink]="['/profile', person.handle || person.username]"
+              >
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                  <app-avatar [iconSize]="16" [size]="38" [user]="person" />
+                  <div class="min-w-0">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                      <span class="fw-semibold text-truncate">
+                        {{ person.name || person.username }}
+                      </span>
+                      @if (person.is_external) {
+                        <span class="app-chip app-chip-info">{{ 'Remote' | translate }}</span>
+                      }
+                    </div>
+                    <div class="small text-body-secondary text-break">{{ person.handle }}</div>
+                  </div>
+                </div>
+              </a>
+            }
+          </div>
+
+          @if (followersTotalPages() > 1) {
+            <div class="d-flex align-items-center justify-content-between mt-3">
+              <button
+                class="app-btn app-btn-secondary app-btn-sm"
+                type="button"
+                [disabled]="followersPage() <= 1 || loadingFollowers()"
+                (click)="loadFollowers(followersPage() - 1)"
+              >
+                {{ 'Previous' | translate }}
+              </button>
+              <span class="small text-body-secondary app-tabular">
+                {{ followersPage() }} / {{ followersTotalPages() }}
+              </span>
+              <button
+                class="app-btn app-btn-secondary app-btn-sm"
+                type="button"
+                [disabled]="followersPage() >= followersTotalPages() || loadingFollowers()"
+                (click)="loadFollowers(followersPage() + 1)"
+              >
+                {{ 'Next' | translate }}
+              </button>
+            </div>
+          }
+        }
+      </section>
+    }
+
+    @if (activeTab() === 'following') {
+      <section class="app-surface app-section">
+        @if (loadingFollowing()) {
+          <div class="app-state-center py-4">
+            <div class="spinner-border spinner-border-sm text-primary" role="status">
+              <span class="visually-hidden">{{ 'Loading' | translate }}</span>
+            </div>
+          </div>
+        } @else if (following().length === 0) {
+          <p class="small text-body-secondary mb-0">{{ 'Not following anyone yet' | translate }}</p>
+        } @else {
+          <div class="app-meta-list">
+            @for (person of following(); track person.handle || person.username || person.id) {
+              <a
+                class="app-meta-row align-items-center text-decoration-none text-reset"
+                [routerLink]="['/profile', person.handle || person.username]"
+              >
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                  <app-avatar [iconSize]="16" [size]="38" [user]="person" />
+                  <div class="min-w-0">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                      <span class="fw-semibold text-truncate">
+                        {{ person.name || person.username }}
+                      </span>
+                      @if (person.is_external) {
+                        <span class="app-chip app-chip-info">{{ 'Remote' | translate }}</span>
+                      }
+                    </div>
+                    <div class="small text-body-secondary text-break">{{ person.handle }}</div>
+                  </div>
+                </div>
+              </a>
+            }
+          </div>
+
+          @if (followingTotalPages() > 1) {
+            <div class="d-flex align-items-center justify-content-between mt-3">
+              <button
+                class="app-btn app-btn-secondary app-btn-sm"
+                type="button"
+                [disabled]="followingPage() <= 1 || loadingFollowing()"
+                (click)="loadFollowing(followingPage() - 1)"
+              >
+                {{ 'Previous' | translate }}
+              </button>
+              <span class="small text-body-secondary app-tabular">
+                {{ followingPage() }} / {{ followingTotalPages() }}
+              </span>
+              <button
+                class="app-btn app-btn-secondary app-btn-sm"
+                type="button"
+                [disabled]="followingPage() >= followingTotalPages() || loadingFollowing()"
+                (click)="loadFollowing(followingPage() + 1)"
+              >
+                {{ 'Next' | translate }}
+              </button>
+            </div>
+          }
+        }
+      </section>
+    }
   }
 </div>

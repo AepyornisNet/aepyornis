@@ -1,0 +1,12 @@
+.app-metric-action {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background-color: var(--app-surface-subtle, rgba(255, 255, 255, 0.04));
+  }
+}

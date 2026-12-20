@@ -25,6 +25,7 @@ import {
   ProfileChangePasswordRequest,
   ProfileUpdateRequest,
   UserProfile,
+  UserSummary,
   UserUpdateRequest,
   UserWebpushSubscription,
 } from '../../core/types/user';
@@ -1079,6 +1080,48 @@ export class Api {
     return this.http.get<APIResponse<ActivityPubProfileSummary>>(`${this.baseUrl}/user-profile`, {
       params: httpParams,
     });
+  }
+
+  public getUserFollowers(params?: {
+    handle?: string;
+    page?: number;
+    per_page?: number;
+  }): Observable<PaginatedAPIResponse<UserSummary>> {
+    let httpParams = new HttpParams();
+    if (params?.handle) {
+      httpParams = httpParams.set('handle', params.handle);
+    }
+    if (params?.page !== undefined) {
+      httpParams = httpParams.set('page', params.page.toString());
+    }
+    if (params?.per_page !== undefined) {
+      httpParams = httpParams.set('per_page', params.per_page.toString());
+    }
+    return this.http.get<PaginatedAPIResponse<UserSummary>>(
+      `${this.baseUrl}/user-profile/followers`,
+      { params: httpParams },
+    );
+  }
+
+  public getUserFollowing(params?: {
+    handle?: string;
+    page?: number;
+    per_page?: number;
+  }): Observable<PaginatedAPIResponse<UserSummary>> {
+    let httpParams = new HttpParams();
+    if (params?.handle) {
+      httpParams = httpParams.set('handle', params.handle);
+    }
+    if (params?.page !== undefined) {
+      httpParams = httpParams.set('page', params.page.toString());
+    }
+    if (params?.per_page !== undefined) {
+      httpParams = httpParams.set('per_page', params.per_page.toString());
+    }
+    return this.http.get<PaginatedAPIResponse<UserSummary>>(
+      `${this.baseUrl}/user-profile/following`,
+      { params: httpParams },
+    );
   }
 
   public searchProfiles(query: string): Observable<APIResponse<ActivityPubProfileSummary[]>> {

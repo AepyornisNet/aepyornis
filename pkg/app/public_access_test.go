@@ -115,4 +115,69 @@ func TestPublicAccessAndEnumerationPrevention(t *testing.T) {
 	assert.Equal(t, http.StatusOK, recAvatar.Code)
 	assert.Equal(t, "image/png", recAvatar.Header().Get("Content-Type"))
 	assert.Equal(t, []byte("png-avatar"), recAvatar.Body.Bytes())
+
+	// Anonymous route segments filtered by handle returns owner's public segment
+	recHandleRS := doGet("/api/v2/route-segments?handle=pubowner")
+	assert.Equal(t, http.StatusOK, recHandleRS.Code)
+	var rsListResp dto.PaginatedResponse[dto.RouteSegmentResponse]
+	require.NoError(t, json.Unmarshal(recHandleRS.Body.Bytes(), &rsListResp))
+	require.Len(t, rsListResp.Results, 1)
+	assert.Equal(t, rs.PublicUUID.String(), rsListResp.Results[0].PublicUUID)
+
+	// Anonymous followers/following lookup returns approved connections and excludes pending ones
+	followerRepo := do.MustInvoke[repository.Follower](a.injector)
+	approvedFollower := &model.User{
+		UserData:    model.UserData{ActivityPub: true, Active: true},
+		UserSecrets: model.UserSecrets{Email: "approved-f@example.com"},
+		Profile:     model.Profile{Username: "approvedf", DisplayName: "Approved Follower"},
+	}
+	require.NoError(t, approvedFollower.SetPassword("password123"))
+	require.NoError(t, userRepo.Create(ctx, approvedFollower))
+
+	pendingFollower := &model.User{
+		UserData:    model.UserData{ActivityPub: true, Active: true},
+		UserSecrets: model.UserSecrets{Email: "pending-f@example.com"},
+		Profile:     model.Profile{Username: "pendingf", DisplayName: "Pending Follower"},
+	}
+	require.NoError(t, pendingFollower.SetPassword("password123"))
+	require.NoError(t, userRepo.Create(ctx, pendingFollower))
+
+	privateUser := &model.User{
+		UserData:    model.UserData{ActivityPub: false, Active: true},
+		UserSecrets: model.UserSecrets{Email: "private-u@example.com"},
+		Profile:     model.Profile{Username: "privateu", DisplayName: "Private User"},
+	}
+	require.NoError(t, privateUser.SetPassword("password123"))
+	require.NoError(t, userRepo.Create(ctx, privateUser))
+
+	approvedReq, err := followerRepo.UpsertFollowerRequest(ctx, owner.Profile.ID, &approvedFollower.Profile)
+	require.NoError(t, err)
+	_, err = followerRepo.ApproveFollowerRequest(ctx, owner.Profile.ID, approvedReq.ID)
+	require.NoError(t, err)
+
+	_, err = followerRepo.UpsertFollowerRequest(ctx, owner.Profile.ID, &pendingFollower.Profile)
+	require.NoError(t, err)
+
+	followingReq, err := followerRepo.UpsertFollowerRequest(ctx, approvedFollower.Profile.ID, &owner.Profile)
+	require.NoError(t, err)
+	_, err = followerRepo.ApproveFollowerRequest(ctx, approvedFollower.Profile.ID, followingReq.ID)
+	require.NoError(t, err)
+
+	recFollowers := doGet("/api/v2/user-profile/followers?handle=pubowner")
+	assert.Equal(t, http.StatusOK, recFollowers.Code)
+	var followersResp dto.PaginatedResponse[dto.UserSummaryResponse]
+	require.NoError(t, json.Unmarshal(recFollowers.Body.Bytes(), &followersResp))
+	require.Len(t, followersResp.Results, 1)
+	assert.Equal(t, "approvedf", followersResp.Results[0].Username)
+
+	recFollowing := doGet("/api/v2/user-profile/following?handle=pubowner")
+	assert.Equal(t, http.StatusOK, recFollowing.Code)
+	var followingResp dto.PaginatedResponse[dto.UserSummaryResponse]
+	require.NoError(t, json.Unmarshal(recFollowing.Body.Bytes(), &followingResp))
+	require.Len(t, followingResp.Results, 1)
+	assert.Equal(t, "approvedf", followingResp.Results[0].Username)
+
+	// Non-ActivityPub profiles return 404 for anonymous social lists
+	assert.Equal(t, http.StatusNotFound, doGet("/api/v2/user-profile/followers?handle=privateu").Code)
+	assert.Equal(t, http.StatusNotFound, doGet("/api/v2/user-profile/following?handle=privateu").Code)
 }

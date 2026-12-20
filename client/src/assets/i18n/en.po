@@ -2720,3 +2720,15 @@ msgstr "{{count}} file(s) failed to upload. See details below."
 
 msgid "Include indoor workouts"
 msgstr "Include indoor workouts"
+
+msgid "Route Segments"
+msgstr "Route Segments"
+
+msgid "No route segments found"
+msgstr "No route segments found"
+
+msgid "No followers yet"
+msgstr "No followers yet"
+
+msgid "Not following anyone yet"
+msgstr "Not following anyone yet"
