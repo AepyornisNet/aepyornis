@@ -9,7 +9,7 @@ import {
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { form, FormField, FormRoot, max, min, required, validate } from '@angular/forms/signals';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Api } from '../../../../core/services/api';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
@@ -36,6 +36,20 @@ import {
 } from '../../../../core/types/workout-types';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
+type PerFileUploadConfig = {
+  type: string;
+  visibility: '' | 'followers' | 'public';
+  notes: string;
+  photos: File[];
+};
+
+type FileUploadResultItem = {
+  filename: string;
+  status: 'success' | 'warning' | 'error';
+  message: string;
+  workoutId?: string | number;
+};
+
 @Component({
   selector: 'app-workout-create',
   imports: [
@@ -44,6 +58,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
     FormRoot,
     FormsModule,
     FileUploadList,
+    RouterLink,
     WorkoutPhotosComponent,
     TranslatePipe,
   ],
@@ -81,6 +96,8 @@ export class WorkoutCreate implements OnInit {
   // File upload form
   public readonly uploadFiles = signal<UploadFileItem[]>([]);
   public readonly pendingFilePhotos = signal<File[]>([]);
+  public readonly perFileConfigs = signal<Map<File, PerFileUploadConfig>>(new Map());
+  public readonly uploadResults = signal<FileUploadResultItem[]>([]);
   public readonly pendingManualPhotos = signal<File[]>([]);
   public readonly fileUploadModel = signal({
     type: 'auto',
@@ -284,6 +301,31 @@ export class WorkoutCreate implements OnInit {
     }
   }
 
+  public getFileConfig(file: File): PerFileUploadConfig {
+    return (
+      this.perFileConfigs().get(file) ?? {
+        type: 'auto',
+        visibility: this.defaultVisibility(),
+        notes: '',
+        photos: [],
+      }
+    );
+  }
+
+  public updateFileConfig(file: File, patch: Partial<PerFileUploadConfig>): void {
+    this.perFileConfigs.update((prev) => {
+      const next = new Map(prev);
+      const current = next.get(file) ?? {
+        type: 'auto',
+        visibility: this.defaultVisibility(),
+        notes: '',
+        photos: [],
+      };
+      next.set(file, { ...current, ...patch });
+      return next;
+    });
+  }
+
   public async submitFileUpload(): Promise<void> {
     if (this.loading()) {
       return;
@@ -297,79 +339,148 @@ export class WorkoutCreate implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     this.success.set(null);
+    this.uploadResults.set([]);
 
     try {
-      const formValue = this.fileUploadModel();
-      const formData = new FormData();
-      files.forEach((item) => {
-        formData.append('file', item.file);
-        if (item.name.trim()) {
-          formData.append('name', item.name.trim());
-        } else {
-          formData.append('name', '');
-        }
-      });
-      // Send empty string for autodetect, otherwise send the selected type
-      const uploadType = formValue.type === 'auto' ? '' : formValue.type;
-      formData.append('type', uploadType);
-      formData.append('visibility', formValue.visibility);
-      formData.append('notes', formValue.notes);
+      const createdWorkouts: { id: number; public_uuid?: string; name: string }[] = [];
+      const results: FileUploadResultItem[] = [];
+      const succeededFiles = new Set<File>();
+      let hasWarnings = false;
+      let hasErrors = false;
 
-      const response = await firstValueFrom(this.api.createWorkoutFromFile(formData));
+      const uploadEntries =
+        files.length === 1
+          ? [
+              {
+                item: files[0],
+                type: this.fileUploadModel().type,
+                visibility: this.fileUploadModel().visibility,
+                notes: this.fileUploadModel().notes,
+                photos: this.pendingFilePhotos(),
+              },
+            ]
+          : files.map((item) => {
+              const cfg = this.getFileConfig(item.file);
+              return {
+                item,
+                type: cfg.type,
+                visibility: cfg.visibility,
+                notes: cfg.notes,
+                photos: cfg.photos,
+              };
+            });
 
-      if (response) {
-        const photos = this.pendingFilePhotos();
-        let photoUploadWarning: string | null = null;
+      for (const entry of uploadEntries) {
+        const displayName = entry.item.name.trim() || entry.item.file.name;
+        const formData = new FormData();
+        formData.append('file', entry.item.file);
+        formData.append('name', entry.item.name.trim());
+        formData.append('type', entry.type === 'auto' ? '' : entry.type);
+        formData.append('visibility', entry.visibility);
+        formData.append('notes', entry.notes);
 
-        if (photos.length > 0 && response.results.length > 0) {
-          const uploadFailures: string[] = [];
-          for (const created of response.results) {
-            try {
-              await firstValueFrom(this.api.uploadWorkoutAttachments(created.id, photos));
-            } catch (uploadErr) {
-              console.error('Failed to upload workout photos:', uploadErr);
-              uploadFailures.push(this.extractApiError(uploadErr) || created.name);
+        try {
+          const response = await firstValueFrom(this.api.createWorkoutFromFile(formData));
+          const created = response?.results ?? [];
+          createdWorkouts.push(...created);
+          succeededFiles.add(entry.item.file);
+
+          let photoFailed = false;
+          if (entry.photos.length > 0 && created.length > 0) {
+            for (const workout of created) {
+              try {
+                await firstValueFrom(this.api.uploadWorkoutAttachments(workout.id, entry.photos));
+              } catch (uploadErr) {
+                console.error('Failed to upload workout photos:', uploadErr);
+                photoFailed = true;
+              }
             }
           }
-          if (uploadFailures.length > 0) {
-            photoUploadWarning = this.translate.instant(
-              'Workout created, but uploading some photos failed. You can retry on the edit page.',
-            );
+
+          if (photoFailed) {
+            hasWarnings = true;
+            results.push({
+              filename: displayName,
+              status: 'warning',
+              message: this.translate.instant(
+                'Workout created, but uploading some photos failed. You can retry on the edit page.',
+              ),
+              workoutId: created.length === 1 ? created[0].public_uuid || created[0].id : undefined,
+            });
+          } else {
+            results.push({
+              filename: displayName,
+              status: 'success',
+              message: this.translate.instant('Uploaded successfully'),
+              workoutId: created.length === 1 ? created[0].public_uuid || created[0].id : undefined,
+            });
           }
+        } catch (fileErr) {
+          console.error('Failed to upload workout file:', entry.item.file.name, fileErr);
+          hasErrors = true;
+          results.push({
+            filename: displayName,
+            status: 'error',
+            message:
+              this.extractApiError(fileErr) ||
+              this.translate.instant('Failed to upload workouts. Please try again.'),
+          });
         }
+      }
 
-        if (photoUploadWarning) {
-          this.error.set(photoUploadWarning);
-        }
+      this.uploadResults.set(results);
 
+      if (createdWorkouts.length > 0) {
         this.success.set(
           this.translate.instant('Successfully created {{count}} workout(s)', {
-            count: response.results.length,
+            count: createdWorkouts.length,
           }),
         );
-        // Reset form
-        this.uploadFiles.set([]);
+      }
+
+      if (hasErrors) {
+        const failedCount = results.filter((r) => r.status === 'error').length;
+        this.error.set(
+          files.length === 1
+            ? results[0].message
+            : this.translate.instant('{{count}} file(s) failed to upload. See details below.', {
+                count: failedCount,
+              }),
+        );
+      } else if (hasWarnings) {
+        this.error.set(
+          this.translate.instant(
+            'Workout created, but uploading some photos failed. You can retry on the edit page.',
+          ),
+        );
+      }
+
+      if (succeededFiles.size > 0) {
+        this.uploadFiles.update((prev) => prev.filter((item) => !succeededFiles.has(item.file)));
+        this.perFileConfigs.update((prev) => {
+          const next = new Map(prev);
+          for (const f of succeededFiles) {
+            next.delete(f);
+          }
+          return next;
+        });
+      }
+
+      if (!hasErrors && !hasWarnings) {
         this.pendingFilePhotos.set([]);
         this.fileUploadModel.set({
           type: 'auto',
           visibility: this.defaultVisibility(),
           notes: '',
         });
-        // Navigate to created workout (single) or workouts list (multiple) after a short delay
         const target =
-          response.results.length === 1
-            ? ['/workouts', response.results[0].public_uuid || response.results[0].id]
+          createdWorkouts.length === 1
+            ? ['/workouts', createdWorkouts[0].public_uuid || createdWorkouts[0].id]
             : ['/workouts'];
         setTimeout(() => {
           this.router.navigate(target);
         }, 1500);
       }
-    } catch (err) {
-      console.error('Failed to upload workouts:', err);
-      const apiError = this.extractApiError(err);
-      this.error.set(
-        apiError || this.translate.instant('Failed to upload workouts. Please try again.'),
-      );
     } finally {
       this.loading.set(false);
     }

@@ -2701,3 +2701,19 @@ msgstr "Selected photos will be attached to each uploaded workout."
 
 msgid "Workout created, but uploading some photos failed. You can retry on the edit page."
 msgstr "Workout created, but uploading some photos failed. You can retry on the edit page."
+
+
+msgid "Upload results"
+msgstr "Upload results"
+
+msgid "Uploaded successfully"
+msgstr "Uploaded successfully"
+
+msgid "Uploaded"
+msgstr "Uploaded"
+
+msgid "Partial"
+msgstr "Partial"
+
+msgid "{{count}} file(s) failed to upload. See details below."
+msgstr "{{count}} file(s) failed to upload. See details below."
