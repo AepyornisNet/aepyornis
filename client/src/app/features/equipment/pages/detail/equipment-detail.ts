@@ -17,11 +17,12 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { WORKOUT_TYPES } from '../../../../core/types/workout-types';
 import { getSportLabel } from '../../../../core/i18n/sport-labels';
 
+import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { EquipmentForm, EquipmentFormData } from '../../components/equipment-form/equipment-form';
 
 @Component({
   selector: 'app-equipment-detail',
-  imports: [TranslatePipe, EquipmentForm],
+  imports: [AppIcon, TranslatePipe, EquipmentForm],
   templateUrl: './equipment-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

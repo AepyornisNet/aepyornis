@@ -1,12 +1,33 @@
-<div class="container my-5" style="max-width: 600px">
-  <h2 class="display-6 mb-4 d-flex align-items-center gap-2">
-    <app-icon name="settings" size="32" />
-    @if (user()) {
-      {{ 'Manage user: {{name}}' | translate: { name: user()!.name || user()!.username || '' } }}
-    } @else {
-      {{ 'Edit user' | translate }}
-    }
-  </h2>
+<div class="app-page-narrow" style="max-width: 680px">
+  <section class="app-hero app-hero-compact">
+    <div class="app-hero-top">
+      <div class="app-hero-main">
+        <div class="app-hero-identity">
+          <div class="app-hero-emblem">
+            <app-icon name="settings" size="22" />
+          </div>
+          <div class="min-w-0">
+            <h1 class="app-hero-title">
+              @if (user()) {
+                {{
+                  'Manage user: {{name}}'
+                    | translate: { name: user()!.name || user()!.username || '' }
+                }}
+              } @else {
+                {{ 'Edit user' | translate }}
+              }
+            </h1>
+          </div>
+        </div>
+        <div class="app-hero-controls">
+          <a class="app-btn app-btn-secondary" routerLink="/admin/accounts">
+            <app-icon name="back" size="14" />
+            <span>{{ 'Cancel' | translate }}</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
 
   @if (error()) {
     <div class="alert alert-danger" role="alert">
@@ -21,150 +42,143 @@
   }
 
   @if (loading()) {
-    <div class="text-center py-5">
+    <div class="app-state-center">
       <div class="spinner-border text-primary" role="status">
         <span class="visually-hidden">{{ 'Loading' | translate }}</span>
       </div>
     </div>
   } @else if (user()) {
-    <div class="card shadow-sm">
-      <div class="card-body">
-        <form [formRoot]="userForm" (ngSubmit)="saveUser()">
-          <!-- Email -->
-          <div class="mb-3">
-            <label class="form-label" for="email"> {{ 'Email' | translate }} </label>
-            <input class="form-control" id="email" type="email" [formField]="userForm.email" />
-          </div>
+    <section class="app-surface app-section">
+      <form [formRoot]="userForm">
+        <!-- Email -->
+        <div class="mb-3">
+          <label class="form-label" for="email">{{ 'Email' | translate }}</label>
+          <input class="form-control" id="email" type="email" [formField]="userForm.email" />
+        </div>
 
-          <!-- Username -->
-          <div class="mb-3">
-            <label class="form-label" for="username"> {{ 'Username' | translate }} </label>
-            <input class="form-control" id="username" type="text" [formField]="userForm.username" />
-          </div>
+        <!-- Username -->
+        <div class="mb-3">
+          <label class="form-label" for="username">{{ 'Username' | translate }}</label>
+          <input class="form-control" id="username" type="text" [formField]="userForm.username" />
+        </div>
 
-          <!-- Name -->
-          <div class="mb-3">
-            <label class="form-label" for="name"> {{ 'Name' | translate }} </label>
-            <input class="form-control" id="name" type="text" [formField]="userForm.name" />
-          </div>
+        <!-- Name -->
+        <div class="mb-3">
+          <label class="form-label" for="name">{{ 'Name' | translate }}</label>
+          <input class="form-control" id="name" type="text" [formField]="userForm.name" />
+        </div>
 
-          <!-- Password -->
-          <div class="mb-3">
-            <label class="form-label" for="password"> {{ 'Password' | translate }} </label>
-            <input
-              class="form-control"
-              id="password"
-              type="password"
-              [formField]="userForm.password"
-              [placeholder]="'Leave blank to keep current password' | translate"
-            />
-          </div>
+        <!-- Password -->
+        <div class="mb-3">
+          <label class="form-label" for="password">{{ 'Password' | translate }}</label>
+          <input
+            class="form-control"
+            id="password"
+            type="password"
+            [formField]="userForm.password"
+            [placeholder]="'Leave blank to keep current password' | translate"
+          />
+        </div>
 
-          <!-- Active -->
-          <div class="mb-3 form-check">
-            <input
-              class="form-check-input"
-              id="active"
-              type="checkbox"
-              [formField]="userForm.active"
-            />
-            <label class="form-check-label" for="active"> {{ 'Active' | translate }} </label>
-          </div>
+        <!-- Active -->
+        <div class="mb-3 form-check">
+          <input
+            class="form-check-input"
+            id="active"
+            type="checkbox"
+            [formField]="userForm.active"
+          />
+          <label class="form-check-label" for="active">{{ 'Active' | translate }}</label>
+        </div>
 
-          <!-- Admin -->
-          <div class="mb-3 form-check">
-            <input
-              class="form-check-input"
-              id="admin"
-              type="checkbox"
-              [formField]="userForm.admin"
-            />
-            <label class="form-check-label" for="admin"> {{ 'Admin' | translate }} </label>
-            @if (isSelf()) {
-              <div class="form-text">
-                {{ 'You cannot remove your own active or admin status.' | translate }}
+        <!-- Admin -->
+        <div class="mb-3 form-check">
+          <input class="form-check-input" id="admin" type="checkbox" [formField]="userForm.admin" />
+          <label class="form-check-label" for="admin">{{ 'Admin' | translate }}</label>
+          @if (isSelf()) {
+            <div class="form-text">
+              {{ 'You cannot remove your own active or admin status.' | translate }}
+            </div>
+          }
+        </div>
+
+        <!-- ActivityPub -->
+        <div class="mb-3 form-check">
+          <input
+            class="form-check-input"
+            id="activity_pub"
+            type="checkbox"
+            [formField]="userForm.activity_pub"
+          />
+          <label class="form-check-label" for="activity_pub">
+            {{ 'ActivityPub Enabled' | translate }}
+          </label>
+        </div>
+
+        @if (user()!.activity_pub) {
+          <div class="mb-3 p-3 rounded-3 border bg-body-tertiary small">
+            @if (user()!.actor_iri) {
+              <div class="mb-1 text-break">
+                <strong>{{ 'Actor IRI' | translate }}:</strong> {{ user()!.actor_iri }}
               </div>
             }
-          </div>
-
-          <!-- ActivityPub -->
-          <div class="mb-3 form-check">
-            <input
-              class="form-check-input"
-              id="activity_pub"
-              type="checkbox"
-              [formField]="userForm.activity_pub"
-            />
-            <label class="form-check-label" for="activity_pub">
-              {{ 'ActivityPub Enabled' | translate }}
-            </label>
-          </div>
-
-          @if (user()!.activity_pub) {
-            <div class="mb-3 p-2 border rounded bg-body-tertiary small">
-              @if (user()!.actor_iri) {
-                <div class="mb-1 text-break">
-                  <strong>{{ 'Actor IRI' | translate }}:</strong> {{ user()!.actor_iri }}
-                </div>
-              }
-              @if (user()!.public_key_fingerprint) {
-                <div class="mb-2 text-break">
-                  <strong>{{ 'Key Fingerprint' | translate }}:</strong>
-                  <code>{{ user()!.public_key_fingerprint }}</code>
-                </div>
-              }
-              <button
-                class="btn btn-sm btn-outline-warning"
-                type="button"
-                [disabled]="rotatingKey()"
-                (click)="rotateAPKey()"
-              >
-                {{ 'Rotate ActivityPub Key' | translate }}
-              </button>
-            </div>
-          }
-
-          @if (user()!.identities && user()!.identities!.length > 0) {
-            <div class="mb-3 pt-2 border-top">
-              <div class="small fw-medium mb-1">{{ 'Linked Fediverse Accounts' | translate }}</div>
-              @for (id of user()!.identities!; track id.id) {
-                <div class="small text-muted">@{{ id.username }}@{{ id.instance }}</div>
-              }
-            </div>
-          }
-
-          <!-- Actions -->
-          <div class="d-flex flex-wrap gap-2 pt-3">
+            @if (user()!.public_key_fingerprint) {
+              <div class="mb-2 text-break">
+                <strong>{{ 'Key Fingerprint' | translate }}:</strong>
+                <code>{{ user()!.public_key_fingerprint }}</code>
+              </div>
+            }
             <button
-              class="btn btn-primary"
-              type="submit"
-              [disabled]="saving() || userForm().invalid()"
-            >
-              @if (saving()) {
-                <span
-                  aria-hidden="true"
-                  class="spinner-border spinner-border-sm me-2"
-                  role="status"
-                ></span>
-                {{ 'Saving...' | translate }}
-              } @else {
-                {{ 'Update user' | translate }}
-              }
-            </button>
-            <button
-              class="btn btn-outline-danger"
+              class="app-btn app-btn-secondary app-btn-sm"
               type="button"
-              [disabled]="revokingSessions()"
-              (click)="revokeAllSessions()"
+              [disabled]="rotatingKey()"
+              (click)="rotateAPKey()"
             >
-              {{ 'Revoke all sessions' | translate }}
+              {{ 'Rotate ActivityPub Key' | translate }}
             </button>
-            <a class="btn btn-secondary ms-auto" routerLink="/admin/accounts">
-              {{ 'Cancel' | translate }}
-            </a>
           </div>
-        </form>
-      </div>
-    </div>
+        }
+
+        @if (user()!.identities && user()!.identities!.length > 0) {
+          <div class="mb-3 pt-3 border-top">
+            <div class="app-eyebrow mb-2">{{ 'Linked Fediverse Accounts' | translate }}</div>
+            @for (id of user()!.identities!; track id.id) {
+              <div class="small text-body-secondary">@{{ id.username }}@{{ id.instance }}</div>
+            }
+          </div>
+        }
+
+        <!-- Actions -->
+        <div class="d-flex flex-wrap gap-2 pt-3 border-top">
+          <button
+            class="app-btn app-btn-primary"
+            type="submit"
+            [disabled]="saving() || userForm().invalid()"
+          >
+            @if (saving()) {
+              <span
+                aria-hidden="true"
+                class="spinner-border spinner-border-sm"
+                role="status"
+              ></span>
+              <span>{{ 'Saving...' | translate }}</span>
+            } @else {
+              <span>{{ 'Update user' | translate }}</span>
+            }
+          </button>
+          <button
+            class="app-btn app-btn-danger"
+            type="button"
+            [disabled]="revokingSessions()"
+            (click)="revokeAllSessions()"
+          >
+            {{ 'Revoke all sessions' | translate }}
+          </button>
+          <a class="app-btn app-btn-secondary ms-auto" routerLink="/admin/accounts">
+            {{ 'Cancel' | translate }}
+          </a>
+        </div>
+      </form>
+    </section>
   }
 </div>

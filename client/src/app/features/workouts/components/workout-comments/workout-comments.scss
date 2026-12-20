@@ -1,66 +1,11 @@
 :host {
-  --wdc-surface: #ffffff;
-  --wdc-border: rgba(15, 23, 42, 0.08);
-  --wdc-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -8px rgba(15, 23, 42, 0.07);
-  --wdc-pill-bg: rgba(15, 23, 42, 0.05);
-  --wdc-divider: rgba(15, 23, 42, 0.08);
   display: block;
-}
-
-:host-context([data-bs-theme='dark']) {
-  --wdc-surface: #131b2e;
-  --wdc-border: rgba(255, 255, 255, 0.08);
-  --wdc-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 32px -10px rgba(0, 0, 0, 0.45);
-  --wdc-pill-bg: rgba(255, 255, 255, 0.06);
-  --wdc-divider: rgba(255, 255, 255, 0.08);
-}
-
-.wd-comments-surface {
-  background: var(--wdc-surface);
-  border: 1px solid var(--wdc-border);
-  border-radius: 1rem;
-  box-shadow: var(--wdc-shadow);
-  padding: 1.35rem 1.5rem;
-}
-
-.wd-comments-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-
-.wd-comments-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--bs-secondary-color);
-}
-
-.wd-comments-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.5rem;
-  height: 1.35rem;
-  padding: 0 0.45rem;
-  border-radius: 999px;
-  background: var(--wdc-pill-bg);
-  color: var(--bs-secondary-color);
-  font-size: 0.75rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 .wd-comments-composer {
   margin-top: 1.15rem;
   padding-top: 1rem;
-  border-top: 1px solid var(--wdc-divider);
+  border-top: 1px solid var(--app-divider);
 }
 
 .wd-comment-textarea {
@@ -81,7 +26,7 @@
     }
 
     &.has-divider {
-      border-bottom: 1px solid var(--wdc-divider);
+      border-bottom: 1px solid var(--app-divider);
     }
 
     .comment-content {
@@ -165,7 +110,7 @@
         }
 
         blockquote {
-          border-left: 3px solid var(--wdc-divider);
+          border-left: 3px solid var(--app-divider);
           padding-left: 0.75rem;
           margin-left: 0;
           margin-bottom: 0.5rem;

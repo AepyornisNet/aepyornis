@@ -1,15 +1,15 @@
-<section class="wd-comments-surface">
-  <div class="wd-comments-head">
-    <span class="wd-comments-eyebrow">
+<section class="app-surface app-section">
+  <div class="app-section-head">
+    <span class="app-eyebrow">
       <app-icon name="chat" size="14" />
       <span>{{ 'Comments' | translate }}</span>
     </span>
     @if (totalCount() > 0) {
-      <span class="wd-comments-count">{{ totalCount() }}</span>
+      <span class="app-count-pill">{{ totalCount() }}</span>
     }
   </div>
 
-  <div class="wd-comments-body">
+  <div>
     @if (loadingReplies()) {
       <div class="text-center py-3">
         <div class="spinner-border spinner-border-sm text-primary" role="status">
@@ -41,7 +41,7 @@
                   </div>
                   @if (canDeleteComment(comment)) {
                     <button
-                      class="btn btn-sm btn-link text-danger p-0 text-decoration-none"
+                      class="app-btn app-btn-ghost app-btn-sm text-danger px-2"
                       type="button"
                       (click)="deleteComment(comment)"
                     >
@@ -58,7 +58,7 @@
         @if (hasMore()) {
           <div class="text-center pt-2">
             <button
-              class="btn btn-outline-primary btn-sm rounded-pill"
+              class="app-btn app-btn-secondary app-btn-sm"
               type="button"
               [disabled]="loadingMore()"
               (click)="loadMore()"
@@ -66,7 +66,7 @@
               @if (loadingMore()) {
                 <span
                   aria-hidden="true"
-                  class="spinner-border spinner-border-sm me-2"
+                  class="spinner-border spinner-border-sm"
                   role="status"
                 ></span>
               }
@@ -95,14 +95,14 @@
         </div>
         <div class="d-flex justify-content-end">
           <button
-            class="btn btn-primary btn-sm rounded-pill px-3"
+            class="app-btn app-btn-primary app-btn-sm"
             type="submit"
             [disabled]="!canSubmit()"
           >
             @if (isSubmitting()) {
               <span
                 aria-hidden="true"
-                class="spinner-border spinner-border-sm me-2"
+                class="spinner-border spinner-border-sm"
                 role="status"
               ></span>
             }

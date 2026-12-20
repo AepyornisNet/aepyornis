@@ -1,104 +1,98 @@
-<div class="container py-4">
-  <div class="row justify-content-center">
-    <div class="col-12 col-xl-9">
-      <div class="card shadow-sm mb-4">
-        <div class="card-body">
-          <div class="d-flex align-items-center gap-2 mb-3">
-            <app-icon class="text-body-secondary" name="search" size="20px" />
-            <h1 class="h4 mb-0">{{ 'Search profiles' | translate }}</h1>
-          </div>
-
-          <p class="text-body-secondary mb-3">
+<div class="app-page-narrow">
+  <section class="app-hero app-hero-compact">
+    <div class="app-hero-top">
+      <div class="app-hero-identity mb-3">
+        <div class="app-hero-emblem">
+          <app-icon name="search" size="22" />
+        </div>
+        <div class="min-w-0">
+          <h1 class="app-hero-title">{{ 'Search profiles' | translate }}</h1>
+          <div class="app-hero-subtitle">
             {{
               'Search by display name, username, or full ActivityPub handle to discover profiles and follow them.'
                 | translate
             }}
-          </p>
-
-          <form [formRoot]="searchSignalForm" (ngSubmit)="onSearch()">
-            <div class="input-group">
-              <input
-                class="form-control"
-                type="text"
-                [formField]="searchSignalForm.q"
-                [placeholder]="'Search profiles' | translate"
-              />
-              <button class="btn btn-primary" type="submit">
-                {{ 'Search' | translate }}
-              </button>
-            </div>
-          </form>
+          </div>
         </div>
       </div>
 
-      @if (error()) {
-        <div class="alert alert-danger" role="alert">
-          {{ error() }}
-        </div>
-      }
+      <form class="d-flex gap-2" [formRoot]="searchSignalForm">
+        <input
+          class="form-control"
+          type="text"
+          [formField]="searchSignalForm.q"
+          [placeholder]="'Search profiles' | translate"
+        />
+        <button class="app-btn app-btn-primary" type="submit">
+          <app-icon name="search" size="14" />
+          <span>{{ 'Search' | translate }}</span>
+        </button>
+      </form>
+    </div>
+  </section>
 
-      @if (successMessage()) {
-        <div class="alert alert-success" role="alert">
-          {{ successMessage() }}
-        </div>
-      }
+  @if (error()) {
+    <div class="alert alert-danger" role="alert">
+      {{ error() }}
+    </div>
+  }
 
-      @if (loading()) {
-        <div class="text-center py-5">
-          <div class="spinner-border text-primary" role="status">
-            <span class="visually-hidden">{{ 'Loading' | translate }}</span>
-          </div>
-        </div>
-      } @else if (searched() && results().length === 0) {
-        <div class="card shadow-sm">
-          <div class="card-body text-center text-body-secondary">
-            {{ 'No profiles found' | translate }}
-          </div>
-        </div>
-      } @else if (results().length > 0) {
-        <div class="d-flex flex-column gap-3">
-          @for (profile of results(); track profile.handle) {
-            <div class="card shadow-sm">
-              <div class="card-body">
-                <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                  <div class="d-flex align-items-center gap-3">
-                    <app-avatar [iconSize]="24" [size]="56" [user]="profile" />
+  @if (successMessage()) {
+    <div class="alert alert-success" role="alert">
+      {{ successMessage() }}
+    </div>
+  }
 
-                    <div>
-                      <a
-                        class="fw-semibold text-body text-decoration-none"
-                        [routerLink]="['/profile', profile.handle]"
-                      >
-                        {{ profile.name || profile.username }}
-                      </a>
-                      <div class="text-body-secondary small">{{ profile.handle }}</div>
-                    </div>
-                  </div>
+  @if (loading()) {
+    <div class="app-state-center">
+      <div class="spinner-border text-primary" role="status">
+        <span class="visually-hidden">{{ 'Loading' | translate }}</span>
+      </div>
+    </div>
+  } @else if (searched() && results().length === 0) {
+    <div class="app-surface app-section text-center text-body-secondary">
+      {{ 'No profiles found' | translate }}
+    </div>
+  } @else if (results().length > 0) {
+    <div class="d-flex flex-column gap-3">
+      @for (profile of results(); track profile.handle) {
+        <section class="app-surface app-section">
+          <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap">
+            <div class="d-flex align-items-center gap-3">
+              <app-avatar [iconSize]="24" [size]="52" [user]="profile" />
 
-                  <div class="d-flex align-items-center gap-2">
-                    <a
-                      class="btn btn-outline-secondary btn-sm"
-                      [routerLink]="['/profile', profile.handle]"
-                    >
-                      {{ 'View profile' | translate }}
-                    </a>
-                    <button
-                      class="btn btn-sm"
-                      type="button"
-                      [class.btn-outline-secondary]="profile.is_following"
-                      [class.btn-primary]="!profile.is_following"
-                      [disabled]="isBusy(profile.handle)"
-                      (click)="toggleFollow(profile)"
-                    >
-                      {{ (profile.is_following ? 'Unfollow' : 'Follow') | translate }}
-                    </button>
-                  </div>
-                </div>
+              <div>
+                <a
+                  class="fw-semibold text-body text-decoration-none"
+                  [routerLink]="['/profile', profile.handle]"
+                >
+                  {{ profile.name || profile.username }}
+                </a>
+                <div class="text-body-secondary small">{{ profile.handle }}</div>
               </div>
             </div>
-          }
-        </div>
+
+            <div class="app-actions-bar">
+              <a
+                class="app-btn app-btn-secondary app-btn-sm"
+                [routerLink]="['/profile', profile.handle]"
+              >
+                {{ 'View profile' | translate }}
+              </a>
+              <button
+                class="app-btn app-btn-sm"
+                type="button"
+                [class.app-btn-primary]="!profile.is_following"
+                [class.app-btn-secondary]="profile.is_following"
+                [disabled]="isBusy(profile.handle)"
+                (click)="toggleFollow(profile)"
+              >
+                {{ (profile.is_following ? 'Unfollow' : 'Follow') | translate }}
+              </button>
+            </div>
+          </div>
+        </section>
       }
     </div>
-  </div>
+  }
 </div>

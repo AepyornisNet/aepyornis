@@ -1,5 +1,5 @@
 <div class="table-responsive">
-  <table class="table table-sm table-hover align-middle route-matches-table">
+  <table class="app-table route-matches-table">
     <thead>
       <tr>
         <th>{{ 'route segment' | translate }}</th>
@@ -27,10 +27,7 @@
               </a>
             }
             @if (match.route_segment.category) {
-              <span
-                class="badge bg-secondary-subtle text-secondary-emphasis border ms-1"
-                style="font-size: 0.65rem"
-              >
+              <span class="app-chip ms-1">
                 {{ sportLabel(match.route_segment.category) | translate }}
               </span>
             }

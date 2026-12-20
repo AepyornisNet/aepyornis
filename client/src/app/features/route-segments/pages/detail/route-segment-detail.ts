@@ -17,6 +17,7 @@ import { User } from '../../../../core/services/user';
 import { RouteSegmentDetail, RouteSegmentMatch } from '../../../../core/types/route-segment';
 import { WorkoutReply } from '../../../../core/types/workout';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
+import { Avatar } from '../../../../core/components/avatar/avatar';
 import { LikesList } from '../../../../core/components/likes-list/likes-list';
 import { RouteSegmentActionsComponent } from '../../../route-segments/components/route-segment-actions/route-segment-actions';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -37,6 +38,7 @@ import { Like } from '../../../../core/types/like';
     FormsModule,
     RouterLink,
     AppIcon,
+    Avatar,
     RouteSegmentActionsComponent,
     TranslatePipe,
     RouteSegmentMapComponent,
@@ -48,6 +50,7 @@ import { Like } from '../../../../core/types/like';
     FormatDatePipe,
   ],
   templateUrl: './route-segment-detail.html',
+  styleUrl: './route-segment-detail.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RouteSegmentDetailPage implements OnInit {
@@ -86,7 +89,6 @@ export class RouteSegmentDetailPage implements OnInit {
   public readonly loadingReplies = signal(false);
   public readonly replyContent = signal('');
   public readonly submittingReply = signal(false);
-  public readonly previewFailed = signal(false);
   public isAuthenticated(): boolean {
     return this.user.isAuthenticated();
   }
@@ -95,15 +97,10 @@ export class RouteSegmentDetailPage implements OnInit {
     this.route.params.subscribe((params) => {
       const id = params['id'];
       if (id) {
-        this.previewFailed.set(false);
         this.loadRouteSegment(id);
         this.loadReplies(id);
       }
     });
-  }
-
-  public previewUrl(id: string | number): string {
-    return this.api.getRouteSegmentPreviewUrl(id);
   }
 
   public async loadReplies(id: string | number): Promise<void> {
@@ -282,7 +279,7 @@ export class RouteSegmentDetailPage implements OnInit {
   public onRouteSegmentUpdated(): void {
     const id = this.route.snapshot.params['id'];
     if (id) {
-      this.loadRouteSegment(parseInt(id));
+      this.loadRouteSegment(id);
     }
   }
 

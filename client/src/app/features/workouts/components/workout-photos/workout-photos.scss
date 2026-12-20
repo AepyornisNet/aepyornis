@@ -3,6 +3,11 @@
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 0.75rem;
 
+  &.photo-grid-compact {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 0.5rem;
+  }
+
   &.photo-grid-single {
     grid-template-columns: minmax(0, 1fr);
 
@@ -16,11 +21,11 @@
 .photo-tile {
   position: relative;
   aspect-ratio: 4 / 3;
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   overflow: hidden;
   background: var(--bs-tertiary-bg);
   cursor: pointer;
-  border: 1px solid var(--bs-border-color);
+  border: 1px solid var(--app-border);
 
   .photo-img {
     width: 100%;
@@ -36,13 +41,10 @@
 
   .photo-delete-btn {
     position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
+    top: 0.45rem;
+    right: 0.45rem;
     opacity: 0;
     transition: opacity 0.15s ease;
-    padding: 0.25rem 0.45rem;
-    line-height: 1;
-    border-radius: 0.375rem;
   }
 
   &:hover .photo-delete-btn,
@@ -58,9 +60,9 @@
   justify-content: center;
   gap: 0.2rem;
   padding: 1.25rem 1rem;
-  border: 2px dashed var(--bs-border-color);
-  border-radius: 0.625rem;
-  background: var(--bs-tertiary-bg);
+  border: 2px dashed var(--app-border);
+  border-radius: 0.85rem;
+  background: var(--app-surface-subtle);
   cursor: pointer;
   text-align: center;
   transition:
@@ -69,8 +71,13 @@
 
   &:hover,
   &.is-dragging {
-    border-color: var(--bs-primary);
-    background: rgba(var(--bs-primary-rgb), 0.06);
+    border-color: var(--app-accent);
+    background: var(--app-accent-soft);
+  }
+
+  &.is-disabled {
+    opacity: 0.6;
+    pointer-events: none;
   }
 }
 

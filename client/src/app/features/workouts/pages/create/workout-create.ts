@@ -12,6 +12,7 @@ import { form, FormField, FormRoot, max, min, required, validate } from '@angula
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Api } from '../../../../core/services/api';
+import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import {
   FileUploadList,
   UploadFileItem,
@@ -38,6 +39,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 @Component({
   selector: 'app-workout-create',
   imports: [
+    AppIcon,
     FormField,
     FormRoot,
     FormsModule,
@@ -78,6 +80,8 @@ export class WorkoutCreate implements OnInit {
 
   // File upload form
   public readonly uploadFiles = signal<UploadFileItem[]>([]);
+  public readonly pendingFilePhotos = signal<File[]>([]);
+  public readonly pendingManualPhotos = signal<File[]>([]);
   public readonly fileUploadModel = signal({
     type: 'auto',
     visibility: 'followers' as '' | 'followers' | 'public',
@@ -314,6 +318,30 @@ export class WorkoutCreate implements OnInit {
       const response = await firstValueFrom(this.api.createWorkoutFromFile(formData));
 
       if (response) {
+        const photos = this.pendingFilePhotos();
+        let photoUploadWarning: string | null = null;
+
+        if (photos.length > 0 && response.results.length > 0) {
+          const uploadFailures: string[] = [];
+          for (const created of response.results) {
+            try {
+              await firstValueFrom(this.api.uploadWorkoutAttachments(created.id, photos));
+            } catch (uploadErr) {
+              console.error('Failed to upload workout photos:', uploadErr);
+              uploadFailures.push(this.extractApiError(uploadErr) || created.name);
+            }
+          }
+          if (uploadFailures.length > 0) {
+            photoUploadWarning = this.translate.instant(
+              'Workout created, but uploading some photos failed. You can retry on the edit page.',
+            );
+          }
+        }
+
+        if (photoUploadWarning) {
+          this.error.set(photoUploadWarning);
+        }
+
         this.success.set(
           this.translate.instant('Successfully created {{count}} workout(s)', {
             count: response.results.length,
@@ -321,14 +349,19 @@ export class WorkoutCreate implements OnInit {
         );
         // Reset form
         this.uploadFiles.set([]);
+        this.pendingFilePhotos.set([]);
         this.fileUploadModel.set({
           type: 'auto',
           visibility: this.defaultVisibility(),
           notes: '',
         });
-        // Navigate to workouts page after a short delay
+        // Navigate to created workout (single) or workouts list (multiple) after a short delay
+        const target =
+          response.results.length === 1
+            ? ['/workouts', response.results[0].public_uuid || response.results[0].id]
+            : ['/workouts'];
         setTimeout(() => {
-          this.router.navigate(['/workouts']);
+          this.router.navigate(target);
         }, 1500);
       }
     } catch (err) {
@@ -497,6 +530,22 @@ export class WorkoutCreate implements OnInit {
       }
 
       if (response) {
+        if (!this.editMode() && this.pendingManualPhotos().length > 0) {
+          try {
+            await firstValueFrom(
+              this.api.uploadWorkoutAttachments(response.results.id, this.pendingManualPhotos()),
+            );
+            this.pendingManualPhotos.set([]);
+          } catch (uploadErr) {
+            console.error('Failed to upload workout photos:', uploadErr);
+            this.error.set(
+              this.translate.instant(
+                'Workout created, but uploading some photos failed. You can retry on the edit page.',
+              ),
+            );
+          }
+        }
+
         this.success.set(
           this.editMode()
             ? this.translate.instant('Workout updated successfully')
@@ -504,7 +553,7 @@ export class WorkoutCreate implements OnInit {
         );
         // Navigate to workout detail after a short delay
         setTimeout(() => {
-          this.router.navigate(['/workouts', response.results.id]);
+          this.router.navigate(['/workouts', response.results.public_uuid || response.results.id]);
         }, 1500);
       }
     } catch (err) {

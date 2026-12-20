@@ -1,22 +1,26 @@
-<div class="card shadow-sm mb-4 workout-photos-card">
-  <div class="card-header d-flex align-items-center justify-content-between gap-2 flex-wrap">
+<div
+  class="workout-photos"
+  [class.app-section]="!embedded()"
+  [class.app-surface]="!embedded()"
+  [class.workout-photos-embedded]="embedded()"
+>
+  <div class="app-section-head" [class.mb-2]="embedded()">
     <div class="d-flex align-items-center gap-2">
-      <app-icon name="camera" size="18" />
-      <h5 class="mb-0">{{ 'Photos' | translate }}</h5>
-      @if (photos().length > 0) {
-        <span class="badge rounded-pill text-bg-secondary">{{ photos().length }}</span>
+      <span class="app-eyebrow">
+        <app-icon name="camera" size="14" />
+        <span>{{ 'Photos' | translate }}</span>
+      </span>
+      @if (displayPhotos().length > 0) {
+        <span class="app-count-pill">{{ displayPhotos().length }}</span>
       }
     </div>
 
     @if (canManage() && remainingSlots() > 0) {
-      <label
-        class="btn btn-sm btn-outline-primary mb-0 d-inline-flex align-items-center gap-1"
-        [class.disabled]="uploading()"
-      >
+      <label class="app-btn app-btn-secondary app-btn-sm mb-0" [class.disabled]="isBusy()">
         @if (uploading()) {
           <span aria-hidden="true" class="spinner-border spinner-border-sm" role="status"></span>
         } @else {
-          <app-icon name="upload" size="14" />
+          <app-icon name="upload" size="13" />
         }
         <span>{{ 'Add photos' | translate }}</span>
         <input
@@ -24,23 +28,27 @@
           class="d-none"
           multiple
           type="file"
-          [disabled]="uploading()"
+          [disabled]="isBusy()"
           (change)="onFileInputChange($event)"
         />
       </label>
     }
   </div>
 
-  <div class="card-body">
+  <div>
     @if (error()) {
       <div class="alert alert-danger py-2 small mb-3" role="alert">
         {{ error() }}
       </div>
     }
 
-    @if (photos().length > 0) {
-      <div class="photo-grid" [class.photo-grid-single]="photos().length === 1">
-        @for (photo of photos(); track photo.id; let idx = $index) {
+    @if (displayPhotos().length > 0) {
+      <div
+        class="photo-grid"
+        [class.photo-grid-compact]="embedded()"
+        [class.photo-grid-single]="!embedded() && displayPhotos().length === 1"
+      >
+        @for (photo of displayPhotos(); track photo.key; let idx = $index) {
           <div
             class="photo-tile"
             role="button"
@@ -55,23 +63,23 @@
               [alt]="photo.filename || workoutName()"
               [src]="photo.url"
             />
-            @if (canManage()) {
+            @if (canManage() && !disabled()) {
               <button
-                class="photo-delete-btn btn btn-sm btn-danger"
+                class="photo-delete-btn app-btn app-btn-danger-solid app-btn-sm app-btn-icon"
                 type="button"
                 [attr.aria-label]="'Remove photo' | translate"
-                [disabled]="deletingId() === photo.id"
+                [disabled]="photo.id !== undefined && deletingId() === photo.id"
                 [title]="'Remove photo' | translate"
-                (click)="deletePhoto(photo.id, $event)"
+                (click)="removePhoto(photo, $event)"
               >
-                @if (deletingId() === photo.id) {
+                @if (photo.id !== undefined && deletingId() === photo.id) {
                   <span
                     aria-hidden="true"
                     class="spinner-border spinner-border-sm"
                     role="status"
                   ></span>
                 } @else {
-                  <app-icon name="delete" size="14" />
+                  <app-icon name="delete" size="13" />
                 }
               </button>
             }
@@ -83,8 +91,9 @@
     @if (canManage() && remainingSlots() > 0) {
       <label
         class="photo-dropzone"
+        [class.is-disabled]="isBusy()"
         [class.is-dragging]="dragging()"
-        [class.mt-3]="photos().length > 0"
+        [class.mt-3]="displayPhotos().length > 0"
         (dragleave)="onDragLeave($event)"
         (dragover)="onDragOver($event)"
         (drop)="onDrop($event)"
@@ -94,10 +103,10 @@
           class="d-none"
           multiple
           type="file"
-          [disabled]="uploading()"
+          [disabled]="isBusy()"
           (change)="onFileInputChange($event)"
         />
-        <app-icon class="text-body-secondary mb-1" name="image" size="24" />
+        <app-icon class="text-body-secondary mb-1" name="image" size="22" />
         <span class="fw-medium small">
           {{ 'Drop photos here or click to upload' | translate }}
         </span>

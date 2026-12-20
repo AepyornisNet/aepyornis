@@ -8,113 +8,115 @@
   (addClicked)="onAddWorkout()"
 >
   <!-- Bulk actions when items are selected -->
-  <div bulkActions class="d-flex align-items-center gap-2 flex-wrap">
+  <div bulkActions class="app-actions-bar">
     <button
-      class="btn btn-sm btn-outline-danger"
+      class="app-btn app-btn-danger app-btn-sm"
+      type="button"
       [title]="'Delete selected workouts' | translate"
       (click)="bulkDelete()"
     >
-      <app-icon name="delete" size="16" />
-      <span class="d-none d-sm-inline ms-1">{{ 'Delete' | translate }}</span>
+      <app-icon name="delete" size="14" />
+      <span class="d-none d-sm-inline">{{ 'Delete' | translate }}</span>
     </button>
     <button
-      class="btn btn-sm btn-outline-primary"
+      class="app-btn app-btn-secondary app-btn-sm"
+      type="button"
       [title]="'Download selected workouts as ZIP' | translate"
       (click)="bulkDownloadZip()"
     >
-      <app-icon name="download" size="16" />
-      <span class="d-none d-sm-inline ms-1">{{ 'Download ZIP' | translate }}</span>
+      <app-icon name="download" size="14" />
+      <span class="d-none d-sm-inline">{{ 'Download ZIP' | translate }}</span>
     </button>
-
-    <div>
-      <button
-        class="btn btn-sm btn-outline-secondary"
-        [title]="'Add equipment to selected workouts' | translate"
-        (click)="openAddEquipmentModal()"
-      >
-        <app-icon name="settings" size="16" />
-        <span class="d-none d-sm-inline ms-1">{{ 'Add Equipment' | translate }}</span>
-      </button>
-    </div>
+    <button
+      class="app-btn app-btn-secondary app-btn-sm"
+      type="button"
+      [title]="'Add equipment to selected workouts' | translate"
+      (click)="openAddEquipmentModal()"
+    >
+      <app-icon name="equipment" size="14" />
+      <span class="d-none d-sm-inline">{{ 'Add Equipment' | translate }}</span>
+    </button>
   </div>
 
-  <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-3" filters>
-    @if (availableTypes().length > 1) {
+  <div class="app-surface app-section" filters>
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-3">
+      @if (availableTypes().length > 1) {
+        <div class="col">
+          <label class="form-label small text-muted" for="filter-type">{{
+            'Type' | translate
+          }}</label>
+          <select
+            class="form-select form-select-sm"
+            id="filter-type"
+            [value]="filterState().type"
+            (change)="onWorkoutTypeFilterChange($any($event.target).value)"
+          >
+            <option value="">{{ 'All' | translate }}</option>
+            @for (type of availableTypes(); track type) {
+              <option [value]="type">{{ sportLabel(type) | translate }}</option>
+            }
+          </select>
+        </div>
+      }
+      @if (filterState().type && availableSubTypes().length > 1) {
+        <div class="col">
+          <label class="form-label small text-muted" for="filter-subtype">{{
+            'Subtype' | translate
+          }}</label>
+          <select
+            class="form-select form-select-sm"
+            id="filter-subtype"
+            [value]="filterState().sub_type"
+            (change)="onWorkoutSubTypeFilterChange($any($event.target).value)"
+          >
+            <option value="">{{ 'All' | translate }}</option>
+            @for (subType of availableSubTypes(); track subType) {
+              <option [value]="subType">{{ formatSubType(subType) | translate }}</option>
+            }
+          </select>
+        </div>
+      }
       <div class="col">
-        <label class="form-label small text-muted" for="filter-type">{{
-          'Type' | translate
+        <label class="form-label small text-muted" for="filter-since">{{
+          'Since' | translate
         }}</label>
         <select
           class="form-select form-select-sm"
-          id="filter-type"
-          [value]="filterState().type"
-          (change)="onWorkoutTypeFilterChange($any($event.target).value)"
+          id="filter-since"
+          [value]="filterState().since"
+          (change)="onWorkoutSinceFilterChange($any($event.target).value)"
         >
-          <option value="">{{ 'All' | translate }}</option>
-          @for (type of availableTypes(); track type) {
-            <option [value]="type">{{ sportLabel(type) | translate }}</option>
+          @for (option of sinceOptions; track option.value) {
+            <option [value]="option.value">{{ option.label | async }}</option>
           }
         </select>
       </div>
-    }
-    @if (filterState().type && availableSubTypes().length > 1) {
       <div class="col">
-        <label class="form-label small text-muted" for="filter-subtype">{{
-          'Subtype' | translate
+        <label class="form-label small text-muted" for="filter-sort-by">{{
+          'Sort by' | translate
         }}</label>
-        <select
-          class="form-select form-select-sm"
-          id="filter-subtype"
-          [value]="filterState().sub_type"
-          (change)="onWorkoutSubTypeFilterChange($any($event.target).value)"
-        >
-          <option value="">{{ 'All' | translate }}</option>
-          @for (subType of availableSubTypes(); track subType) {
-            <option [value]="subType">{{ formatSubType(subType) | translate }}</option>
-          }
-        </select>
-      </div>
-    }
-    <div class="col">
-      <label class="form-label small text-muted" for="filter-since">{{
-        'Since' | translate
-      }}</label>
-      <select
-        class="form-select form-select-sm"
-        id="filter-since"
-        [value]="filterState().since"
-        (change)="onWorkoutSinceFilterChange($any($event.target).value)"
-      >
-        @for (option of sinceOptions; track option.value) {
-          <option [value]="option.value">{{ option.label | async }}</option>
-        }
-      </select>
-    </div>
-    <div class="col">
-      <label class="form-label small text-muted" for="filter-sort-by">{{
-        'Sort by' | translate
-      }}</label>
-      <div class="d-flex gap-2">
-        <select
-          class="form-select form-select-sm flex-grow-1"
-          id="filter-sort-by"
-          [value]="filterState().orderBy"
-          (change)="onWorkoutOrderByChange($any($event.target).value)"
-        >
-          @for (option of orderByOptions; track option.value) {
-            <option [value]="option.value">{{ option.label | async }}</option>
-          }
-        </select>
-        <select
-          aria-label="{{ 'Sort by' | translate }}"
-          class="form-select form-select-sm"
-          [value]="filterState().orderDir"
-          (change)="onWorkoutOrderDirChange($any($event.target).value)"
-        >
-          @for (option of orderDirOptions; track option.value) {
-            <option [value]="option.value">{{ option.label | async }}</option>
-          }
-        </select>
+        <div class="d-flex gap-2">
+          <select
+            class="form-select form-select-sm flex-grow-1"
+            id="filter-sort-by"
+            [value]="filterState().orderBy"
+            (change)="onWorkoutOrderByChange($any($event.target).value)"
+          >
+            @for (option of orderByOptions; track option.value) {
+              <option [value]="option.value">{{ option.label | async }}</option>
+            }
+          </select>
+          <select
+            aria-label="{{ 'Sort by' | translate }}"
+            class="form-select form-select-sm"
+            [value]="filterState().orderDir"
+            (change)="onWorkoutOrderDirChange($any($event.target).value)"
+          >
+            @for (option of orderDirOptions; track option.value) {
+              <option [value]="option.value">{{ option.label | async }}</option>
+            }
+          </select>
+        </div>
       </div>
     </div>
   </div>
@@ -176,13 +178,13 @@
           <div class="cell-content">
             <strong>{{ workout.name }}</strong>
             @if (workout.locked) {
-              <span class="badge bg-warning text-dark">
-                <app-icon name="locked" size="12" />
+              <span class="app-chip app-chip-warn ms-1">
+                <app-icon name="locked" size="11" />
               </span>
             }
             @if (workout.dirty) {
-              <span class="badge bg-info text-dark">
-                <app-icon name="refresh" size="12" />
+              <span class="app-chip app-chip-info ms-1">
+                <app-icon name="refresh" size="11" />
               </span>
             }
             <br />
@@ -300,11 +302,11 @@
     </div>
   </div>
   <div class="modal-footer">
-    <button class="btn btn-secondary" type="button" (click)="modal.dismiss()">
+    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
       {{ 'Cancel' | translate }}
     </button>
     <button
-      class="btn btn-primary"
+      class="app-btn app-btn-primary"
       type="button"
       [disabled]="!selectedEquipmentId()"
       (click)="bulkAddEquipment()"

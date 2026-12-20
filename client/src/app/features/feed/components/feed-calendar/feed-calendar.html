@@ -1,8 +1,8 @@
-<div class="card shadow-sm">
-  <div class="card-header">
-    <h5 class="mb-0">{{ 'My activity' | translate }}</h5>
+<section class="app-surface app-section">
+  <div class="app-section-head">
+    <span class="app-eyebrow">{{ 'My activity' | translate }}</span>
   </div>
-  <div class="card-body feed-calendar-card-body">
+  <div class="feed-calendar-card-body">
     @if (loading()) {
       <div class="text-center py-3">
         <div class="spinner-border text-primary" role="status">
@@ -48,4 +48,4 @@
       </div>
     }
   </div>
-</div>
+</section>

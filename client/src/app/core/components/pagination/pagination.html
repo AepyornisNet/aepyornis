@@ -1,20 +1,25 @@
 @if (getTotal() > 1) {
-  <nav aria-label="Pagination" class="mt-4">
-    <ul class="pagination justify-content-center">
+  <nav aria-label="Pagination" class="mt-4 d-flex flex-column align-items-center gap-2">
+    <ul class="app-pagination">
       <li class="page-item" [class.disabled]="!getHasPrevious()">
-        <button class="page-link" [disabled]="!getHasPrevious()" (click)="onPrevious()">
-          {{ 'Last' | translate }}
+        <button
+          class="page-link"
+          type="button"
+          [disabled]="!getHasPrevious()"
+          (click)="onPrevious()"
+        >
+          {{ 'Previous' | translate }}
         </button>
       </li>
 
       @for (page of getPages(); track $index) {
         @if (page === -1) {
           <li class="page-item disabled">
-            <span class="page-link">...</span>
+            <span class="page-link">&hellip;</span>
           </li>
         } @else {
           <li class="page-item" [class.active]="getCurrent() === page">
-            <button class="page-link" (click)="onGoTo(page)">
+            <button class="page-link" type="button" (click)="onGoTo(page)">
               {{ page }}
             </button>
           </li>
@@ -22,20 +27,18 @@
       }
 
       <li class="page-item" [class.disabled]="!getHasNext()">
-        <button class="page-link" [disabled]="!getHasNext()" (click)="onNext()">
+        <button class="page-link" type="button" [disabled]="!getHasNext()" (click)="onNext()">
           {{ 'Next' | translate }}
         </button>
       </li>
     </ul>
-  </nav>
 
-  <div class="text-center text-muted">
     @let currentPage = getCurrent();
     @let totalPages = getTotal();
     @let totalEntries = getTotalCount();
-    <small>{{
+    <small class="text-body-secondary app-tabular">{{
       'Page {{currentPage}} of {{ totalPages }} • {{ totalEntries }} items'
         | translate: { currentPage, totalPages, totalEntries }
     }}</small>
-  </div>
+  </nav>
 }

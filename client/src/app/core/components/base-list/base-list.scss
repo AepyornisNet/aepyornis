@@ -10,15 +10,30 @@
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+  width: 100%;
 
-  .topbar {
-    .search-box {
-      min-width: 250px;
-      max-width: 400px;
+  &.is-full-width {
+    max-width: none;
+    padding: 0;
+
+    > .app-hero {
+      margin: 1rem 1.25rem;
+    }
+
+    > .filters-container {
+      padding: 0 1.25rem;
     }
   }
 
+  .search-box {
+    min-width: 220px;
+    max-width: 360px;
+  }
+
   .selection-bar {
-    border-radius: 0.375rem;
+    padding: 0.65rem 1rem;
+    border-radius: 0.85rem;
+    background: var(--app-accent-soft);
+    border: 1px solid var(--app-accent-border);
   }
 }

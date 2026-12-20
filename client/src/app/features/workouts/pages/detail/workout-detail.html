@@ -1,6 +1,6 @@
-<div class="wd-page">
+<div class="app-page">
   @if (dataService.loading()) {
-    <div class="wd-state-center">
+    <div class="app-state-center">
       <div class="spinner-border text-primary" role="status">
         <span class="visually-hidden">{{ 'Loading' | translate }}</span>
       </div>
@@ -8,11 +8,11 @@
   }
 
   @if (dataService.error()) {
-    <div class="wd-surface wd-section">
+    <div class="app-surface app-section">
       <div class="alert alert-danger mb-3" role="alert">
         {{ dataService.error() }}
       </div>
-      <button class="btn btn-primary" type="button" (click)="goBack()">
+      <button class="app-btn app-btn-primary" type="button" (click)="goBack()">
         {{ 'Workouts' | translate }}
       </button>
     </div>
@@ -20,18 +20,20 @@
 
   @if (!dataService.loading() && !dataService.error() && dataService.workout(); as workout) {
     <!-- Athletic Masthead & Integrated Telemetry Strip -->
-    <section class="wd-hero">
-      <div class="wd-hero-top">
-        <div class="wd-hero-meta">
+    <section class="app-hero">
+      <div class="app-hero-top">
+        <div class="app-hero-meta">
           @if (workout.user; as workoutUser) {
-            <div class="wd-author">
+            <div class="app-hero-author">
               <app-avatar [size]="30" [user]="workoutUser" />
               @if (workoutUser.username) {
-                <a class="wd-author-name" [routerLink]="['/profile', workoutUser.username]">
+                <a class="app-hero-author-name" [routerLink]="['/profile', workoutUser.username]">
                   {{ workoutUser.name || workoutUser.username }}
                 </a>
               } @else {
-                <span class="wd-author-name">{{ workoutUser.name || workoutUser.username }}</span>
+                <span class="app-hero-author-name">{{
+                  workoutUser.name || workoutUser.username
+                }}</span>
               }
               @if (
                 workoutUser.handle &&
@@ -40,86 +42,86 @@
                 <span class="wd-author-handle">{{ workoutUser.handle }}</span>
               }
             </div>
-            <span class="wd-dot">&middot;</span>
+            <span class="app-hero-meta-dot">&middot;</span>
           }
 
-          <span class="wd-meta-piece">
+          <span class="app-hero-meta-item">
             <app-icon name="date" size="13" />
             <span>{{ workout.date | formatDate }}</span>
           </span>
 
           @if (workout.address_string) {
-            <span class="wd-dot">&middot;</span>
-            <span class="wd-meta-piece">
+            <span class="app-hero-meta-dot">&middot;</span>
+            <span class="app-hero-meta-item">
               <app-icon name="location" size="13" />
               <span>{{ workout.address_string }}</span>
             </span>
           }
 
-          <div class="wd-hero-chips">
+          <div class="app-hero-chips">
             @if (workout.visibility === 'public') {
-              <span class="wd-chip wd-chip-public">{{ 'Public' | translate }}</span>
+              <span class="app-chip app-chip-public">{{ 'Public' | translate }}</span>
             } @else if (workout.visibility === 'followers') {
-              <span class="wd-chip wd-chip-followers">{{ 'Followers' | translate }}</span>
+              <span class="app-chip app-chip-followers">{{ 'Followers' | translate }}</span>
             } @else {
-              <span class="wd-chip wd-chip-private">{{ 'Private' | translate }}</span>
+              <span class="app-chip app-chip-private">{{ 'Private' | translate }}</span>
             }
             @if (workout.locked) {
-              <span class="wd-chip wd-chip-warn">
+              <span class="app-chip app-chip-warn">
                 <app-icon name="locked" size="11" />
                 {{ 'Locked' | translate }}
               </span>
             }
             @if (workout.dirty) {
-              <span class="wd-chip wd-chip-info">
+              <span class="app-chip app-chip-info">
                 <app-icon name="refresh" size="11" />
                 {{ 'Updating' | translate }}
               </span>
             }
             @if (workout.is_remote) {
-              <span class="wd-chip wd-chip-private">{{ 'Remote' | translate }}</span>
+              <span class="app-chip app-chip-private">{{ 'Remote' | translate }}</span>
             }
           </div>
         </div>
 
-        <div class="wd-hero-main">
-          <div class="wd-hero-identity">
-            <div class="wd-sport-emblem">
+        <div class="app-hero-main">
+          <div class="app-hero-identity">
+            <div class="app-hero-emblem">
               <app-icon size="26" [name]="workout.type" />
             </div>
             <div class="min-w-0">
-              <h1 class="wd-title">{{ workout.name }}</h1>
-              <div class="wd-sport-subtitle">
+              <h1 class="app-hero-title">{{ workout.name }}</h1>
+              <div class="app-hero-subtitle">
                 <span>{{ sportLabel(workout.type) | translate }}</span>
                 @if (workout.sub_type) {
-                  <span class="wd-dot">&middot;</span>
+                  <span class="app-hero-meta-dot">&middot;</span>
                   <span>{{ sportSubtypeLabel(workout.sub_type) | translate }}</span>
                 }
                 @if (workout.custom_type) {
-                  <span class="wd-dot">&middot;</span>
+                  <span class="app-hero-meta-dot">&middot;</span>
                   <span>{{ workout.custom_type }}</span>
                 }
               </div>
             </div>
           </div>
 
-          <div class="wd-hero-controls">
+          <div class="app-hero-controls">
             @if (isAuthenticated()) {
               <button
-                class="wd-like-pill"
+                class="app-btn app-btn-secondary app-btn-like"
                 type="button"
                 [class.is-liked]="workout.liked_by_me"
                 [disabled]="dataService.likePending()"
                 (click)="toggleLike()"
               >
                 <app-icon size="15" [name]="workout.liked_by_me ? 'heart-solid' : 'heart'" />
-                <span class="wd-tabular">{{ workout.likes_count || 0 }}</span>
+                <span class="app-tabular">{{ workout.likes_count || 0 }}</span>
               </button>
             }
 
             @if (workout.is_remote && workout.remote_url) {
               <a
-                class="wd-pill-link"
+                class="app-btn app-btn-secondary"
                 rel="noopener noreferrer"
                 target="_blank"
                 [href]="workout.remote_url"
@@ -141,10 +143,10 @@
       </div>
 
       <!-- Integrated Telemetry Strip -->
-      <div class="wd-metrics-bar">
+      <div class="app-metrics-bar">
         @if (workout.total_distance) {
-          <div class="wd-metric-item">
-            <div class="wd-metric-label">
+          <div class="app-metric-item">
+            <div class="app-metric-label">
               <app-icon
                 size="14"
                 [class]="getMetricDef('distance').colorClass"
@@ -152,13 +154,13 @@
               />
               <span>{{ 'Distance' | translate }}</span>
             </div>
-            <div class="wd-metric-value">{{ workout.total_distance | formatDistance }}</div>
+            <div class="app-metric-value">{{ workout.total_distance | formatDistance }}</div>
           </div>
         }
 
         @if (workout.total_duration) {
-          <div class="wd-metric-item">
-            <div class="wd-metric-label">
+          <div class="app-metric-item">
+            <div class="app-metric-label">
               <app-icon
                 size="14"
                 [class]="getMetricDef('duration').colorClass"
@@ -166,13 +168,13 @@
               />
               <span>{{ 'Duration' | translate }}</span>
             </div>
-            <div class="wd-metric-value">{{ workout.total_duration | formatDuration }}</div>
+            <div class="app-metric-value">{{ workout.total_duration | formatDuration }}</div>
           </div>
         }
 
         @if (workout.average_speed_no_pause) {
-          <div class="wd-metric-item">
-            <div class="wd-metric-label">
+          <div class="app-metric-item">
+            <div class="app-metric-label">
               <app-icon
                 size="14"
                 [class]="getMetricDef('speed').colorClass"
@@ -180,15 +182,15 @@
               />
               <span>{{ averageSpeedLabel(workout.type) | translate }}</span>
             </div>
-            <div class="wd-metric-value">
+            <div class="app-metric-value">
               {{ workout.average_speed_no_pause | formatSpeed: workout.type }}
             </div>
           </div>
         }
 
         @if (workout.total_up) {
-          <div class="wd-metric-item">
-            <div class="wd-metric-label">
+          <div class="app-metric-item">
+            <div class="app-metric-label">
               <app-icon
                 size="14"
                 [class]="getMetricDef('elevation').colorClass"
@@ -196,13 +198,13 @@
               />
               <span>{{ 'Elevation gain' | translate }}</span>
             </div>
-            <div class="wd-metric-value">{{ workout.total_up | formatElevation }}</div>
+            <div class="app-metric-value">{{ workout.total_up | formatElevation }}</div>
           </div>
         }
 
         @if (workout.average_heart_rate) {
-          <div class="wd-metric-item">
-            <div class="wd-metric-label">
+          <div class="app-metric-item">
+            <div class="app-metric-label">
               <app-icon
                 size="14"
                 [class]="getMetricDef('heart-rate').colorClass"
@@ -210,13 +212,13 @@
               />
               <span>{{ 'Avg heart rate' | translate }}</span>
             </div>
-            <div class="wd-metric-value">{{ workout.average_heart_rate.toFixed(0) }} bpm</div>
+            <div class="app-metric-value">{{ workout.average_heart_rate.toFixed(0) }} bpm</div>
           </div>
         }
 
         @if (workout.average_power) {
-          <div class="wd-metric-item">
-            <div class="wd-metric-label">
+          <div class="app-metric-item">
+            <div class="app-metric-label">
               <app-icon
                 size="14"
                 [class]="getMetricDef('power').colorClass"
@@ -224,13 +226,13 @@
               />
               <span>{{ 'Avg power' | translate }}</span>
             </div>
-            <div class="wd-metric-value">{{ workout.average_power.toFixed(0) }} W</div>
+            <div class="app-metric-value">{{ workout.average_power.toFixed(0) }} W</div>
           </div>
         }
 
         @if (workout.total_repetitions) {
-          <div class="wd-metric-item">
-            <div class="wd-metric-label">
+          <div class="app-metric-item">
+            <div class="app-metric-label">
               <app-icon
                 size="14"
                 [class]="getMetricDef('repetitions').colorClass"
@@ -238,13 +240,13 @@
               />
               <span>{{ 'Repetitions' | translate }}</span>
             </div>
-            <div class="wd-metric-value">{{ workout.total_repetitions }}</div>
+            <div class="app-metric-value">{{ workout.total_repetitions }}</div>
           </div>
         }
 
         @if (workout.total_weight) {
-          <div class="wd-metric-item">
-            <div class="wd-metric-label">
+          <div class="app-metric-item">
+            <div class="app-metric-label">
               <app-icon
                 size="14"
                 [class]="getMetricDef('weight').colorClass"
@@ -252,7 +254,7 @@
               />
               <span>{{ 'Weight' | translate }}</span>
             </div>
-            <div class="wd-metric-value">{{ workout.total_weight }}</div>
+            <div class="app-metric-value">{{ workout.total_weight }}</div>
           </div>
         }
       </div>
@@ -260,9 +262,9 @@
 
     <div class="row g-4 mt-1">
       <!-- Primary Visual & Analytics Column -->
-      <div class="col-12 col-xl-8 wd-column">
+      <div class="col-12 col-xl-8 app-column">
         @if (dataService.hasTrack()) {
-          <section class="wd-surface wd-map-surface">
+          <section class="app-surface app-map-surface">
             <div class="wd-map-container">
               <app-workout-map
                 [center]="workout.map_data!.center"
@@ -273,8 +275,8 @@
         }
 
         @if (dataService.hasChartData()) {
-          <section class="wd-surface wd-section">
-            <ul #statistics="ngbNav" class="nav wd-segmented-nav" ngbNav>
+          <section class="app-surface app-section">
+            <ul #statistics="ngbNav" class="nav app-segmented-nav mb-3" ngbNav>
               @if (dataService.hasTimeChartData()) {
                 <li ngbNavItem [destroyOnHide]="false">
                   <button ngbNavLink>{{ 'Time chart' | translate }}</button>
@@ -354,8 +356,8 @@
           ((workout.total_distance && workout.total_distance > 1000) ||
             dataService.hasPowerRecords())
         ) {
-          <section class="wd-surface wd-section">
-            <ul #intervalsNav="ngbNav" class="nav wd-segmented-nav" ngbNav>
+          <section class="app-surface app-section">
+            <ul #intervalsNav="ngbNav" class="nav app-segmented-nav mb-3" ngbNav>
               <li ngbNavItem>
                 <button ngbNavLink>{{ 'Breakdown' | translate }}</button>
                 <ng-template ngbNavContent>
@@ -418,27 +420,27 @@
       </div>
 
       <!-- Editorial Context & Social Rail -->
-      <aside class="col-12 col-xl-4 wd-rail">
+      <aside class="col-12 col-xl-4 app-rail">
         @if (workout.notes) {
-          <section class="wd-surface wd-section wd-notes-surface">
-            <div class="wd-section-head">
-              <span class="wd-eyebrow">
+          <section class="app-surface app-section app-notes-surface">
+            <div class="app-section-head">
+              <span class="app-eyebrow">
                 <app-icon name="note" size="14" />
                 <span>{{ 'Notes' | translate }}</span>
               </span>
             </div>
-            <p class="wd-notes-body mb-0">{{ workout.notes }}</p>
+            <p class="app-notes-body mb-0">{{ workout.notes }}</p>
           </section>
         }
 
         @if (dataService.userPhotos().length > 0) {
-          <section class="wd-surface wd-section">
-            <div class="wd-section-head">
-              <span class="wd-eyebrow">
+          <section class="app-surface app-section">
+            <div class="app-section-head">
+              <span class="app-eyebrow">
                 <app-icon name="camera" size="14" />
                 <span>{{ 'Photos' | translate }}</span>
               </span>
-              <span class="wd-count-pill">{{ dataService.userPhotos().length }}</span>
+              <span class="app-count-pill">{{ dataService.userPhotos().length }}</span>
             </div>
 
             <div
@@ -467,18 +469,18 @@
           </section>
         }
 
-        <section class="wd-surface wd-section">
-          <div class="wd-section-head">
-            <span class="wd-eyebrow">
+        <section class="app-surface app-section">
+          <div class="app-section-head">
+            <span class="app-eyebrow">
               <app-icon name="info" size="14" />
               <span>{{ 'Details' | translate }}</span>
             </span>
           </div>
 
-          <div class="wd-meta-list">
-            <div class="wd-meta-row">
-              <span class="wd-meta-key">{{ 'Type' | translate }}</span>
-              <span class="wd-meta-val d-inline-flex align-items-center gap-1">
+          <div class="app-meta-list">
+            <div class="app-meta-row">
+              <span class="app-meta-key">{{ 'Type' | translate }}</span>
+              <span class="app-meta-val d-inline-flex align-items-center gap-1">
                 <app-icon size="15" [name]="workout.type" />
                 <span>{{ sportLabel(workout.type) | translate }}</span>
                 @if (workout.custom_type) {
@@ -488,43 +490,43 @@
             </div>
 
             @if (workout.sub_type) {
-              <div class="wd-meta-row">
-                <span class="wd-meta-key">{{ 'Sub type' | translate }}</span>
-                <span class="wd-meta-val">{{
+              <div class="app-meta-row">
+                <span class="app-meta-key">{{ 'Sub type' | translate }}</span>
+                <span class="app-meta-val">{{
                   sportSubtypeLabel(workout.sub_type) | translate
                 }}</span>
               </div>
             }
 
-            <div class="wd-meta-row">
-              <span class="wd-meta-key">{{ 'Date' | translate }}</span>
-              <span class="wd-meta-val">{{ workout.date | formatDate }}</span>
+            <div class="app-meta-row">
+              <span class="app-meta-key">{{ 'Date' | translate }}</span>
+              <span class="app-meta-val">{{ workout.date | formatDate }}</span>
             </div>
 
             @if (workout.address_string) {
-              <div class="wd-meta-row">
-                <span class="wd-meta-key">{{ 'Location' | translate }}</span>
-                <span class="wd-meta-val">{{ workout.address_string }}</span>
+              <div class="app-meta-row">
+                <span class="app-meta-key">{{ 'Location' | translate }}</span>
+                <span class="app-meta-val">{{ workout.address_string }}</span>
               </div>
             }
 
             @if (workout.creator) {
-              <div class="wd-meta-row">
-                <span class="wd-meta-key">{{ 'Source' | translate }}</span>
-                <span class="wd-meta-val">{{ workout.creator }}</span>
+              <div class="app-meta-row">
+                <span class="app-meta-key">{{ 'Source' | translate }}</span>
+                <span class="app-meta-val">{{ workout.creator }}</span>
               </div>
             }
           </div>
 
           @if (workout.equipment && workout.equipment.length > 0) {
             <div class="wd-equipment-block">
-              <div class="wd-eyebrow mb-2">
+              <div class="app-eyebrow mb-2">
                 <app-icon name="equipment" size="13" />
                 <span>{{ 'Equipment' | translate }}</span>
               </div>
               <div class="wd-equipment-chips">
                 @for (equip of workout.equipment; track equip.id) {
-                  <a class="wd-equip-chip" [routerLink]="['/equipment', equip.id]">
+                  <a class="app-chip-link" [routerLink]="['/equipment', equip.id]">
                     <app-icon name="equipment" size="13" />
                     <span>{{ equip.name }}</span>
                   </a>
@@ -535,13 +537,13 @@
         </section>
 
         @if ((workout.likes_count || 0) > 0) {
-          <section class="wd-surface wd-section">
-            <div class="wd-section-head">
-              <span class="wd-eyebrow">
+          <section class="app-surface app-section">
+            <div class="app-section-head">
+              <span class="app-eyebrow">
                 <app-icon name="heart-solid" size="13" />
                 <span>{{ 'Likes' | translate }}</span>
               </span>
-              <span class="wd-count-pill">{{ workout.likes_count }}</span>
+              <span class="app-count-pill">{{ workout.likes_count }}</span>
             </div>
             <app-likes-list [likes]="dataService.likes()" [loading]="dataService.likesLoading()" />
           </section>

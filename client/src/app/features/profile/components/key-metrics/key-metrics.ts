@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 import { TranslatePipe } from '@ngx-translate/core';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
+import { getSportLabel } from '../../../../core/i18n/sport-labels';
 import { Totals } from '../../../../core/types/workout';
 import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
 import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe';
@@ -33,5 +34,6 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KeyMetrics {
+  public readonly sportLabel = getSportLabel;
   public readonly totals = input<Totals[] | []>([]);
 }

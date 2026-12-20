@@ -1,6 +1,3 @@
-.statistics-nav .nav-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.5rem 0.9rem;
+:host {
+  display: inline-block;
 }

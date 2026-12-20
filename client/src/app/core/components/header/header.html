@@ -134,20 +134,26 @@
               <strong class="d-none d-sm-inline">{{ userName() }}</strong>
             </button>
 
-            <div class="dropdown-menu dropdown-menu-end" ngbDropdownMenu>
-              <a class="dropdown-item" routerLink="/profile/settings">
-                <app-icon class="me-2" name="settings" size="14px" />
-                {{ 'Settings' | translate }}
+            <div class="app-actions-menu dropdown-menu-end" ngbDropdownMenu>
+              <a class="app-menu-item" ngbDropdownItem routerLink="/profile/settings">
+                <app-icon name="settings" size="14px" />
+                <span>{{ 'Settings' | translate }}</span>
               </a>
               @if (isAdmin()) {
-                <a class="dropdown-item" routerLink="/admin">
-                  <app-icon class="me-2" name="admin" size="14px" />
-                  {{ 'Admin' | translate }}
+                <a class="app-menu-item" ngbDropdownItem routerLink="/admin">
+                  <app-icon name="admin" size="14px" />
+                  <span>{{ 'Admin' | translate }}</span>
                 </a>
               }
-              <button class="dropdown-item text-danger" type="button" (click)="logout.emit()">
-                <app-icon class="me-2" name="logout" size="14px" />
-                {{ 'Logout' | translate }}
+              <div class="dropdown-divider"></div>
+              <button
+                class="app-menu-item text-danger"
+                ngbDropdownItem
+                type="button"
+                (click)="logout.emit()"
+              >
+                <app-icon name="logout" size="14px" />
+                <span>{{ 'Logout' | translate }}</span>
               </button>
             </div>
           </div>
@@ -163,7 +169,7 @@
                 <option [value]="lang.code">{{ lang.flag }} {{ lang.nativeName }}</option>
               }
             </select>
-            <a class="btn btn-sm btn-primary text-nowrap" routerLink="/login">
+            <a class="app-btn app-btn-primary app-btn-sm text-nowrap" routerLink="/login">
               {{ 'Sign in' | translate }}
             </a>
           </div>

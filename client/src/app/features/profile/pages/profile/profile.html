@@ -1,4 +1,4 @@
-<div class="container my-5">
+<div class="app-page-narrow">
   @if (store.error()) {
     <div class="alert alert-danger" role="alert">
       {{ store.error() }}
@@ -12,7 +12,7 @@
   }
 
   @if (store.loading()) {
-    <div class="text-center py-5">
+    <div class="app-state-center">
       <div class="spinner-border text-primary" role="status">
         <span class="visually-hidden">{{ 'Loading' | translate }}</span>
       </div>
@@ -24,27 +24,23 @@
       </div>
 
       <div class="col-lg-4 order-1 order-lg-2">
-        <div class="card shadow-sm profile-nav-card">
-          <div class="card-header">
-            <h2 class="h6 mb-0 text-uppercase">{{ 'Profile' | translate }}</h2>
+        <section class="app-surface app-section profile-nav-card">
+          <div class="app-section-head">
+            <span class="app-eyebrow">{{ 'Profile' | translate }}</span>
           </div>
-          <div class="list-group list-group-flush">
+          <nav class="app-side-nav">
             @for (item of navigationItems; track item.route) {
-              <a
-                class="list-group-item list-group-item-action d-flex align-items-center justify-content-between"
-                routerLinkActive="active"
-                [routerLink]="item.route"
-              >
+              <a class="app-side-nav-link" routerLinkActive="active" [routerLink]="item.route">
                 <span>{{ item.label | translate }}</span>
-                @if (item.route === '/profile/settings/followers') {
-                  <span class="badge text-bg-primary rounded-pill">{{
-                    store.followRequests().length
-                  }}</span>
+                @if (
+                  item.route === '/profile/settings/followers' && store.followRequests().length > 0
+                ) {
+                  <span class="app-count-pill">{{ store.followRequests().length }}</span>
                 }
               </a>
             }
-          </div>
-        </div>
+          </nav>
+        </section>
       </div>
     </div>
   }

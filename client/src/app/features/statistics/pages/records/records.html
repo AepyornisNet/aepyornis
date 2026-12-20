@@ -1,14 +1,25 @@
-<div class="container my-5 statistics-records">
-  <h1 class="display-4 mb-3">
-    <app-icon name="best" size="32" />
-    {{ 'Records' | translate }}
-  </h1>
-
-  <app-statistics-nav />
+<div class="app-page statistics-records">
+  <section class="app-hero app-hero-compact">
+    <div class="app-hero-top">
+      <div class="app-hero-main">
+        <div class="app-hero-identity">
+          <div class="app-hero-emblem">
+            <app-icon name="best" size="24" />
+          </div>
+          <div class="min-w-0">
+            <h1 class="app-hero-title">{{ 'Records' | translate }}</h1>
+          </div>
+        </div>
+        <div class="app-hero-controls">
+          <app-statistics-nav />
+        </div>
+      </div>
+    </div>
+  </section>
 
   @if (loading()) {
-    <div class="text-center my-5">
-      <div class="spinner-border" role="status">
+    <div class="app-state-center">
+      <div class="spinner-border text-primary" role="status">
         <span class="visually-hidden">{{ 'Loading' | translate }}</span>
       </div>
     </div>
@@ -21,88 +32,113 @@
   }
 
   @if (!loading() && records().length === 0) {
-    <div class="alert alert-secondary">
-      {{ 'No records found yet. Start logging workouts to see your records.' | translate }}
+    <div class="app-surface app-section text-center py-5">
+      <p class="text-body-secondary mb-0">
+        {{ 'No records found yet. Start logging workouts to see your records.' | translate }}
+      </p>
     </div>
   }
 
   @for (record of records(); track record.workout_type) {
     @if (record.active) {
-      <div class="card mb-4 shadow-sm">
-        <div class="card-header">
-          <h3 class="card-title">
-            <app-icon size="24" [name]="record.workout_type" />
-            {{ sportLabel(record.workout_type) | translate }}
-          </h3>
+      <section class="app-surface overflow-hidden mb-4">
+        <div class="app-section pb-3">
+          <div class="d-flex align-items-center gap-3">
+            <div
+              class="app-hero-emblem"
+              style="width: 2.5rem; height: 2.5rem; border-radius: 0.75rem"
+            >
+              <app-icon size="20" [name]="record.workout_type" />
+            </div>
+            <h2 class="h4 fw-bold mb-0">{{ sportLabel(record.workout_type) | translate }}</h2>
+          </div>
         </div>
-        <div class="card-body">
-          <div class="d-flex flex-wrap flex-row-reverse align-items-start gap-3 mb-3">
-            <div class="d-flex flex-wrap gap-2 stats-pills">
-              <div class="stat-pill" [attr.title]="'Longest distance' | translate">
-                <app-icon name="distance" size="16" />
-                <div>
-                  <div class="label">{{ 'Longest' | translate }}</div>
-                  <div class="value">
-                    @if (record.distance) {
-                      {{ record.distance.value | formatDistance }}
-                      <a class="ms-2" [routerLink]="['/workouts', record.distance.workout_id]"
-                        >{{ record.distance.date | formatDate }}
-                      </a>
-                    } @else {
-                      —
-                    }
-                  </div>
-                </div>
-              </div>
-              <div class="stat-pill" [attr.title]="'Total elevation gain record' | translate">
-                <app-icon name="elevation" size="16" />
-                <div>
-                  <div class="label">{{ 'Elevation gain' | translate }}</div>
-                  <div class="value">
-                    @if (record.total_up) {
-                      {{ record.total_up.value | formatElevation }}
-                      <a class="ms-2" [routerLink]="['/workouts', record.total_up.workout_id]"
-                        >{{ record.total_up.date | formatDate }}
-                      </a>
-                    } @else {
-                      —
-                    }
-                  </div>
-                </div>
-              </div>
-              @if (record.biggest_climb) {
-                <div class="stat-pill" [attr.title]="'Biggest single climb' | translate">
-                  <app-icon name="up" size="16" />
-                  <div>
-                    <div class="label">{{ 'Biggest climb' | translate }}</div>
-                    <div class="value">
-                      {{ record.biggest_climb.elevation_gain | formatElevation }}
-                      <span class="text-muted ms-2">
-                        {{ record.biggest_climb.distance | formatDistance }}
-                        ·
-                        {{ (record.biggest_climb.average_slope * 100).toFixed(1) }}%
-                      </span>
-                      <a
-                        class="ms-2"
-                        [routerLink]="['/workouts', record.biggest_climb.workout_id]"
-                        >{{ record.biggest_climb.date | formatDate }}</a
-                      >
-                    </div>
-                    <div class="stat-link">
-                      <a [routerLink]="['/statistics/records/climbs', record.workout_type]">{{
-                        'View ranking' | translate
-                      }}</a>
-                    </div>
-                  </div>
-                </div>
+
+        <div class="app-metrics-bar border-bottom">
+          <div class="app-metric-item" [attr.title]="'Longest distance' | translate">
+            <div class="app-metric-label">
+              <app-icon name="distance" size="13" />
+              <span>{{ 'Longest' | translate }}</span>
+            </div>
+            <div class="app-metric-value">
+              @if (record.distance) {
+                {{ record.distance.value | formatDistance }}
+              } @else {
+                —
               }
             </div>
+            @if (record.distance) {
+              <div class="app-metric-sub">
+                <a
+                  class="text-decoration-none"
+                  [routerLink]="['/workouts', record.distance.workout_id]"
+                >
+                  {{ record.distance.date | formatDate }}
+                </a>
+              </div>
+            }
           </div>
 
+          <div class="app-metric-item" [attr.title]="'Total elevation gain record' | translate">
+            <div class="app-metric-label">
+              <app-icon name="elevation" size="13" />
+              <span>{{ 'Elevation gain' | translate }}</span>
+            </div>
+            <div class="app-metric-value">
+              @if (record.total_up) {
+                {{ record.total_up.value | formatElevation }}
+              } @else {
+                —
+              }
+            </div>
+            @if (record.total_up) {
+              <div class="app-metric-sub">
+                <a
+                  class="text-decoration-none"
+                  [routerLink]="['/workouts', record.total_up.workout_id]"
+                >
+                  {{ record.total_up.date | formatDate }}
+                </a>
+              </div>
+            }
+          </div>
+
+          @if (record.biggest_climb) {
+            <div class="app-metric-item" [attr.title]="'Biggest single climb' | translate">
+              <div class="app-metric-label">
+                <app-icon name="up" size="13" />
+                <span>{{ 'Biggest climb' | translate }}</span>
+              </div>
+              <div class="app-metric-value">
+                {{ record.biggest_climb.elevation_gain | formatElevation }}
+              </div>
+              <div class="app-metric-sub d-flex flex-wrap align-items-center gap-2">
+                <span>
+                  {{ record.biggest_climb.distance | formatDistance }} &middot;
+                  {{ (record.biggest_climb.average_slope * 100).toFixed(1) }}%
+                </span>
+                <a
+                  class="text-decoration-none"
+                  [routerLink]="['/workouts', record.biggest_climb.workout_id]"
+                >
+                  {{ record.biggest_climb.date | formatDate }}
+                </a>
+                <a
+                  class="text-decoration-none fw-semibold"
+                  [routerLink]="['/statistics/records/climbs', record.workout_type]"
+                >
+                  {{ 'View ranking' | translate }}
+                </a>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="app-section">
           @if (hasDistanceRecords(record)) {
-            <h5 class="mt-3 mb-2">{{ 'Best distances' | translate }}</h5>
-            <div class="table-responsive">
-              <table class="table table-sm align-middle mb-0">
+            <div class="app-eyebrow mb-2">{{ 'Best distances' | translate }}</div>
+            <div class="table-responsive mb-4">
+              <table class="app-table">
                 <thead>
                   <tr>
                     <th>{{ 'Distance' | translate }}</th>
@@ -126,9 +162,11 @@
                       <td>{{ dr.average_speed | formatSpeed: record.workout_type }}</td>
                       <td>{{ dr.target_distance | formatDistance }}</td>
                       <td class="text-end">
-                        <a [routerLink]="['/workouts', dr.workout_id]">{{
-                          dr.date | formatDate
-                        }}</a>
+                        <a
+                          class="text-decoration-none"
+                          [routerLink]="['/workouts', dr.workout_id]"
+                          >{{ dr.date | formatDate }}</a
+                        >
                       </td>
                     </tr>
                   }
@@ -138,9 +176,9 @@
           }
 
           @if (hasPowerRecords(record)) {
-            <h5 class="mt-4 mb-2">{{ 'Best power' | translate }}</h5>
+            <div class="app-eyebrow mb-2">{{ 'Best power' | translate }}</div>
             <div class="table-responsive">
-              <table class="table table-sm align-middle mb-0">
+              <table class="app-table">
                 <thead>
                   <tr>
                     <th>{{ 'Interval' | translate }}</th>
@@ -166,9 +204,11 @@
                         }
                       </td>
                       <td class="text-end">
-                        <a [routerLink]="['/workouts', pr.workout_id]">{{
-                          pr.date | formatDate
-                        }}</a>
+                        <a
+                          class="text-decoration-none"
+                          [routerLink]="['/workouts', pr.workout_id]"
+                          >{{ pr.date | formatDate }}</a
+                        >
                       </td>
                     </tr>
                   }
@@ -178,10 +218,10 @@
           }
 
           @if (!hasDistanceRecords(record) && !hasPowerRecords(record)) {
-            <div class="text-muted small">{{ 'No records yet.' | translate }}</div>
+            <div class="text-body-secondary small">{{ 'No records yet.' | translate }}</div>
           }
         </div>
-      </div>
+      </section>
     }
   }
 </div>

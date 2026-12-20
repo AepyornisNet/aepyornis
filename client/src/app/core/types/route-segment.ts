@@ -40,6 +40,9 @@ export type RouteSegment = {
   public_uuid: string;
   profile_id: number;
   profile_name?: string;
+  profile_username?: string;
+  profile_handle?: string;
+  profile_avatar_url?: string;
   name: string;
   notes?: string;
   category?: string;

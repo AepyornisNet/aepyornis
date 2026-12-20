@@ -1,6 +1,6 @@
-<div class="container my-5">
+<div class="app-page-narrow">
   @if (loading()) {
-    <div class="text-center py-5">
+    <div class="app-state-center">
       <div class="spinner-border text-primary" role="status">
         <span class="visually-hidden">{{ 'Loading' | translate }}</span>
       </div>
@@ -13,198 +13,214 @@
     </div>
   }
 
-  @if (!loading() && routeSegment()) {
-    <div class="mb-4">
-      <h1 class="display-4">
-        <app-icon name="edit" size="48" />
-        {{ 'Edit Route Segment' | translate }}
-      </h1>
-      <p class="text-muted">{{ routeSegment()!.name }}</p>
-    </div>
-
-    <div class="row">
-      <div class="col-lg-8">
-        <div class="card shadow-sm">
-          <div class="card-body">
-            <form [formRoot]="routeSegmentForm" (ngSubmit)="save()">
-              <div class="mb-3">
-                <label class="form-label" for="name">{{ 'Name' | translate }}</label>
-                <input
-                  class="form-control"
-                  id="name"
-                  type="text"
-                  [formField]="routeSegmentForm.name"
-                />
-              </div>
-
-              <div class="row">
-                <div class="col-md-6 mb-3">
-                  <label class="form-label" for="category">{{ 'Category' | translate }}</label>
-                  <select class="form-select" id="category" [formField]="routeSegmentForm.category">
-                    <option value="">{{ 'Not specified' | translate }}</option>
-                    @for (t of availableTypes(); track t) {
-                      <option [value]="t">{{ sportLabel(t) | translate }}</option>
-                    }
-                  </select>
-                </div>
-                <div class="col-md-6 mb-3">
-                  <label class="form-label" for="difficulty">{{ 'Difficulty' | translate }}</label>
-                  <select
-                    class="form-select"
-                    id="difficulty"
-                    [formField]="routeSegmentForm.difficulty"
-                  >
-                    <option value="">{{ 'Not specified' | translate }}</option>
-                    <option value="easy">{{ 'Easy' | translate }}</option>
-                    <option value="moderate">{{ 'Moderate' | translate }}</option>
-                    <option value="difficult">{{ 'Difficult' | translate }}</option>
-                  </select>
-                </div>
-              </div>
-
-              <div class="mb-3">
-                <label class="form-label" for="visibility">{{ 'Visibility' | translate }}</label>
-                <select
-                  class="form-select"
-                  id="visibility"
-                  [formField]="routeSegmentForm.visibility"
-                >
-                  <option value="public">{{ 'Public' | translate }}</option>
-                  <option value="followers">{{ 'Followers' | translate }}</option>
-                  <option value="private">{{ 'Private' | translate }}</option>
-                </select>
-              </div>
-
-              <div class="mb-3">
-                <label class="form-label" for="description">{{ 'Description' | translate }}</label>
-                <textarea
-                  class="form-control"
-                  id="description"
-                  rows="3"
-                  [formField]="routeSegmentForm.description"
-                  [placeholder]="'Detailed description of the route segment' | translate"
-                ></textarea>
-              </div>
-
-              <div class="mb-3">
-                <div class="form-check">
-                  <input
-                    class="form-check-input"
-                    id="bidirectional"
-                    type="checkbox"
-                    [formField]="routeSegmentForm.bidirectional"
-                  />
-                  <label class="form-check-label" for="bidirectional">
-                    <app-icon name="bidirectional" size="16" />
-                    {{ 'Bidirectional' | translate }}
-                  </label>
-                  <div class="form-text">
-                    {{ 'Check if the route can be traversed in both directions' | translate }}
-                  </div>
-                </div>
-              </div>
-
-              <div class="mb-3">
-                <div class="form-check">
-                  <input
-                    class="form-check-input"
-                    id="circular"
-                    type="checkbox"
-                    [formField]="routeSegmentForm.circular"
-                  />
-                  <label class="form-check-label" for="circular">
-                    <app-icon name="circular" size="16" />
-                    {{ 'Circular' | translate }}
-                  </label>
-                  <div class="form-text">
-                    {{ 'Check if the route is a loop circuit' | translate }}
-                  </div>
-                </div>
-              </div>
-
-              <div class="mb-3">
-                <label class="form-label" for="notes">{{ 'Notes' | translate }}</label>
-                <textarea
-                  class="form-control"
-                  id="notes"
-                  rows="4"
-                  [formField]="routeSegmentForm.notes"
-                ></textarea>
-              </div>
-
-              <div class="d-flex gap-2">
-                <button
-                  class="btn btn-primary"
-                  type="submit"
-                  [disabled]="saving() || routeSegmentForm().invalid()"
-                >
-                  @if (saving()) {
-                    <span class="spinner-border spinner-border-sm me-2" role="status"></span>
-                  }
-                  <span>{{ 'Save changes' | translate }}</span>
-                </button>
-                <button
-                  class="btn btn-secondary"
-                  type="button"
-                  [disabled]="saving()"
-                  (click)="reset()"
-                >
-                  {{ 'Reset' | translate }}
-                </button>
-                <button
-                  class="btn btn-outline-secondary"
-                  type="button"
-                  [disabled]="saving()"
-                  (click)="cancel()"
-                >
-                  {{ 'Cancel' | translate }}
-                </button>
-              </div>
-            </form>
+  @if (!loading() && routeSegment(); as segment) {
+    <section class="app-hero app-hero-compact">
+      <div class="app-hero-top">
+        <div class="app-hero-main">
+          <div class="app-hero-identity">
+            <div class="app-hero-emblem">
+              <app-icon name="edit" size="24" />
+            </div>
+            <div class="min-w-0">
+              <h1 class="app-hero-title">{{ 'Edit Route Segment' | translate }}</h1>
+              <div class="app-hero-subtitle">{{ segment.name }}</div>
+            </div>
+          </div>
+          <div class="app-hero-controls">
+            <button
+              class="app-btn app-btn-secondary"
+              type="button"
+              [disabled]="saving()"
+              (click)="cancel()"
+            >
+              <app-icon name="back" size="14" />
+              <span>{{ 'Cancel' | translate }}</span>
+            </button>
           </div>
         </div>
       </div>
+    </section>
+
+    <div class="row g-4">
+      <div class="col-lg-8">
+        <section class="app-surface app-section">
+          <form [formRoot]="routeSegmentForm">
+            <div class="mb-3">
+              <label class="form-label" for="name">{{ 'Name' | translate }}</label>
+              <input
+                class="form-control"
+                id="name"
+                type="text"
+                [formField]="routeSegmentForm.name"
+              />
+            </div>
+
+            <div class="row">
+              <div class="col-md-6 mb-3">
+                <label class="form-label" for="category">{{ 'Category' | translate }}</label>
+                <select class="form-select" id="category" [formField]="routeSegmentForm.category">
+                  <option value="">{{ 'Not specified' | translate }}</option>
+                  @for (t of availableTypes(); track t) {
+                    <option [value]="t">{{ sportLabel(t) | translate }}</option>
+                  }
+                </select>
+              </div>
+              <div class="col-md-6 mb-3">
+                <label class="form-label" for="difficulty">{{ 'Difficulty' | translate }}</label>
+                <select
+                  class="form-select"
+                  id="difficulty"
+                  [formField]="routeSegmentForm.difficulty"
+                >
+                  <option value="">{{ 'Not specified' | translate }}</option>
+                  <option value="easy">{{ 'Easy' | translate }}</option>
+                  <option value="moderate">{{ 'Moderate' | translate }}</option>
+                  <option value="difficult">{{ 'Difficult' | translate }}</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label" for="visibility">{{ 'Visibility' | translate }}</label>
+              <select class="form-select" id="visibility" [formField]="routeSegmentForm.visibility">
+                <option value="public">{{ 'Public' | translate }}</option>
+                <option value="followers">{{ 'Followers' | translate }}</option>
+                <option value="private">{{ 'Private' | translate }}</option>
+              </select>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label" for="description">{{ 'Description' | translate }}</label>
+              <textarea
+                class="form-control"
+                id="description"
+                rows="3"
+                [formField]="routeSegmentForm.description"
+                [placeholder]="'Detailed description of the route segment' | translate"
+              ></textarea>
+            </div>
+
+            <div class="mb-3">
+              <div class="form-check">
+                <input
+                  class="form-check-input"
+                  id="bidirectional"
+                  type="checkbox"
+                  [formField]="routeSegmentForm.bidirectional"
+                />
+                <label class="form-check-label" for="bidirectional">
+                  <app-icon name="bidirectional" size="16" />
+                  {{ 'Bidirectional' | translate }}
+                </label>
+                <div class="form-text">
+                  {{ 'Check if the route can be traversed in both directions' | translate }}
+                </div>
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <div class="form-check">
+                <input
+                  class="form-check-input"
+                  id="circular"
+                  type="checkbox"
+                  [formField]="routeSegmentForm.circular"
+                />
+                <label class="form-check-label" for="circular">
+                  <app-icon name="circular" size="16" />
+                  {{ 'Circular' | translate }}
+                </label>
+                <div class="form-text">
+                  {{ 'Check if the route is a loop circuit' | translate }}
+                </div>
+              </div>
+            </div>
+
+            <div class="mb-4">
+              <label class="form-label" for="notes">{{ 'Notes' | translate }}</label>
+              <textarea
+                class="form-control"
+                id="notes"
+                rows="4"
+                [formField]="routeSegmentForm.notes"
+              ></textarea>
+            </div>
+
+            <div class="app-actions-bar">
+              <button
+                class="app-btn app-btn-primary"
+                type="submit"
+                [disabled]="saving() || routeSegmentForm().invalid()"
+              >
+                @if (saving()) {
+                  <span class="spinner-border spinner-border-sm" role="status"></span>
+                }
+                <span>{{ 'Save changes' | translate }}</span>
+              </button>
+              <button
+                class="app-btn app-btn-secondary"
+                type="button"
+                [disabled]="saving()"
+                (click)="reset()"
+              >
+                {{ 'Reset' | translate }}
+              </button>
+              <button
+                class="app-btn app-btn-ghost"
+                type="button"
+                [disabled]="saving()"
+                (click)="cancel()"
+              >
+                {{ 'Cancel' | translate }}
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
 
       <div class="col-lg-4">
-        <div class="card shadow-sm">
-          <div class="card-body">
-            <h5 class="card-title mb-3">{{ 'Segment Details' | translate }}</h5>
-            <table class="table table-sm">
-              <tbody>
-                <tr>
-                  <th style="width: 50%">
-                    <app-icon name="distance" size="16" />
-                    {{ 'Distance' | translate }}
-                  </th>
-                  <td>{{ routeSegment()!.total_distance | formatDistance }}</td>
-                </tr>
-                <tr>
-                  <th>
-                    <app-icon name="up" size="16" />
-                    {{ 'Total up' | translate }}
-                  </th>
-                  <td>{{ routeSegment()!.total_up | formatElevation }}</td>
-                </tr>
-                <tr>
-                  <th>
-                    <app-icon name="route-segment" size="16" />
-                    {{ 'Matches' | translate }}
-                  </th>
-                  <td>{{ routeSegment()!.matches.length || 0 }}</td>
-                </tr>
-                @if (routeSegment()!.filename) {
-                  <tr>
-                    <th>
-                      <app-icon name="file" size="16" />
-                      {{ 'File' | translate }}
-                    </th>
-                    <td>{{ routeSegment()!.filename }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+        <section class="app-surface app-section">
+          <div class="app-section-head">
+            <span class="app-eyebrow">
+              <app-icon name="info" size="14" />
+              <span>{{ 'Segment Details' | translate }}</span>
+            </span>
           </div>
-        </div>
+          <div class="app-meta-list">
+            <div class="app-meta-row">
+              <span class="app-meta-key d-inline-flex align-items-center gap-1">
+                <app-icon name="distance" size="14" />
+                {{ 'Distance' | translate }}
+              </span>
+              <span class="app-meta-val app-tabular">{{
+                segment.total_distance | formatDistance
+              }}</span>
+            </div>
+            <div class="app-meta-row">
+              <span class="app-meta-key d-inline-flex align-items-center gap-1">
+                <app-icon name="up" size="14" />
+                {{ 'Total up' | translate }}
+              </span>
+              <span class="app-meta-val app-tabular">{{ segment.total_up | formatElevation }}</span>
+            </div>
+            <div class="app-meta-row">
+              <span class="app-meta-key d-inline-flex align-items-center gap-1">
+                <app-icon name="route-segment" size="14" />
+                {{ 'Matches' | translate }}
+              </span>
+              <span class="app-meta-val app-tabular">{{ segment.matches.length || 0 }}</span>
+            </div>
+            @if (segment.filename) {
+              <div class="app-meta-row">
+                <span class="app-meta-key d-inline-flex align-items-center gap-1">
+                  <app-icon name="file" size="14" />
+                  {{ 'File' | translate }}
+                </span>
+                <span class="app-meta-val">{{ segment.filename }}</span>
+              </div>
+            }
+          </div>
+        </section>
       </div>
     </div>
   }

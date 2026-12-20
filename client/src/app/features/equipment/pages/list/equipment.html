@@ -55,34 +55,37 @@
           }
           <div class="cell-content">
             @if (item.active) {
-              <span class="badge bg-success">{{ 'Active' | translate }}</span>
+              <span class="app-chip app-chip-public">{{ 'Active' | translate }}</span>
             } @else {
-              <span class="badge bg-secondary">{{ 'Inactive' | translate }}</span>
+              <span class="app-chip app-chip-private">{{ 'Inactive' | translate }}</span>
             }
           </div>
         </td>
         <td class="text-center">
-          <div class="btn-group btn-group-sm" role="group">
+          <div class="app-actions-bar justify-content-center">
             <button
-              class="btn btn-outline-primary"
+              class="app-btn app-btn-secondary app-btn-sm app-btn-icon"
+              type="button"
               [attr.title]="'Details' | translate"
               (click)="viewDetails(item)"
             >
-              <app-icon name="view" size="16" />
+              <app-icon name="view" size="14" />
             </button>
             <button
-              class="btn btn-outline-secondary"
+              class="app-btn app-btn-secondary app-btn-sm app-btn-icon"
+              type="button"
               [attr.title]="'Edit' | translate"
               (click)="openEditModal(item)"
             >
-              <app-icon name="edit" size="16" />
+              <app-icon name="edit" size="14" />
             </button>
             <button
-              class="btn btn-outline-danger"
+              class="app-btn app-btn-danger app-btn-sm app-btn-icon"
+              type="button"
               [attr.title]="'Delete' | translate"
               (click)="openDeleteModal(item)"
             >
-              <app-icon name="delete" size="16" />
+              <app-icon name="delete" size="14" />
             </button>
           </div>
         </td>
@@ -101,10 +104,10 @@
     <app-equipment-form #createForm (formSubmit)="createEquipment($event)" />
   </div>
   <div class="modal-footer">
-    <button class="btn btn-secondary" type="button" (click)="modal.dismiss()">
+    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
       {{ 'Cancel' | translate }}
     </button>
-    <button class="btn btn-primary" type="button" (click)="createForm.onSubmit()">
+    <button class="app-btn app-btn-primary" type="button" (click)="createForm.onSubmit()">
       {{ 'Create' | translate }}
     </button>
   </div>
@@ -124,10 +127,10 @@
     />
   </div>
   <div class="modal-footer">
-    <button class="btn btn-secondary" type="button" (click)="modal.dismiss()">
+    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
       {{ 'Cancel' | translate }}
     </button>
-    <button class="btn btn-primary" type="button" (click)="editForm.onSubmit()">
+    <button class="app-btn app-btn-primary" type="button" (click)="editForm.onSubmit()">
       {{ 'Update' | translate }}
     </button>
   </div>
@@ -146,10 +149,10 @@
     </p>
   </div>
   <div class="modal-footer">
-    <button class="btn btn-secondary" type="button" (click)="modal.dismiss()">
+    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
       {{ 'Cancel' | translate }}
     </button>
-    <button class="btn btn-danger" type="button" (click)="deleteEquipment()">
+    <button class="app-btn app-btn-danger-solid" type="button" (click)="deleteEquipment()">
       {{ 'Delete' | translate }}
     </button>
   </div>

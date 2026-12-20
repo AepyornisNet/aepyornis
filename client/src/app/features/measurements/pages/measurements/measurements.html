@@ -67,59 +67,58 @@
           }
         </td>
         <td class="text-center">
-          <div class="btn-group btn-group-sm" role="group">
+          <div class="app-actions-bar justify-content-center">
             <button
-              class="btn btn-outline-secondary"
+              class="app-btn app-btn-secondary app-btn-sm app-btn-icon"
+              type="button"
               [attr.title]="'Edit' | translate"
               (click)="openEditModal(measurement)"
             >
-              <app-icon name="edit" size="16" />
+              <app-icon name="edit" size="14" />
             </button>
             <button
-              class="btn btn-outline-danger"
+              class="app-btn app-btn-danger app-btn-sm app-btn-icon"
+              type="button"
               [attr.title]="'Delete' | translate"
               (click)="openDeleteModal(measurement)"
             >
-              <app-icon name="delete" size="16" />
+              <app-icon name="delete" size="14" />
             </button>
           </div>
         </td>
       </ng-template>
 
       <ng-template #mobileRow let-measurement>
-        <div class="card mb-3 shadow-sm">
-          <div
-            class="card-header bg-body-tertiary d-flex justify-content-between align-items-center py-2 px-3 border-bottom"
-          >
+        <section class="app-surface app-section mb-3">
+          <div class="app-section-head">
             <div class="d-flex align-items-center gap-2">
-              <div
-                class="bg-primary-subtle text-primary rounded-2 d-flex align-items-center justify-content-center"
-                style="width: 32px; height: 32px"
-              >
-                <app-icon name="date" size="16" />
+              <div class="app-hero-emblem" style="width: 2rem; height: 2rem; border-radius: 0.6rem">
+                <app-icon name="date" size="14" />
               </div>
-              <span class="fw-bold fs-6 text-body">{{ formatDate(measurement.date) }}</span>
+              <span class="fw-bold text-body">{{ formatDate(measurement.date) }}</span>
             </div>
 
-            <div class="btn-group btn-group-sm" role="group">
+            <div class="app-actions-bar">
               <button
-                class="btn btn-outline-secondary"
+                class="app-btn app-btn-secondary app-btn-sm app-btn-icon"
+                type="button"
                 [attr.title]="'Edit' | translate"
                 (click)="openEditModal(measurement)"
               >
-                <app-icon name="edit" size="15" />
+                <app-icon name="edit" size="14" />
               </button>
               <button
-                class="btn btn-outline-danger"
+                class="app-btn app-btn-danger app-btn-sm app-btn-icon"
+                type="button"
                 [attr.title]="'Delete' | translate"
                 (click)="openDeleteModal(measurement)"
               >
-                <app-icon name="delete" size="15" />
+                <app-icon name="delete" size="14" />
               </button>
             </div>
           </div>
 
-          <div class="card-body p-3">
+          <div>
             <div class="row g-2">
               <!-- Weight -->
               <div class="col-6 col-sm-4">
@@ -253,7 +252,7 @@
               </div>
             </div>
           </div>
-        </div>
+        </section>
       </ng-template>
     </app-base-table>
   </div>
@@ -269,10 +268,10 @@
     <app-measurement-form #createForm (formSubmit)="createMeasurement($event)" />
   </div>
   <div class="modal-footer">
-    <button class="btn btn-secondary" type="button" (click)="modal.dismiss()">
+    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
       {{ 'Cancel' | translate }}
     </button>
-    <button class="btn btn-primary" type="button" (click)="createForm.onSubmit()">
+    <button class="app-btn app-btn-primary" type="button" (click)="createForm.onSubmit()">
       {{ 'Create' | translate }}
     </button>
   </div>
@@ -292,10 +291,10 @@
     />
   </div>
   <div class="modal-footer">
-    <button class="btn btn-secondary" type="button" (click)="modal.dismiss()">
+    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
       {{ 'Cancel' | translate }}
     </button>
-    <button class="btn btn-primary" type="button" (click)="editForm.onSubmit()">
+    <button class="app-btn app-btn-primary" type="button" (click)="editForm.onSubmit()">
       {{ 'Update' | translate }}
     </button>
   </div>
@@ -316,10 +315,10 @@
     }
   </div>
   <div class="modal-footer">
-    <button class="btn btn-secondary" type="button" (click)="modal.dismiss()">
+    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
       {{ 'Cancel' | translate }}
     </button>
-    <button class="btn btn-danger" type="button" (click)="deleteMeasurement()">
+    <button class="app-btn app-btn-danger-solid" type="button" (click)="deleteMeasurement()">
       {{ 'Delete' | translate }}
     </button>
   </div>

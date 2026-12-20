@@ -39,6 +39,7 @@ export class BaseList {
   public readonly paginationSource = input<PaginationSource | null>(null);
   public readonly hasItems = input<boolean>(false);
   public readonly emptyMessage = input<string>('misc.no_items');
+  public readonly fullWidth = input<boolean>(false);
 
   public readonly addClicked = output<void>();
   public readonly searchChanged = output<string>();

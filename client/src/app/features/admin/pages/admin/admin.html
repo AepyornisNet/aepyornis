@@ -1,26 +1,22 @@
-<div class="container my-5">
+<div class="app-page">
   <div class="row g-4">
-    <div class="col-lg-8 order-2 order-lg-1">
+    <div class="col-lg-9 order-2 order-lg-1">
       <router-outlet />
     </div>
 
-    <div class="col-lg-4 order-1 order-lg-2">
-      <div class="card shadow-sm admin-nav-card">
-        <div class="card-header">
-          <h2 class="h6 mb-0 text-uppercase">{{ 'Admin' | translate }}</h2>
+    <div class="col-lg-3 order-1 order-lg-2">
+      <section class="app-surface app-section admin-nav-card">
+        <div class="app-section-head">
+          <span class="app-eyebrow">{{ 'Admin' | translate }}</span>
         </div>
-        <div class="list-group list-group-flush">
+        <nav class="app-side-nav">
           @for (item of navigationItems; track item.route) {
-            <a
-              class="list-group-item list-group-item-action"
-              routerLinkActive="active"
-              [routerLink]="item.route"
-            >
-              {{ item.label | translate }}
+            <a class="app-side-nav-link" routerLinkActive="active" [routerLink]="item.route">
+              <span>{{ item.label | translate }}</span>
             </a>
           }
-        </div>
-      </div>
+        </nav>
+      </section>
     </div>
   </div>
 </div>

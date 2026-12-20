@@ -1,7 +1,7 @@
-<div class="wd-actions-bar">
+<div class="app-actions-bar">
   @if (!workout().is_remote) {
     <button
-      class="wd-action-btn wd-action-btn-primary"
+      class="app-btn app-btn-primary"
       type="button"
       [disabled]="isProcessing()"
       [title]="'Edit Workout' | translate"
@@ -14,7 +14,7 @@
 
   <div class="d-inline-block" display="dynamic" ngbDropdown placement="bottom-end">
     <button
-      class="wd-action-btn wd-action-icon-btn"
+      class="app-btn app-btn-secondary app-btn-icon"
       ngbDropdownToggle
       type="button"
       [attr.aria-label]="'Actions' | translate"
@@ -24,10 +24,10 @@
       <app-icon name="more" size="16" />
     </button>
 
-    <div class="wd-actions-menu shadow-lg" ngbDropdownMenu>
+    <div class="app-actions-menu" ngbDropdownMenu>
       @if (!workout().is_remote) {
         <button
-          class="wd-menu-item"
+          class="app-menu-item"
           ngbDropdownItem
           type="button"
           [disabled]="isProcessing()"
@@ -40,7 +40,7 @@
 
       @if (workout().has_file) {
         <button
-          class="wd-menu-item"
+          class="app-menu-item"
           ngbDropdownItem
           type="button"
           [disabled]="isProcessing()"
@@ -53,7 +53,7 @@
 
       @if (!workout().is_remote && workout().has_file) {
         <button
-          class="wd-menu-item"
+          class="app-menu-item"
           ngbDropdownItem
           type="button"
           [disabled]="isProcessing()"
@@ -66,7 +66,7 @@
 
       @if (!workout().is_remote && workout().visibility) {
         <button
-          class="wd-menu-item"
+          class="app-menu-item"
           ngbDropdownItem
           type="button"
           [disabled]="isProcessing()"
@@ -79,7 +79,7 @@
 
       @if (hasMapData()) {
         <a
-          class="wd-menu-item"
+          class="app-menu-item"
           ngbDropdownItem
           [routerLink]="['/workouts', workout().id, 'create-route-segment']"
         >
@@ -91,7 +91,7 @@
       @if (!workout().is_remote) {
         <div class="dropdown-divider"></div>
         <button
-          class="wd-menu-item text-danger"
+          class="app-menu-item text-danger"
           ngbDropdownItem
           type="button"
           [disabled]="isProcessing()"
@@ -106,13 +106,13 @@
 </div>
 
 @if (successMessage()) {
-  <div class="wd-action-toast wd-toast-success" role="status">
+  <div class="app-toast app-toast-success" role="status">
     {{ successMessage() }}
   </div>
 }
 
 @if (errorMessage()) {
-  <div class="wd-action-toast wd-toast-danger" role="alert">
+  <div class="app-toast app-toast-danger" role="alert">
     {{ errorMessage() }}
   </div>
 }
@@ -135,10 +135,10 @@
           <p class="text-muted mb-0">{{ 'This action cannot be undone.' | translate }}</p>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" type="button" (click)="cancelDelete()">
+          <button class="app-btn app-btn-secondary" type="button" (click)="cancelDelete()">
             {{ 'Cancel' | translate }}
           </button>
-          <button class="btn btn-danger" type="button" (click)="delete()">
+          <button class="app-btn app-btn-danger-solid" type="button" (click)="delete()">
             {{ 'Delete' | translate }}
           </button>
         </div>
