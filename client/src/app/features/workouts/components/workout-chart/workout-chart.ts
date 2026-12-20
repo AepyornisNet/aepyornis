@@ -271,11 +271,6 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
     if (!this.chart) {
       return;
     }
-    console.log('workout-chart updateLegendItems datasetMetricKeys:', this.datasetMetricKeys);
-    console.log(
-      'workout-chart updateLegendItems datasets:',
-      this.chart.data.datasets.map((d) => d.label),
-    );
     const items = this.chart.data.datasets.map((dataset, index) => {
       const meta = this.chart!.getDatasetMeta(index);
       return {
@@ -285,7 +280,6 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
         metricKey: this.datasetMetricKeys[index] || '',
       };
     });
-    console.log('workout-chart generated legend items:', items);
     this.legendItems.set(items);
   }
 
@@ -417,31 +411,31 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
             backgroundColor: getMetricDef(metric, metricIndex).color,
             ...(metric === 'heart-rate'
               ? {
-                  segment: {
-                    borderColor: (ctx: ScriptableLineSegmentContext): string =>
-                      this.zoneColor(
-                        mapData,
-                        'hr-zone',
-                        ctx.p0DataIndex,
-                        HR_ZONE_COLORS,
-                        getMetricDef('heart-rate').color,
-                      ),
-                  },
-                }
+                segment: {
+                  borderColor: (ctx: ScriptableLineSegmentContext): string =>
+                    this.zoneColor(
+                      mapData,
+                      'hr-zone',
+                      ctx.p0DataIndex,
+                      HR_ZONE_COLORS,
+                      getMetricDef('heart-rate').color,
+                    ),
+                },
+              }
               : {}),
             ...(metric === 'power'
               ? {
-                  segment: {
-                    borderColor: (ctx: ScriptableLineSegmentContext): string =>
-                      this.zoneColor(
-                        mapData,
-                        'zone',
-                        ctx.p0DataIndex,
-                        FTP_ZONE_COLORS,
-                        getMetricDef('power').color,
-                      ),
-                  },
-                }
+                segment: {
+                  borderColor: (ctx: ScriptableLineSegmentContext): string =>
+                    this.zoneColor(
+                      mapData,
+                      'zone',
+                      ctx.p0DataIndex,
+                      FTP_ZONE_COLORS,
+                      getMetricDef('power').color,
+                    ),
+                },
+              }
               : {}),
           });
           this.datasetMetricKeys.push(metric);
