@@ -20,16 +20,26 @@ JOIN workouts w ON w.id = wr.workout_id
 WHERE w.profile_id = $2
   AND wr.point IS NOT NULL
   AND ($3::text IS NULL OR w.type = $3::text)
-  AND ($4::timestamptz IS NULL OR w.date >= $4::timestamptz)
+  AND ($4::text IS NULL OR w.sub_type = $4::text)
   AND (
-      $5::double precision IS NULL
+      NOT $5::boolean
+      OR (
+          w.type NOT IN ('virtual_activity', 'indoor_hand_cycling')
+          AND LOWER(TRIM(COALESCE(w.sub_type, ''))) NOT IN ('spin', 'treadmill')
+          AND LOWER(COALESCE(w.sub_type, '')) NOT LIKE '%indoor%'
+          AND LOWER(COALESCE(w.sub_type, '')) NOT LIKE '%virtual%'
+      )
+  )
+  AND ($6::timestamptz IS NULL OR w.date >= $6::timestamptz)
+  AND (
+      $7::double precision IS NULL
       OR ST_Intersects(
           wr.point,
           ST_MakeEnvelope(
-              $5::double precision,
-              $6::double precision,
               $7::double precision,
               $8::double precision,
+              $9::double precision,
+              $10::double precision,
               4326
           )
       )
@@ -38,14 +48,16 @@ GROUP BY 1, 2
 `
 
 type ListWorkoutCoordinatesAggregatedParams struct {
-	CellSize    float64
-	ProfileID   int64
-	WorkoutType *string
-	Since       *time.Time
-	MinLon      *float64
-	MinLat      *float64
-	MaxLon      *float64
-	MaxLat      *float64
+	CellSize      float64
+	ProfileID     int64
+	WorkoutType   *string
+	SubType       *string
+	ExcludeIndoor bool
+	Since         *time.Time
+	MinLon        *float64
+	MinLat        *float64
+	MaxLon        *float64
+	MaxLat        *float64
 }
 
 type ListWorkoutCoordinatesAggregatedRow struct {
@@ -59,6 +71,8 @@ func (q *Queries) ListWorkoutCoordinatesAggregated(ctx context.Context, arg List
 		arg.CellSize,
 		arg.ProfileID,
 		arg.WorkoutType,
+		arg.SubType,
+		arg.ExcludeIndoor,
 		arg.Since,
 		arg.MinLon,
 		arg.MinLat,
@@ -92,16 +106,26 @@ JOIN workouts w ON w.id = wr.workout_id
 WHERE w.profile_id = $1
   AND wr.point IS NOT NULL
   AND ($2::text IS NULL OR w.type = $2::text)
-  AND ($3::timestamptz IS NULL OR w.date >= $3::timestamptz)
+  AND ($3::text IS NULL OR w.sub_type = $3::text)
   AND (
-      $4::double precision IS NULL
+      NOT $4::boolean
+      OR (
+          w.type NOT IN ('virtual_activity', 'indoor_hand_cycling')
+          AND LOWER(TRIM(COALESCE(w.sub_type, ''))) NOT IN ('spin', 'treadmill')
+          AND LOWER(COALESCE(w.sub_type, '')) NOT LIKE '%indoor%'
+          AND LOWER(COALESCE(w.sub_type, '')) NOT LIKE '%virtual%'
+      )
+  )
+  AND ($5::timestamptz IS NULL OR w.date >= $5::timestamptz)
+  AND (
+      $6::double precision IS NULL
       OR ST_Intersects(
           wr.point,
           ST_MakeEnvelope(
-              $4::double precision,
-              $5::double precision,
               $6::double precision,
               $7::double precision,
+              $8::double precision,
+              $9::double precision,
               4326
           )
       )
@@ -110,13 +134,15 @@ ORDER BY wr.workout_id ASC, wr.sort_order ASC
 `
 
 type ListWorkoutCoordinatesRawParams struct {
-	ProfileID   int64
-	WorkoutType *string
-	Since       *time.Time
-	MinLon      *float64
-	MinLat      *float64
-	MaxLon      *float64
-	MaxLat      *float64
+	ProfileID     int64
+	WorkoutType   *string
+	SubType       *string
+	ExcludeIndoor bool
+	Since         *time.Time
+	MinLon        *float64
+	MinLat        *float64
+	MaxLon        *float64
+	MaxLat        *float64
 }
 
 type ListWorkoutCoordinatesRawRow struct {
@@ -128,6 +154,8 @@ func (q *Queries) ListWorkoutCoordinatesRaw(ctx context.Context, arg ListWorkout
 	rows, err := q.db.Query(ctx, listWorkoutCoordinatesRaw,
 		arg.ProfileID,
 		arg.WorkoutType,
+		arg.SubType,
+		arg.ExcludeIndoor,
 		arg.Since,
 		arg.MinLon,
 		arg.MinLat,

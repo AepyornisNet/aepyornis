@@ -1229,6 +1229,7 @@ export class Api {
     type?: string;
     sub_type?: string;
     since?: string;
+    include_indoor?: boolean;
   }): Observable<APIResponse<HeatmapCoordinateList>> {
     let httpParams = new HttpParams();
     if (params?.cellSize !== undefined) {
@@ -1255,6 +1256,9 @@ export class Api {
     if (params?.since) {
       httpParams = httpParams.set('since', params.since);
     }
+    if (params?.include_indoor !== undefined) {
+      httpParams = httpParams.set('include_indoor', params.include_indoor.toString());
+    }
     return this.http.get<APIResponse<HeatmapCoordinateList>>(
       `${this.baseUrl}/workouts/coordinates`,
       {
@@ -1267,6 +1271,7 @@ export class Api {
     type?: string;
     sub_type?: string;
     since?: string;
+    include_indoor?: boolean;
   }): Observable<APIResponse<GeoJsonFeatureCollection>> {
     let httpParams = new HttpParams();
     if (params?.type) {
@@ -1277,6 +1282,9 @@ export class Api {
     }
     if (params?.since) {
       httpParams = httpParams.set('since', params.since);
+    }
+    if (params?.include_indoor !== undefined) {
+      httpParams = httpParams.set('include_indoor', params.include_indoor.toString());
     }
     return this.http.get<APIResponse<GeoJsonFeatureCollection>>(
       `${this.baseUrl}/workouts/centers`,

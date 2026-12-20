@@ -743,19 +743,22 @@ func (r *workoutRepository) UpdateIntervalRecords(ctx context.Context, workoutID
 }
 
 func (r *workoutRepository) GetCoordinates(ctx context.Context, profileID uint64, filters *model.WorkoutFilters, bounds *HeatmapBounds) ([]CoordinatePoint, error) {
-	wt, _, since := mapWorkoutFilterArgs(filters)
+	wt, sub, since := mapWorkoutFilterArgs(filters)
+	excludeIndoor := filters == nil || !filters.IncludeIndoor
 	var minLon, minLat, maxLon, maxLat *float64
 	if bounds != nil {
 		minLon, minLat, maxLon, maxLat = &bounds.MinLng, &bounds.MinLat, &bounds.MaxLng, &bounds.MaxLat
 	}
 	rows, err := r.queries.ListWorkoutCoordinatesRaw(ctx, sqlc.ListWorkoutCoordinatesRawParams{
-		ProfileID:   uint64ToInt64(profileID),
-		WorkoutType: wt,
-		Since:       since,
-		MinLon:      minLon,
-		MinLat:      minLat,
-		MaxLon:      maxLon,
-		MaxLat:      maxLat,
+		ProfileID:     uint64ToInt64(profileID),
+		WorkoutType:   wt,
+		SubType:       sub,
+		ExcludeIndoor: excludeIndoor,
+		Since:         since,
+		MinLon:        minLon,
+		MinLat:        minLat,
+		MaxLon:        maxLon,
+		MaxLat:        maxLat,
 	})
 	if err != nil {
 		return nil, mapDBError(err)
@@ -768,20 +771,23 @@ func (r *workoutRepository) GetCoordinates(ctx context.Context, profileID uint64
 }
 
 func (r *workoutRepository) GetAggregatedCoordinates(ctx context.Context, profileID uint64, filters *model.WorkoutFilters, bounds *HeatmapBounds, cellSize float64) ([]CoordinatePoint, error) {
-	wt, _, since := mapWorkoutFilterArgs(filters)
+	wt, sub, since := mapWorkoutFilterArgs(filters)
+	excludeIndoor := filters == nil || !filters.IncludeIndoor
 	var minLon, minLat, maxLon, maxLat *float64
 	if bounds != nil {
 		minLon, minLat, maxLon, maxLat = &bounds.MinLng, &bounds.MinLat, &bounds.MaxLng, &bounds.MaxLat
 	}
 	rows, err := r.queries.ListWorkoutCoordinatesAggregated(ctx, sqlc.ListWorkoutCoordinatesAggregatedParams{
-		CellSize:    cellSize,
-		ProfileID:   uint64ToInt64(profileID),
-		WorkoutType: wt,
-		Since:       since,
-		MinLon:      minLon,
-		MinLat:      minLat,
-		MaxLon:      maxLon,
-		MaxLat:      maxLat,
+		CellSize:      cellSize,
+		ProfileID:     uint64ToInt64(profileID),
+		WorkoutType:   wt,
+		SubType:       sub,
+		ExcludeIndoor: excludeIndoor,
+		Since:         since,
+		MinLon:        minLon,
+		MinLat:        minLat,
+		MaxLon:        maxLon,
+		MaxLat:        maxLat,
 	})
 	if err != nil {
 		return nil, mapDBError(err)

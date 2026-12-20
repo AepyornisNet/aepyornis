@@ -81,6 +81,7 @@ export class Heatmap extends BaseMapComponent {
   public readonly showMarkers = signal(true);
   public readonly onlyTrace = signal(false);
   public readonly showSettings = signal(false);
+  public readonly includeIndoor = signal(false);
 
   public readonly selectedType = signal<string>('');
   public readonly selectedSubType = signal<string>('');
@@ -241,9 +242,10 @@ export class Heatmap extends BaseMapComponent {
       const type = this.selectedType();
       const sub_type = this.selectedSubType();
       const since = this.selectedSince() !== 'forever' ? this.selectedSince() : undefined;
+      const include_indoor = this.includeIndoor();
 
       const centersResponse = await firstValueFrom(
-        this.api.getWorkoutsCenters({ type, sub_type, since }),
+        this.api.getWorkoutsCenters({ type, sub_type, since, include_indoor }),
       );
       const centerGeoJson = (centersResponse?.results as GeoJSON.FeatureCollection | undefined) ?? {
         type: 'FeatureCollection',
@@ -292,9 +294,10 @@ export class Heatmap extends BaseMapComponent {
       const type = this.selectedType();
       const sub_type = this.selectedSubType();
       const since = this.selectedSince() !== 'forever' ? this.selectedSince() : undefined;
+      const include_indoor = this.includeIndoor();
 
       const centersResponse = await firstValueFrom(
-        this.api.getWorkoutsCenters({ type, sub_type, since }),
+        this.api.getWorkoutsCenters({ type, sub_type, since, include_indoor }),
       );
 
       const centerGeoJson = (centersResponse?.results as GeoJSON.FeatureCollection | undefined) ?? {
@@ -779,6 +782,7 @@ export class Heatmap extends BaseMapComponent {
       type: this.selectedType(),
       sub_type: this.selectedSubType(),
       since: this.selectedSince(),
+      include_indoor: this.includeIndoor(),
     });
     if (!force && requestKey === this.coordinatesRequestKey) {
       return;
@@ -791,6 +795,7 @@ export class Heatmap extends BaseMapComponent {
       const type = this.selectedType();
       const sub_type = this.selectedSubType();
       const since = this.selectedSince() !== 'forever' ? this.selectedSince() : undefined;
+      const include_indoor = this.includeIndoor();
 
       const coordinatesResponse = await firstValueFrom(
         this.api.getWorkoutsCoordinates({
@@ -802,6 +807,7 @@ export class Heatmap extends BaseMapComponent {
           type,
           sub_type,
           since,
+          include_indoor,
         }),
       );
       if (version !== this.coordinatesRefreshVersion) {

@@ -73,6 +73,19 @@
             }
           </select>
         </div>
+
+        <div class="form-check form-switch mb-0 mt-2">
+          <input
+            class="form-check-input"
+            id="include-indoor"
+            type="checkbox"
+            [ngModel]="includeIndoor()"
+            (ngModelChange)="includeIndoor.set($event); onFilterChange()"
+          />
+          <label class="form-check-label" for="include-indoor">
+            {{ 'Include indoor workouts' | translate }}
+          </label>
+        </div>
       </div>
     }
 

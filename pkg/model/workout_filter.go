@@ -5,12 +5,13 @@ import (
 )
 
 type WorkoutFilters struct {
-	Type     WorkoutType `query:"type"`
-	SubType  string      `query:"sub_type"`
-	Active   bool        `query:"active"`
-	Since    string      `query:"since"`
-	OrderBy  string      `query:"order_by"`
-	OrderDir string      `query:"order_dir"`
+	Type          WorkoutType `query:"type"`
+	SubType       string      `query:"sub_type"`
+	Active        bool        `query:"active"`
+	Since         string      `query:"since"`
+	OrderBy       string      `query:"order_by"`
+	OrderDir      string      `query:"order_dir"`
+	IncludeIndoor bool        `query:"include_indoor"`
 }
 
 func GetWorkoutsFilters(c *echo.Context) (*WorkoutFilters, error) {
