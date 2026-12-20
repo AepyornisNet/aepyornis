@@ -112,3 +112,21 @@ func TestUserResetDefaults_PrivacyDefaults(t *testing.T) {
 	assert.Equal(t, WorkoutVisibilityFollowers, u.DefaultWorkoutVisibility)
 	assert.Equal(t, WorkoutVisibilityFollowers, u.EffectiveDefaultWorkoutVisibility())
 }
+
+func TestWorkoutSetParsedData_NilUpdatedDataDoesNotPanic(t *testing.T) {
+	w := &Workout{
+		Model: Model{ID: 42},
+		Data:  &WorkoutGeoMeta{Model: Model{ID: 7}, AddressString: "Home"},
+	}
+	updated := &Workout{
+		Data: nil,
+	}
+
+	assert.NotPanics(t, func() {
+		w.SetParsedData(updated)
+	})
+	if assert.NotNil(t, w.Data) {
+		assert.Equal(t, uint64(7), w.Data.ID)
+		assert.Equal(t, "Home", w.Data.AddressString)
+	}
+}

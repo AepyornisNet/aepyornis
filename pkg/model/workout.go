@@ -472,7 +472,7 @@ func (w *Workout) setData(updated *Workout) {
 		w.ExtraMetrics = append([]string(nil), updated.ExtraMetrics...)
 	}
 
-	if w.Data != nil {
+	if w.Data != nil && data != nil {
 		data.ID = w.Data.ID
 		data.CreatedAt = w.Data.CreatedAt
 		data.WorkoutID = w.ID
