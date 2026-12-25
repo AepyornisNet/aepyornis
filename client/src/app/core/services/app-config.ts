@@ -61,6 +61,14 @@ export class AppConfig {
     return this.appInfo()?.auto_activate_users ?? false;
   }
 
+  public getInstanceName(): string {
+    return this.appInfo()?.instance_name ?? '';
+  }
+
+  public getInstanceDescription(): string {
+    return this.appInfo()?.instance_description ?? '';
+  }
+
   public getNotificationProviders(): NotificationProvider[] {
     return this.appInfo()?.notification_providers ?? [];
   }
