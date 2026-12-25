@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/SherClockHolmes/webpush-go"
 )
 
@@ -71,6 +72,7 @@ func (w *WebPush) Send(ctx context.Context, subject, message string) error {
 	}
 
 	options := &webpush.Options{
+		HTTPClient:      activitypub.NewHTTPClient(false, "Aepyornis/1.0").StandardClient(),
 		Subscriber:      w.subscriber,
 		VAPIDPublicKey:  w.vapidPublicKey,
 		VAPIDPrivateKey: w.vapidPrivateKey,

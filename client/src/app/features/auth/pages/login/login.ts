@@ -100,7 +100,7 @@ export class Login implements OnInit {
       required(s.email);
       email(s.email);
       required(s.password);
-      minLength(s.password, 6);
+      minLength(s.password, 8);
       required(s.confirmPassword);
       validate(s.confirmPassword, ({ valueOf, value }) => {
         if (!value() || !valueOf(s.password)) {
@@ -289,8 +289,9 @@ export class Login implements OnInit {
       })
       .subscribe({
         next: (response) => {
-          if (response?.results?.authorize_url) {
-            window.location.assign(response.results.authorize_url);
+          const authURL = response?.results?.authorize_url;
+          if (authURL && this.isSafeAuthorizeUrl(authURL)) {
+            window.location.assign(authURL);
             return;
           }
           this.errorMessage.set(_('Fediverse login failed'));
@@ -313,9 +314,25 @@ export class Login implements OnInit {
     void this.router.navigateByUrl(safeTarget);
   }
 
+  private isSafeAuthorizeUrl(raw: string): boolean {
+    try {
+      const u = new URL(raw.trim());
+      if (u.protocol === 'https:') {
+        return true;
+      }
+      if (u.protocol === 'http:') {
+        const host = u.hostname.toLowerCase();
+        return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
   private sanitizeReturnUrl(raw: string | null | undefined, fallback = '/feed'): string {
     const value = String(raw ?? '').trim();
-    if (!value || !value.startsWith('/') || value.startsWith('//')) {
+    if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
       return fallback;
     }
     return value;

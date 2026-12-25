@@ -103,8 +103,8 @@ export class ProfileStore {
     (s) => {
       required(s.current_password);
       required(s.new_password);
-      minLength(s.new_password, 4);
-      maxLength(s.new_password, 128);
+      minLength(s.new_password, 8);
+      maxLength(s.new_password, 64);
       required(s.confirm_password);
       validate(s.confirm_password, ({ valueOf, value }) => {
         if (!value() || !valueOf(s.new_password)) {
@@ -487,7 +487,7 @@ export class ProfileStore {
     try {
       const response = await firstValueFrom(this.api.connectHammerhead());
       const authorizeURL = response?.results?.authorize_url;
-      if (!authorizeURL) {
+      if (!authorizeURL || !authorizeURL.startsWith('https://')) {
         throw new Error(this.translate.instant('No authorize URL returned by server'));
       }
 

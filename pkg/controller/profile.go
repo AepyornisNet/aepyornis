@@ -53,6 +53,7 @@ type profileController struct {
 	followerRepo repository.Follower
 	workoutRepo  repository.Workout
 	modRepo      repository.APModeration
+	sessionRepo  repository.AuthSession
 	actorService service.ActivityPubActorService
 	deliverySvc  service.ActivityPubDeliveryService
 	apProfileSvc service.ActivityPubProfileService
@@ -61,6 +62,7 @@ type profileController struct {
 
 func NewProfileController(injector do.Injector) ProfileController {
 	modRepo, _ := do.Invoke[repository.APModeration](injector)
+	sessionRepo, _ := do.Invoke[repository.AuthSession](injector)
 	deliverySvc, _ := do.Invoke[service.ActivityPubDeliveryService](injector)
 	apProfileSvc, _ := do.Invoke[service.ActivityPubProfileService](injector)
 	return &profileController{
@@ -70,6 +72,7 @@ func NewProfileController(injector do.Injector) ProfileController {
 		followerRepo: do.MustInvoke[repository.Follower](injector),
 		workoutRepo:  do.MustInvoke[repository.Workout](injector),
 		modRepo:      modRepo,
+		sessionRepo:  sessionRepo,
 		actorService: do.MustInvoke[service.ActivityPubActorService](injector),
 		deliverySvc:  deliverySvc,
 		apProfileSvc: apProfileSvc,
@@ -149,14 +152,17 @@ func (pc *profileController) UpdateProfile(c *echo.Context) error { //nolint:goc
 	if len(updateData.DefaultMetricPreferences) > 0 {
 		user.DefaultMetricPreferences = updateData.DefaultMetricPreferences.Normalize()
 	}
-	if !pc.cfg.AutoImportEnabled {
+	switch {
+	case !pc.cfg.AutoImportEnabled:
 		if updateData.AutoImportDirectory != "" {
 			return renderApiError(c, http.StatusBadRequest, errors.New("auto import is disabled"))
 		}
-
 		user.AutoImportDirectory = ""
-	} else {
-		user.AutoImportDirectory = updateData.AutoImportDirectory
+	case user.Admin:
+		user.AutoImportDirectory = strings.TrimSpace(updateData.AutoImportDirectory)
+	case strings.TrimSpace(updateData.AutoImportDirectory) != "" &&
+		strings.TrimSpace(updateData.AutoImportDirectory) != strings.TrimSpace(user.AutoImportDirectory):
+		return renderApiError(c, http.StatusForbidden, errors.New("only administrators can configure auto import directory"))
 	}
 	user.APIActive = updateData.APIActive
 	user.PreferFullDate = updateData.PreferFullDate
@@ -303,6 +309,21 @@ func (pc *profileController) ChangePassword(c *echo.Context) error {
 
 	if err := pc.userRepo.Save(c.Request().Context(), user); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	if pc.sessionRepo != nil {
+		ctx := c.Request().Context()
+		now := time.Now().UTC()
+		currentSID, _ := c.Get("auth_session_id").(string)
+		if currentSID == "" {
+			_ = pc.sessionRepo.RevokeAllForUser(ctx, user.ID, now)
+		} else if sessions, listErr := pc.sessionRepo.ListActiveSessionsByUser(ctx, user.ID, now); listErr == nil {
+			for _, s := range sessions {
+				if s.ID != currentSID {
+					_ = pc.sessionRepo.RevokeSessionByID(ctx, user.ID, s.ID, now)
+				}
+			}
+		}
 	}
 
 	resp := dto.Response[map[string]string]{

@@ -359,6 +359,30 @@ func (s *activityPubInboxService) handleUndo(ctx context.Context, senderProfile 
 	}
 }
 
+func (s *activityPubInboxService) isBlockedByWorkoutOwner(ctx context.Context, workoutID, senderProfileID uint64) bool {
+	if s.apModRepo == nil || s.workoutRepo == nil || workoutID == 0 || senderProfileID == 0 {
+		return false
+	}
+	w, err := s.workoutRepo.GetByIDForRead(ctx, workoutID, false)
+	if err != nil || w == nil || w.ProfileID == 0 {
+		return false
+	}
+	blocked, bErr := s.apModRepo.IsBlockedOrMuted(ctx, w.ProfileID, senderProfileID)
+	return bErr == nil && blocked
+}
+
+func (s *activityPubInboxService) isBlockedByRouteSegmentOwner(ctx context.Context, segmentID, senderProfileID uint64) bool {
+	if s.apModRepo == nil || s.routeSegmentRepo == nil || segmentID == 0 || senderProfileID == 0 {
+		return false
+	}
+	rs, err := s.routeSegmentRepo.GetByID(ctx, segmentID)
+	if err != nil || rs == nil || rs.ProfileID == 0 {
+		return false
+	}
+	blocked, bErr := s.apModRepo.IsBlockedOrMuted(ctx, rs.ProfileID, senderProfileID)
+	return bErr == nil && blocked
+}
+
 func (s *activityPubInboxService) handleLike(ctx context.Context, senderProfile *model.Profile, act *inboundActivity) (int, string, error) {
 	objectIRI := extractIRIFromRaw(act.Object)
 	if objectIRI == "" {
@@ -367,6 +391,9 @@ func (s *activityPubInboxService) handleLike(ctx context.Context, senderProfile 
 
 	wid, err := s.apStatusRepo.ResolveWorkoutIDByObjectOrActivityID(ctx, 0, objectIRI)
 	if err == nil && wid > 0 {
+		if s.isBlockedByWorkoutOwner(ctx, wid, senderProfile.ID) {
+			return http.StatusAccepted, model.APInboxEventRejected, nil
+		}
 		if s.workoutLikeRepo != nil {
 			if lErr := s.workoutLikeRepo.LikeByActorIRIWithActivity(ctx, wid, senderProfile.ActorURL(), act.ID); lErr != nil {
 				return http.StatusInternalServerError, model.APInboxEventFailed, lErr
@@ -378,6 +405,9 @@ func (s *activityPubInboxService) handleLike(ctx context.Context, senderProfile 
 
 	if s.routeSegmentRepo != nil && s.outboxRepo != nil {
 		if rsSt, sErr := s.outboxRepo.GetByObjectID(ctx, objectIRI); sErr == nil && rsSt.RouteSegmentID != nil {
+			if s.isBlockedByRouteSegmentOwner(ctx, *rsSt.RouteSegmentID, senderProfile.ID) {
+				return http.StatusAccepted, model.APInboxEventRejected, nil
+			}
 			if lErr := s.routeSegmentRepo.Like(ctx, *rsSt.RouteSegmentID, senderProfile.ID); lErr != nil {
 				return http.StatusInternalServerError, model.APInboxEventFailed, lErr
 			}
@@ -419,6 +449,9 @@ func (s *activityPubInboxService) handleCreate(ctx context.Context, senderProfil
 	if s.workoutReplyRepo != nil {
 		wid, err := s.workoutReplyRepo.ResolveWorkoutIDByObjectIRI(ctx, inReplyTo)
 		if err == nil && wid > 0 {
+			if s.isBlockedByWorkoutOwner(ctx, wid, senderProfile.ID) {
+				return http.StatusAccepted, model.APInboxEventRejected, nil
+			}
 			if err := s.workoutReplyRepo.ReplyByActorIRI(ctx, wid, strings.TrimSpace(note.ID), senderProfile.ActorURL(), senderProfile.DisplayName, note.Content); err != nil {
 				return http.StatusInternalServerError, model.APInboxEventFailed, err
 			}
@@ -429,6 +462,9 @@ func (s *activityPubInboxService) handleCreate(ctx context.Context, senderProfil
 
 	if s.routeSegmentRepo != nil && s.outboxRepo != nil {
 		if rsSt, sErr := s.outboxRepo.GetByObjectID(ctx, inReplyTo); sErr == nil && rsSt.RouteSegmentID != nil {
+			if s.isBlockedByRouteSegmentOwner(ctx, *rsSt.RouteSegmentID, senderProfile.ID) {
+				return http.StatusAccepted, model.APInboxEventRejected, nil
+			}
 			if _, rErr := s.routeSegmentRepo.CreateReply(ctx, *rsSt.RouteSegmentID, senderProfile.ID, note.Content, strings.TrimSpace(note.ID)); rErr != nil {
 				return http.StatusInternalServerError, model.APInboxEventFailed, rErr
 			}
@@ -537,10 +573,22 @@ func (s *activityPubInboxService) handleDelete(ctx context.Context, senderProfil
 	}
 }
 
+func (s *activityPubInboxService) isDomainSuspended(ctx context.Context, domain string) bool {
+	if s.apModRepo == nil || domain == "" {
+		return false
+	}
+	allowlist := s.cfg != nil && s.cfg.ActivityPubAllowlistMode
+	policy, pErr := s.apModRepo.GetEffectiveDomainPolicy(ctx, domain, allowlist)
+	return pErr == nil && policy == model.APDomainPolicySuspend
+}
+
 func (s *activityPubInboxService) handleAnnounce(ctx context.Context, act *inboundActivity) (int, string, error) {
 	objIRI := extractIRIFromRaw(act.Object)
 	if objIRI == "" || s.apClient == nil || !strings.Contains(objIRI, "/api/v1/trail/") {
 		return http.StatusAccepted, model.APInboxEventIgnored, nil
+	}
+	if s.isDomainSuspended(ctx, extractDomainFromIRI(objIRI)) {
+		return http.StatusAccepted, model.APInboxEventRejected, nil
 	}
 	body, statusCode, _, err := s.apClient.GetJSON(ctx, objIRI, "", activitypub.DefaultMaxJSONBytes, nil)
 	if err != nil || statusCode < 200 || statusCode >= 300 {

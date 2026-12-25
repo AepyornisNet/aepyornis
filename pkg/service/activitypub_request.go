@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
+	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/samber/do/v2"
 )
@@ -25,9 +26,11 @@ type activityPubRequestService struct {
 
 func NewActivityPubRequestService(injector do.Injector) (ActivityPubRequestService, error) {
 	profileRepo, _ := do.Invoke[repository.Profile](injector)
+	cfg, _ := do.Invoke[*config.Config](injector)
+	allowPrivate := cfg != nil && cfg.ActivityPubAllowPrivateIPs
 
 	return &activityPubRequestService{
-		client:      &http.Client{Transport: http.DefaultTransport},
+		client:      activitypub.NewHTTPClient(allowPrivate, "Aepyornis/1.0").StandardClient(),
 		profileRepo: profileRepo,
 	}, nil
 }

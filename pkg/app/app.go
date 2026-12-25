@@ -2,11 +2,14 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/config"
@@ -61,6 +64,14 @@ func (a *App) Serve() error {
 		Address:    a.Config.Bind,
 		HideBanner: true,
 		HidePort:   true,
+		BeforeServeFunc: func(s *http.Server) error {
+			s.ReadHeaderTimeout = 10 * time.Second
+			s.ReadTimeout = 30 * time.Second
+			s.WriteTimeout = 60 * time.Second
+			s.IdleTimeout = 120 * time.Second
+			s.MaxHeaderBytes = 1 << 20
+			return nil
+		},
 	}
 	return sc.Start(context.Background(), a.echo)
 }
@@ -112,7 +123,7 @@ func (a *App) ConfigureGeocoder() {
 func (a *App) ConfigureDatabase() error {
 	a.Config.SetDSN(a.logger)
 
-	a.logger.Info("Connecting to the database '" + a.Config.DatabaseDriver + "': " + a.Config.DSN)
+	a.logger.Info("Connecting to the database '" + a.Config.DatabaseDriver + "': " + a.Config.RedactedDSN())
 
 	pool, err := dbpkg.Connect(context.Background(), a.Config.DatabaseDriver, a.Config.DSN, a.Config.Debug, a.rawLogger)
 	if err != nil {
@@ -217,11 +228,26 @@ func (a *App) createAdminUser(ctx context.Context, userRepo repository.User) err
 	u.Profile.DisplayName = "Administrator"
 	u.Profile.Local = true
 
-	if err := u.SetPassword("admin"); err != nil {
+	initialPassword := strings.TrimSpace(os.Getenv("WT_ADMIN_PASSWORD"))
+	generated := false
+	if initialPassword == "" {
+		buf := make([]byte, 15)
+		if _, err := rand.Read(buf); err != nil {
+			return err
+		}
+		initialPassword = base64.RawURLEncoding.EncodeToString(buf)
+		generated = true
+	}
+
+	if err := u.SetPassword(initialPassword); err != nil {
 		return err
 	}
 
-	a.logger.Warn("Creating admin user '" + u.Email + "', with password 'admin'")
+	if generated {
+		a.logger.Warn("Created initial admin user with generated one-time password; change it immediately after signing in", "email", u.Email, "password", initialPassword)
+	} else {
+		a.logger.Warn("Created initial admin user using WT_ADMIN_PASSWORD", "email", u.Email)
+	}
 
 	u.ResetDefaults()
 	if a.Config.ActivityPubActive {

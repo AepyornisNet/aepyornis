@@ -20,7 +20,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
-	"github.com/spf13/cast"
 )
 
 type UserController interface {
@@ -35,7 +34,6 @@ type UserController interface {
 	GetRecords(c *echo.Context) error
 	GetRecordsRanking(c *echo.Context) error
 	GetClimbRecordsRanking(c *echo.Context) error
-	GetUserByID(c *echo.Context) error
 	GetUserAvatar(c *echo.Context) error
 }
 
@@ -150,6 +148,9 @@ func (uc *userController) GetTotals(c *echo.Context) error {
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
+		if viewer.ID != targetUser.ID && !viewer.Admin && !targetUser.ActivityPubEnabled() {
+			return renderApiError(c, http.StatusNotFound, repository.ErrNotFound)
+		}
 	} else if viewer.IsAnonymous() {
 		return renderApiError(c, http.StatusForbidden, dto.ErrNotAuthorized)
 	}
@@ -213,6 +214,9 @@ func (uc *userController) GetRecords(c *echo.Context) error {
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
+		if viewer.ID != targetUser.ID && !viewer.Admin && !targetUser.ActivityPubEnabled() {
+			return renderApiError(c, http.StatusNotFound, repository.ErrNotFound)
+		}
 	} else if viewer.IsAnonymous() {
 		return renderApiError(c, http.StatusNotFound, dto.ErrNotAuthorized)
 	}
@@ -268,6 +272,9 @@ func (uc *userController) GetRecordsRanking(c *echo.Context) error {
 		targetUser, err = uc.userRepo.GetByHandle(c.Request().Context(), handle, uc.localHost(c))
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
+		}
+		if viewer.ID != targetUser.ID && !viewer.Admin && !targetUser.ActivityPubEnabled() {
+			return renderApiError(c, http.StatusNotFound, repository.ErrNotFound)
 		}
 	} else if viewer.IsAnonymous() {
 		return renderApiError(c, http.StatusNotFound, dto.ErrNotAuthorized)
@@ -352,6 +359,9 @@ func (uc *userController) GetClimbRecordsRanking(c *echo.Context) error {
 		if err != nil {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
+		if viewer.ID != targetUser.ID && !viewer.Admin && !targetUser.ActivityPubEnabled() {
+			return renderApiError(c, http.StatusNotFound, repository.ErrNotFound)
+		}
 	} else if viewer.IsAnonymous() {
 		return renderApiError(c, http.StatusNotFound, dto.ErrNotAuthorized)
 	}
@@ -374,61 +384,6 @@ func (uc *userController) GetClimbRecordsRanking(c *echo.Context) error {
 		PerPage:    req.PerPage,
 		TotalPages: req.CalculateTotalPages(totalCount),
 		TotalCount: totalCount,
-	}
-
-	return c.JSON(http.StatusOK, resp)
-}
-
-// GetUserByID returns a specific user's workout records
-// @Summary      Get user profile by ID
-// @Tags         user
-// @Security     ApiKeyAuth
-// @Security     ApiKeyQuery
-// @Security     CookieAuth
-// @Param        start  query     string  false  "Start date (YYYY-MM-DD)"
-// @Param        end    query     string  false  "End date (YYYY-MM-DD, inclusive)"
-// @Param        id   path      int  true  "User ID"
-// @Produce      json
-// @Success      200  {object}  dto.Response[[]dto.WorkoutRecordResponse]
-// @Failure      403  {object}  dto.Response[string]
-// @Failure      404  {object}  dto.Response[string]
-// @Router       /{id} [get]
-// TODO: Add more data. This will be used for public profiles.
-func (uc *userController) GetUserByID(c *echo.Context) error {
-	id, err := cast.ToUint64E(c.Param("id"))
-	if err != nil {
-		return renderApiError(c, http.StatusInternalServerError, err)
-	}
-
-	var req dto.DateRangeRequest
-	if err := c.Bind(&req); err != nil {
-		return renderApiError(c, http.StatusBadRequest, err)
-	}
-	if err := c.Validate(&req); err != nil {
-		return renderApiError(c, http.StatusBadRequest, err)
-	}
-
-	u, err := uc.userRepo.GetByID(c.Request().Context(), id)
-	if err != nil {
-		return renderApiError(c, http.StatusInternalServerError, err)
-	}
-
-	if u.IsAnonymous() {
-		return renderApiError(c, http.StatusForbidden, dto.ErrNotAuthorized)
-	}
-
-	startDate, endDate, err := parseDateRange(req.Start, req.End)
-	if err != nil {
-		return renderApiError(c, http.StatusBadRequest, err)
-	}
-
-	records, err := uc.statsRepo.GetAllPersonalRecords(c.Request().Context(), u.Profile.ID, u.Profile.ID, u.Admin, startDate, endDate)
-	if err != nil {
-		return renderApiError(c, http.StatusInternalServerError, err)
-	}
-
-	resp := dto.Response[[]dto.WorkoutRecordResponse]{
-		Results: dto.NewWorkoutRecordsResponse(records),
 	}
 
 	return c.JSON(http.StatusOK, resp)

@@ -2,13 +2,13 @@ package controller
 
 import (
 	"archive/zip"
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
@@ -845,6 +845,10 @@ func (wc *workoutController) DeleteReply(c *echo.Context) error {
 			return renderApiError(c, http.StatusNotFound, err)
 		}
 		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	if reply.StatusType != model.APStatusTypeReply || reply.WorkoutID == nil || *reply.WorkoutID != workout.ID {
+		return renderApiError(c, http.StatusNotFound, repository.ErrNotFound)
 	}
 
 	if (reply.ProfileID == nil || *reply.ProfileID != viewer.Profile.ID) && workout.ProfileID != viewer.Profile.ID && !viewer.Admin {
@@ -1704,12 +1708,12 @@ func (wc *workoutController) DownloadWorkout(c *echo.Context) error {
 		audience = a
 	}
 	if audience == model.WorkoutAudienceOwner && workout.HasFile() {
-		basename := workout.File.Filename
-		if basename == "" {
+		basename := filepath.Base(workout.File.Filename)
+		if basename == "" || basename == "." || basename == "/" {
 			basename = "workout_" + strconv.FormatUint(workout.ID, 10) + ".gpx"
 		}
 
-		c.Response().Header().Set(echo.HeaderContentDisposition, "attachment; filename=\""+basename+"\"")
+		c.Response().Header().Set(echo.HeaderContentDisposition, formatContentDisposition("attachment", basename))
 		return c.Blob(http.StatusOK, "application/binary", workout.File.Content)
 	}
 
@@ -1718,8 +1722,8 @@ func (wc *workoutController) DownloadWorkout(c *echo.Context) error {
 		return renderApiError(c, http.StatusNotFound, errors.New("workout has no file"))
 	}
 
-	basename := activitypub.WorkoutFITFilename(workout)
-	c.Response().Header().Set(echo.HeaderContentDisposition, "attachment; filename=\""+basename+"\"")
+	basename := filepath.Base(activitypub.WorkoutFITFilename(workout))
+	c.Response().Header().Set(echo.HeaderContentDisposition, formatContentDisposition("attachment", basename))
 	return c.Blob(http.StatusOK, activitypub.FitMIMEType, fitBytes)
 }
 
@@ -1756,7 +1760,7 @@ func (wc *workoutController) DownloadWorkoutAttachment(c *echo.Context) error {
 	} else {
 		c.Response().Header().Set("Cache-Control", "private, max-age=3600")
 	}
-	c.Response().Header().Set(echo.HeaderContentDisposition, "inline; filename=\""+attachment.Filename+"\"")
+	c.Response().Header().Set(echo.HeaderContentDisposition, formatContentDisposition("inline", filepath.Base(attachment.Filename)))
 	return c.Blob(http.StatusOK, attachment.ContentType, attachment.Content)
 }
 
@@ -1957,6 +1961,10 @@ func (wc *workoutController) DownloadWorkoutsZip(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
+	if len(req.IDs) > maxWorkoutsZipCount {
+		return renderApiError(c, http.StatusBadRequest, errors.New("too many workouts requested for zip download"))
+	}
+
 	workouts, err := wc.workoutRepo.ListByIDsForProfile(c.Request().Context(), user.Profile.ID, req.IDs, true)
 	if err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
@@ -1966,35 +1974,34 @@ func (wc *workoutController) DownloadWorkoutsZip(c *echo.Context) error {
 		return renderApiError(c, http.StatusNotFound, errors.New("no workouts found"))
 	}
 
-	var buf bytes.Buffer
-	zipWriter := zip.NewWriter(&buf)
+	c.Response().Header().Set(echo.HeaderContentType, "application/zip")
+	c.Response().Header().Set(echo.HeaderContentDisposition, formatContentDisposition("attachment", "workouts.zip"))
+	c.Response().WriteHeader(http.StatusOK)
 
+	zipWriter := zip.NewWriter(c.Response())
 	for _, w := range workouts {
 		if !w.HasFile() {
 			continue
 		}
 
-		filename := w.File.Filename
-		if filename == "" {
+		filename := filepath.Base(w.File.Filename)
+		if filename == "" || filename == "." || filename == "/" {
 			filename = "workout_" + strconv.FormatUint(w.ID, 10) + ".gpx"
 		}
 
 		f, err := zipWriter.Create(filename)
 		if err != nil {
-			return renderApiError(c, http.StatusInternalServerError, err)
+			_ = zipWriter.Close()
+			return err
 		}
 
 		if _, err := f.Write(w.File.Content); err != nil {
-			return renderApiError(c, http.StatusInternalServerError, err)
+			_ = zipWriter.Close()
+			return err
 		}
 	}
 
-	if err := zipWriter.Close(); err != nil {
-		return renderApiError(c, http.StatusInternalServerError, err)
-	}
-
-	c.Response().Header().Set(echo.HeaderContentDisposition, "attachment; filename=\"workouts.zip\"")
-	return c.Blob(http.StatusOK, "application/zip", buf.Bytes())
+	return zipWriter.Close()
 }
 
 // AddEquipmentToWorkouts links multiple equipment items to multiple workouts.
@@ -2055,16 +2062,36 @@ func (wc *workoutController) AddEquipmentToWorkouts(c *echo.Context) error {
 	return c.JSON(http.StatusOK, resp)
 }
 
+const (
+	maxWorkoutUploadBytes = 50 << 20 // 50 MiB
+	maxWorkoutsZipCount   = 500
+)
+
+func formatContentDisposition(disposition, filename string) string {
+	clean := strings.TrimSpace(filepath.Base(filename))
+	if clean == "" || clean == "." || clean == "/" {
+		clean = "download"
+	}
+	formatted := mime.FormatMediaType(disposition, map[string]string{"filename": clean})
+	if formatted == "" {
+		return disposition
+	}
+	return formatted
+}
+
 func uploadedFile(file *multipart.FileHeader) ([]byte, error) {
 	src, err := file.Open()
 	if err != nil {
 		return nil, err
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 
-	content, err := io.ReadAll(src)
+	content, err := io.ReadAll(io.LimitReader(src, maxWorkoutUploadBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(content) > maxWorkoutUploadBytes {
+		return nil, errors.New("uploaded workout file exceeds maximum allowed size")
 	}
 
 	return content, nil

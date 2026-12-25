@@ -1,13 +1,22 @@
 package config
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"log/slog"
+	"net/url"
 	"os"
+	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
-	"github.com/cat-dealer/go-rand/v2"
 	"github.com/spf13/viper"
+)
+
+var (
+	jwtSecretMu   sync.Mutex
+	dsnPasswordRe = regexp.MustCompile(`(?i)(\bpassword\s*=\s*)('([^'\\]|\\.)*'|[^\s]+)`)
 )
 
 type Config struct {
@@ -132,6 +141,10 @@ func (c *Config) Load() error {
 		c.Dev = true
 	}
 
+	// Eagerly resolve the JWT secret at startup so concurrent handlers and
+	// consumers (such as OAuth state signing) never observe an empty key.
+	_ = c.JWTSecret()
+
 	return nil
 }
 
@@ -168,7 +181,37 @@ func (c *Config) SetDSN(logger *slog.Logger) {
 	c.DSN = strings.TrimSpace(string(dsn))
 }
 
+// RedactedDSN returns the database DSN with any embedded password masked for safe logging.
+func (c *Config) RedactedDSN() string {
+	dsn := strings.TrimSpace(c.DSN)
+	if dsn == "" {
+		return ""
+	}
+	if strings.Contains(dsn, "://") {
+		if u, err := url.Parse(dsn); err == nil {
+			if u.User != nil {
+				if _, hasPass := u.User.Password(); hasPass {
+					u.User = url.UserPassword(u.User.Username(), "REDACTED")
+				}
+			}
+			return u.String()
+		}
+	}
+	return dsnPasswordRe.ReplaceAllString(dsn, "${1}REDACTED")
+}
+
+func generateCryptoSecret(numBytes int) string {
+	buf := make([]byte, numBytes)
+	if _, err := rand.Read(buf); err != nil {
+		panic("crypto/rand failed: " + err.Error())
+	}
+	return base64.RawURLEncoding.EncodeToString(buf)
+}
+
 func (c *Config) JWTSecret() []byte {
+	jwtSecretMu.Lock()
+	defer jwtSecretMu.Unlock()
+
 	if c.JWTEncryptionKey != "" {
 		return []byte(c.JWTEncryptionKey)
 	}
@@ -176,12 +219,15 @@ func (c *Config) JWTSecret() []byte {
 	if c.JWTEncryptionKeyFile != "" {
 		key, err := os.ReadFile(c.JWTEncryptionKeyFile)
 		if err == nil {
-			c.JWTEncryptionKey = strings.TrimSpace(string(key))
-			return []byte(c.JWTEncryptionKey)
+			trimmed := strings.TrimSpace(string(key))
+			if trimmed != "" {
+				c.JWTEncryptionKey = trimmed
+				return []byte(c.JWTEncryptionKey)
+			}
 		}
 	}
 
-	c.JWTEncryptionKey = rand.String(32, rand.GetAlphaNumericPool())
+	c.JWTEncryptionKey = generateCryptoSecret(32)
 
 	return []byte(c.JWTEncryptionKey)
 }

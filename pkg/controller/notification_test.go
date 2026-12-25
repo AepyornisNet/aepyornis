@@ -88,6 +88,11 @@ func TestUpdateConfig_Validation(t *testing.T) {
 	})
 
 	t.Run("Valid webpush subscription upserts settings and subscription", func(t *testing.T) {
+		ctrl := nc.(*notificationController)
+		origValidator := ctrl.validateWebpushURL
+		ctrl.validateWebpushURL = func(context.Context, string) error { return nil }
+		t.Cleanup(func() { ctrl.validateWebpushURL = origValidator })
+
 		body := dto.UserNotificationSettingsData{
 			MethodSettings: `{"endpoint":"https://push.example/sub1","keys":{"auth":"a1","p256dh":"p1"}}`,
 			FollowRequest:  true,

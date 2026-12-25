@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
@@ -59,7 +59,7 @@ func NewFediverseAuthService(injector do.Injector) (FediverseAuthService, error)
 	return &fediverseAuthService{
 		cfg:         do.MustInvoke[*config.Config](injector),
 		sessionRepo: do.MustInvoke[repository.AuthSession](injector),
-		httpClient:  &http.Client{Timeout: 15 * time.Second},
+		httpClient:  activitypub.NewHTTPClient(false, "Aepyornis/1.0").StandardClient(),
 	}, nil
 }
 
@@ -202,7 +202,35 @@ func validatePublicHost(host string) error {
 }
 
 func isPrivateOrLoopback(ip net.IP) bool {
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()
+	return activitypub.IsBlockedIP(ip)
+}
+
+func (s *fediverseAuthService) validateMetadataEndpoint(instanceBaseURL, rawEndpoint string) (string, bool) {
+	trimmed := strings.TrimSpace(rawEndpoint)
+	if trimmed == "" {
+		return "", false
+	}
+	baseURL, err := url.Parse(instanceBaseURL)
+	if err != nil || baseURL.Host == "" {
+		return "", false
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Host == "" {
+		return "", false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "https" && !(s.allowLocal && scheme == "http") {
+		return "", false
+	}
+	if !strings.EqualFold(u.Host, baseURL.Host) {
+		return "", false
+	}
+	if !s.allowLocal {
+		if err := validatePublicHost(strings.ToLower(u.Hostname())); err != nil {
+			return "", false
+		}
+	}
+	return u.String(), true
 }
 
 func (s *fediverseAuthService) discoverOAuthMetadata(ctx context.Context, instanceBaseURL string) fediverseOAuthMetadata {
@@ -235,14 +263,14 @@ func (s *fediverseAuthService) discoverOAuthMetadata(ctx context.Context, instan
 		return meta
 	}
 
-	if doc.AuthorizationEndpoint != "" {
-		meta.AuthURL = doc.AuthorizationEndpoint
+	if valid, ok := s.validateMetadataEndpoint(instanceBaseURL, doc.AuthorizationEndpoint); ok {
+		meta.AuthURL = valid
 	}
-	if doc.TokenEndpoint != "" {
-		meta.TokenURL = doc.TokenEndpoint
+	if valid, ok := s.validateMetadataEndpoint(instanceBaseURL, doc.TokenEndpoint); ok {
+		meta.TokenURL = valid
 	}
-	if doc.RegistrationEndpoint != "" {
-		meta.RegistrationEndpoint = doc.RegistrationEndpoint
+	if valid, ok := s.validateMetadataEndpoint(instanceBaseURL, doc.RegistrationEndpoint); ok {
+		meta.RegistrationEndpoint = valid
 	}
 	return meta
 }

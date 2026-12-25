@@ -2,6 +2,8 @@ package controller
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,7 +20,6 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/alexedwards/scs/v2"
-	gorand "github.com/cat-dealer/go-rand/v2"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"golang.org/x/oauth2"
@@ -101,13 +102,11 @@ func (ac *authController) SignIn(c *echo.Context) error {
 		return renderApiError(c, http.StatusUnauthorized, ErrLoginFailed)
 	}
 
-	pair, err := ac.issueWebSession(c, storedUser)
-	if err != nil {
+	if err := ac.issueWebSession(c, storedUser); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
 	userResp := dto.NewUserProfileResponse(storedUser)
-	userResp.Token = pair.AccessToken
 
 	return c.JSON(http.StatusOK, dto.Response[dto.UserProfileResponse]{
 		Results: userResp,
@@ -242,6 +241,9 @@ func (ac *authController) Register(c *echo.Context) error {
 	}
 
 	if err := ac.userRepo.Create(c.Request().Context(), u); err != nil {
+		if errors.Is(err, repository.ErrConflict) {
+			return renderApiError(c, http.StatusConflict, errors.New("account could not be created with the provided details"))
+		}
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
@@ -430,7 +432,7 @@ func (ac *authController) FediverseCallback(c *echo.Context) error {
 		if !existingUser.IsActive() {
 			return c.Redirect(http.StatusFound, ac.loginErrorRedirect("Your account is not active yet"))
 		}
-		if _, err := ac.issueWebSession(c, existingUser); err != nil {
+		if err := ac.issueWebSession(c, existingUser); err != nil {
 			return c.Redirect(http.StatusFound, ac.loginErrorRedirect("Failed to create session"))
 		}
 		return c.Redirect(http.StatusFound, returnURL)
@@ -452,7 +454,7 @@ func (ac *authController) FediverseCallback(c *echo.Context) error {
 	}
 
 	if newUser.Active {
-		if _, err := ac.issueWebSession(c, newUser); err != nil {
+		if err := ac.issueWebSession(c, newUser); err != nil {
 			return c.Redirect(http.StatusFound, ac.loginErrorRedirect("Failed to create session"))
 		}
 		return c.Redirect(http.StatusFound, returnURL)
@@ -575,7 +577,9 @@ func (ac *authController) uniqueUsername(ctx context.Context, base string) strin
 		return clean
 	}
 	for range 5 {
-		candidate := clean + "_" + strings.ToLower(gorand.String(4, gorand.GetAlphaNumericPool()))
+		buf := make([]byte, 2)
+		_, _ = rand.Read(buf)
+		candidate := clean + "_" + hex.EncodeToString(buf)
 		if _, err := ac.userRepo.GetByUsername(ctx, candidate); err != nil {
 			return candidate
 		}
@@ -583,7 +587,7 @@ func (ac *authController) uniqueUsername(ctx context.Context, base string) strin
 	return clean + "_" + strconv.FormatInt(time.Now().Unix(), 10)
 }
 
-func (ac *authController) issueWebSession(c *echo.Context, user *model.User) (*service.SessionTokenPair, error) {
+func (ac *authController) issueWebSession(c *echo.Context, user *model.User) error {
 	pair, err := ac.tokenService.CreateSessionAndTokens(c.Request().Context(), user, service.CreateSessionOptions{
 		ClientName: "Web Browser",
 		UserAgent:  c.Request().UserAgent(),
@@ -591,13 +595,13 @@ func (ac *authController) issueWebSession(c *echo.Context, user *model.User) (*s
 		Scope:      "read write",
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	ac.setAuthCookies(c, pair)
 	ac.sessionManager.Put(c.Request().Context(), "user_id", user.ID)
 
-	return pair, nil
+	return nil
 }
 
 func (ac *authController) setAuthCookies(c *echo.Context, pair *service.SessionTokenPair) {
@@ -684,7 +688,11 @@ func (ac *authController) loginErrorRedirect(msg string) string {
 
 func sanitizeReturnURL(raw, fallback string) string {
 	raw = strings.TrimSpace(raw)
-	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
+	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || strings.ContainsAny(raw, "\\\r\n\t") {
+		return fallback
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme != "" || parsed.Host != "" || !strings.HasPrefix(parsed.Path, "/") || strings.HasPrefix(parsed.Path, "//") {
 		return fallback
 	}
 	return raw

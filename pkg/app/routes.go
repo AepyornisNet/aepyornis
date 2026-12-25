@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,12 +28,80 @@ import (
 	session "github.com/IMilja/echo-scs-session"
 )
 
+const (
+	defaultBodyLimitBytes = 2 << 20  // 2 MiB for standard JSON/API requests
+	uploadBodyLimitBytes  = 55 << 20 // 55 MiB for workout/route/image multipart uploads
+	inboxBodyLimitBytes   = 1 << 20  // 1 MiB for ActivityPub inboxes and webhooks
+	defaultCSPHeader      = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https:; " +
+		"worker-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+	permissionsPolicyValue = "camera=(), microphone=(), geolocation=()"
+)
+
 func (a *App) WebRoot() string {
 	root := path.Join("/", a.Config.WebRoot)
 	return strings.TrimSuffix(root, "/")
 }
 
-func newEcho(logger *slog.Logger) *echo.Echo {
+func isUploadPath(p string) bool {
+	return strings.HasSuffix(p, "/api/v2/workouts") ||
+		strings.HasSuffix(p, "/api/v2/route-segments") ||
+		strings.HasSuffix(p, "/api/v2/profile/avatar") ||
+		strings.Contains(p, "/api/v2/workouts/") && strings.HasSuffix(p, "/attachments")
+}
+
+func isInboxOrWebhookPath(p string) bool {
+	return strings.HasSuffix(p, "/ap/inbox") ||
+		strings.HasSuffix(p, "/inbox") && strings.Contains(p, "/ap/users/") ||
+		strings.Contains(p, "/api/v2/webhooks/")
+}
+
+func bodyLimitMiddleware() echo.MiddlewareFunc {
+	defaultLimit := middleware.BodyLimit(defaultBodyLimitBytes)
+	uploadLimit := middleware.BodyLimit(uploadBodyLimitBytes)
+	inboxLimit := middleware.BodyLimit(inboxBodyLimitBytes)
+
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			p := c.Request().URL.Path
+			switch {
+			case isUploadPath(p):
+				return uploadLimit(next)(c)
+			case isInboxOrWebhookPath(p):
+				return inboxLimit(next)(c)
+			default:
+				return defaultLimit(next)(c)
+			}
+		}
+	}
+}
+
+func (a *App) csrfProtectionMiddleware() echo.MiddlewareFunc {
+	cop := http.NewCrossOriginProtection()
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			// Skip CSRF checks for non-cookie API clients authenticating via header or query key.
+			if c.Request().Header.Get("Authorization") != "" || c.Request().URL.Query().Get("api-key") != "" {
+				return next(c)
+			}
+			if err := cop.Check(c.Request()); err != nil {
+				return a.renderAPIV2Error(c, http.StatusForbidden, errors.New("cross-origin request blocked"))
+			}
+			return next(c)
+		}
+	}
+}
+
+func newRateLimiter(rps float64, burst int) echo.MiddlewareFunc {
+	store := middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
+		Rate:      rps,
+		Burst:     burst,
+		ExpiresIn: 3 * time.Minute,
+	})
+	return middleware.RateLimiter(store)
+}
+
+func newEcho(logger *slog.Logger, dev bool) *echo.Echo {
 	e := echo.New()
 	e.Validator = validator.New()
 
@@ -44,15 +113,15 @@ func newEcho(logger *slog.Logger) *echo.Echo {
 		LogLatency:       true,
 		LogHost:          true,
 		LogMethod:        true,
-		LogURI:           true,
 		LogRequestID:     true,
 		LogStatus:        true,
 		LogContentLength: true,
 		LogResponseSize:  true,
 		LogValuesFunc: func(c *echo.Context, v middleware.RequestLoggerValues) error {
+			// Log URL path without query string to avoid leaking api-key, OAuth code, or state tokens.
 			attrs := []slog.Attr{
 				slog.String("method", v.Method),
-				slog.String("uri", v.URI),
+				slog.String("path", c.Request().URL.Path),
 				slog.Int("status", v.Status),
 				slog.Duration("latency", v.Latency),
 				slog.String("host", v.Host),
@@ -67,24 +136,39 @@ func newEcho(logger *slog.Logger) *echo.Echo {
 		},
 	}))
 	e.Use(middleware.Recover())
-	e.Use(middleware.Secure())
-	e.Use(middleware.CORS("*"))
+	secureCfg := middleware.SecureConfig{
+		XSSProtection:         "1; mode=block",
+		ContentTypeNosniff:    "nosniff",
+		XFrameOptions:         "SAMEORIGIN",
+		ReferrerPolicy:        "strict-origin-when-cross-origin",
+		ContentSecurityPolicy: defaultCSPHeader,
+	}
+	if !dev {
+		secureCfg.HSTSMaxAge = 31536000
+	}
+	e.Use(middleware.SecureWithConfig(secureCfg))
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			c.Response().Header().Set("Permissions-Policy", permissionsPolicyValue)
+			return next(c)
+		}
+	})
+	e.Use(bodyLimitMiddleware())
 	e.Use(middleware.Gzip())
 	e.Pre(middleware.RemoveTrailingSlash())
-	e.Pre(middleware.MethodOverrideWithConfig(middleware.MethodOverrideConfig{
-		Getter: middleware.MethodFromHeader(echo.HeaderXHTTPMethodOverride),
-	}))
 
 	return e
 }
 
 func (a *App) ConfigureWebserver() error {
-	e := newEcho(a.rawLogger)
+	e := newEcho(a.rawLogger, a.Config.Dev)
 	e.HTTPErrorHandler = echo.DefaultHTTPErrorHandler(a.Config.Debug)
 
 	a.sessionManager = scs.New()
 	a.sessionManager.Cookie.Path = "/"
 	a.sessionManager.Cookie.HttpOnly = true
+	a.sessionManager.Cookie.Secure = !a.Config.Dev
+	a.sessionManager.Cookie.SameSite = http.SameSiteLaxMode
 	a.sessionManager.Lifetime = 24 * time.Hour
 
 	a.sessionStore = dbpkg.NewSCSSessionStore(a.pool, a.logger.With("module", "session"))
@@ -136,6 +220,11 @@ func (a *App) ValidateAdminMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 			return a.renderAPIV2Error(ctx, http.StatusForbidden, dto.ErrNotAuthorized)
 		}
 
+		if isOAuth, _ := ctx.Get("auth_is_oauth").(bool); isOAuth {
+			log.Warn("OAuth client token attempted to access admin endpoint")
+			return a.renderAPIV2Error(ctx, http.StatusForbidden, dto.ErrNotAuthorized)
+		}
+
 		return next(ctx)
 	}
 }
@@ -146,6 +235,15 @@ func (a *App) ValidateAuthenticatedUserMiddleware(next echo.HandlerFunc) echo.Ha
 		if u.IsAnonymous() || !u.IsActive() {
 			log.Warn("User is not found")
 			return a.renderAPIV2Error(ctx, http.StatusUnauthorized, dto.ErrNotAuthorized)
+		}
+
+		method := ctx.Request().Method
+		if method != http.MethodGet && method != http.MethodHead && method != http.MethodOptions {
+			if scope, ok := ctx.Get("auth_scope").(string); ok && strings.TrimSpace(scope) != "" {
+				if !slices.Contains(strings.Fields(scope), "write") {
+					return a.renderAPIV2Error(ctx, http.StatusForbidden, errors.New("insufficient token scope: write permission required"))
+				}
+			}
 		}
 
 		return next(ctx)
@@ -190,6 +288,7 @@ func (a *App) apiV2Routes(e *echo.Group, sessionMiddleware echo.MiddlewareFunc) 
 	}))
 
 	apiGroup := e.Group("/api/v2")
+	apiGroup.Use(a.csrfProtectionMiddleware())
 	apiGroup.Use(a.ValidateCookieAuthMiddleware)
 
 	apiGroup.Use(middleware.KeyAuthWithConfig(middleware.KeyAuthConfig{

@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -14,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/config"
@@ -23,7 +25,6 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/worker"
 	"github.com/alexedwards/scs/v2"
-	gorand "github.com/cat-dealer/go-rand/v2"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/vgarvardt/gue/v6"
@@ -34,6 +35,11 @@ const (
 	hammerheadAPIBaseURL           = "https://api.hammerhead.io/v1/api"
 	hammerheadAuthBaseURL          = "https://api.hammerhead.io/v1/auth"
 	hammerheadMobileReturnDeepLink = "aepyornis://hammerhead"
+	hammerheadOAuthStateTTL        = 10 * time.Minute
+	maxHammerheadUsedNonces        = 10000
+	maxHammerheadWebhookBytes      = 1 << 20   // 1 MiB
+	maxHammerheadTokenBytes        = 256 << 10 // 256 KiB
+	maxHammerheadActivityBytes     = 50 << 20  // 50 MiB
 )
 
 var ErrHammerheadNotConfigured = errors.New("hammerhead oauth is not configured")
@@ -55,6 +61,9 @@ type hammerheadController struct {
 	userRepo       repository.User
 	workerClient   *gue.Client
 	workoutSvc     service.WorkoutService
+
+	nonceMu    sync.Mutex
+	usedNonces map[string]time.Time
 }
 
 type hammerheadTokenResponse struct {
@@ -94,6 +103,7 @@ func NewHammerheadController(injector do.Injector) HammerheadController {
 		httpClient: &http.Client{
 			Timeout: 30 * time.Second,
 		},
+		usedNonces: make(map[string]time.Time),
 	}
 }
 
@@ -200,11 +210,64 @@ func (hc *hammerheadController) Callback(c *echo.Context) error {
 	return hc.redirectToAppsPage(c, statePayload.ReturnTo, status)
 }
 
+func (hc *hammerheadController) oauthStateKey() ([]byte, error) {
+	if hc.cfg == nil {
+		return nil, errors.New("hammerhead config missing")
+	}
+	secret := hc.cfg.JWTSecret()
+	if len(secret) == 0 {
+		return nil, errors.New("empty oauth state signing secret")
+	}
+	h := sha256.New()
+	_, _ = h.Write([]byte("hammerhead-oauth-state:"))
+	_, _ = h.Write(secret)
+	return h.Sum(nil), nil
+}
+
+func (hc *hammerheadController) consumeNonce(nonce string, expiresAt time.Time) error {
+	if strings.TrimSpace(nonce) == "" {
+		return errors.New("missing state nonce")
+	}
+	now := time.Now().UTC()
+	hc.nonceMu.Lock()
+	defer hc.nonceMu.Unlock()
+
+	if hc.usedNonces == nil {
+		hc.usedNonces = make(map[string]time.Time)
+	}
+	if exp, seen := hc.usedNonces[nonce]; seen && now.Before(exp) {
+		return errors.New("state nonce already consumed")
+	}
+	if len(hc.usedNonces) >= maxHammerheadUsedNonces {
+		for k, exp := range hc.usedNonces {
+			if !now.Before(exp) {
+				delete(hc.usedNonces, k)
+			}
+		}
+		for len(hc.usedNonces) >= maxHammerheadUsedNonces {
+			for k := range hc.usedNonces {
+				delete(hc.usedNonces, k)
+				break
+			}
+		}
+	}
+	hc.usedNonces[nonce] = expiresAt
+	return nil
+}
+
 func (hc *hammerheadController) signOAuthState(userID uint64, returnTo string) (string, error) {
+	key, err := hc.oauthStateKey()
+	if err != nil {
+		return "", err
+	}
+	nonceBytes := make([]byte, 16)
+	if _, err := rand.Read(nonceBytes); err != nil {
+		return "", err
+	}
 	payload := hammerheadOAuthStatePayload{
 		UserID:    userID,
-		ExpiresAt: time.Now().UTC().Add(10 * time.Minute).Unix(),
-		Nonce:     gorand.String(16, gorand.GetAlphaNumericPool()),
+		ExpiresAt: time.Now().UTC().Add(hammerheadOAuthStateTTL).Unix(),
+		Nonce:     base64.RawURLEncoding.EncodeToString(nonceBytes),
 		ReturnTo:  returnTo,
 	}
 	raw, err := json.Marshal(payload)
@@ -212,19 +275,23 @@ func (hc *hammerheadController) signOAuthState(userID uint64, returnTo string) (
 		return "", err
 	}
 	encoded := base64.RawURLEncoding.EncodeToString(raw)
-	mac := hmac.New(sha256.New, []byte(hc.cfg.JWTEncryptionKey))
+	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(encoded))
 	sig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	return encoded + "." + sig, nil
 }
 
 func (hc *hammerheadController) verifyOAuthState(state string) (*hammerheadOAuthStatePayload, error) {
+	key, err := hc.oauthStateKey()
+	if err != nil {
+		return nil, err
+	}
 	parts := strings.Split(state, ".")
 	if len(parts) != 2 {
 		return nil, errors.New("invalid state format")
 	}
 	encoded, sig := parts[0], parts[1]
-	mac := hmac.New(sha256.New, []byte(hc.cfg.JWTEncryptionKey))
+	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(encoded))
 	expectedSig := mac.Sum(nil)
 	gotSig, err := base64.RawURLEncoding.DecodeString(sig)
@@ -239,8 +306,12 @@ func (hc *hammerheadController) verifyOAuthState(state string) (*hammerheadOAuth
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil, err
 	}
-	if payload.UserID == 0 || time.Now().UTC().Unix() > payload.ExpiresAt {
+	expiresAt := time.Unix(payload.ExpiresAt, 0).UTC()
+	if payload.UserID == 0 || time.Now().UTC().After(expiresAt) {
 		return nil, errors.New("state expired")
+	}
+	if err := hc.consumeNonce(payload.Nonce, expiresAt); err != nil {
+		return nil, err
 	}
 	return &payload, nil
 }
@@ -307,9 +378,12 @@ func (hc *hammerheadController) Disconnect(c *echo.Context) error {
 }
 
 func (hc *hammerheadController) Webhook(c *echo.Context) error {
-	payloadRaw, err := io.ReadAll(c.Request().Body)
+	payloadRaw, err := io.ReadAll(io.LimitReader(c.Request().Body, maxHammerheadWebhookBytes+1))
 	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
+	}
+	if len(payloadRaw) > maxHammerheadWebhookBytes {
+		return renderApiError(c, http.StatusRequestEntityTooLarge, errors.New("webhook payload too large"))
 	}
 
 	if !hc.validWebhookSignature(payloadRaw, c.Request().Header.Get("X-Hmac-Signature")) {
@@ -443,9 +517,12 @@ func (hc *hammerheadController) requestToken(ctx context.Context, values url.Val
 	}
 	defer resp.Body.Close()
 
-	respBody, err := io.ReadAll(resp.Body)
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, maxHammerheadTokenBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(respBody) > maxHammerheadTokenBytes {
+		return nil, errors.New("token response too large")
 	}
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
@@ -495,9 +572,12 @@ func (hc *hammerheadController) fetchActivityFile(ctx context.Context, accessTok
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxHammerheadActivityBytes+1))
 	if err != nil {
 		return nil, resp.StatusCode, err
+	}
+	if len(body) > maxHammerheadActivityBytes {
+		return nil, resp.StatusCode, errors.New("activity file exceeds maximum size")
 	}
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {

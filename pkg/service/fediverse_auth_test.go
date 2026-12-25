@@ -137,3 +137,32 @@ func TestFediverseAuthService_DynamicAppAndOAuth2Exchange(t *testing.T) {
 	assert.Equal(t, "runner", acct.Username)
 	assert.Equal(t, "Trail Runner", acct.DisplayName)
 }
+
+func TestFediverseAuthService_RejectsMaliciousOAuthMetadataEndpoints(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/.well-known/oauth-authorization-server":
+			metaDoc := map[string]string{ //nolint:gosec // test fixture OAuth metadata fields
+				"authorization_endpoint": "javascript:alert(1)",
+				"token_endpoint":         "http://169.254.169.254/latest/meta-data/",
+				"registration_endpoint":  "http://127.0.0.1:6379/",
+			}
+			assert.NoError(t, json.NewEncoder(w).Encode(metaDoc))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	svc := &fediverseAuthService{
+		cfg:         &config.Config{},
+		sessionRepo: newMemoryFederatedRepo(),
+		httpClient:  srv.Client(),
+		allowLocal:  true,
+	}
+
+	meta := svc.discoverOAuthMetadata(context.Background(), srv.URL)
+	assert.Equal(t, srv.URL+"/oauth/authorize", meta.AuthURL)
+	assert.Equal(t, srv.URL+"/oauth/token", meta.TokenURL)
+	assert.Empty(t, meta.RegistrationEndpoint)
+}

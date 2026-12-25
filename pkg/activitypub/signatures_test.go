@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/dadrus/httpsig"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -218,4 +219,65 @@ func TestNonceStore_ReplayAndBoundedEviction(t *testing.T) {
 		require.NoError(t, store.CheckAndStore(fmt.Sprintf("n-%d", i), now))
 	}
 	assert.LessOrEqual(t, len(store.entries), MaxNonceEntries)
+}
+
+func TestSignatures_RFC9421RequiresCoveredComponents(t *testing.T) {
+	priv, _ := generateRSAPair(t, 2048)
+	actorURL := "https://remote.example/ap/users/alice"
+	keyID := actorURL + "#main-key"
+	resolver := &stubKeyResolver{
+		keysByID: map[string]crypto.PublicKey{keyID: &priv.PublicKey},
+		profile:  &model.Profile{URL: &actorURL},
+	}
+
+	body := []byte(`{"type":"Create"}`)
+	sum := sha256.Sum256(body)
+	digestHdr := "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
+
+	// Signature that covers NO request components must be rejected even with a valid Content-Digest header.
+	weakSigner, err := httpsig.NewSigner(
+		httpsig.Key{Algorithm: httpsig.RsaPkcs1v15Sha256, Material: priv},
+		httpsig.WithKeyID(keyID),
+		httpsig.WithComponents(),
+	)
+	require.NoError(t, err)
+
+	req := httptest.NewRequest(http.MethodPost, "https://local.example/ap/inbox", bytes.NewReader(body))
+	req.Host = "local.example"
+	req.Header.Set("Content-Digest", digestHdr)
+	sigHeaders, err := weakSigner.Sign(httpsig.MessageFromRequest(req))
+	require.NoError(t, err)
+	for k, vals := range sigHeaders {
+		req.Header.Del(k)
+		for _, v := range vals {
+			req.Header.Add(k, v)
+		}
+	}
+
+	_, err = VerifyRequest(req, resolver, NewNonceStore())
+	require.ErrorIs(t, err, ErrInvalidSignature)
+
+	// Signature covering @method, @authority, @path, and content-digest must succeed.
+	strongSigner, err := httpsig.NewSigner(
+		httpsig.Key{Algorithm: httpsig.RsaPkcs1v15Sha256, Material: priv},
+		httpsig.WithKeyID(keyID),
+		httpsig.WithComponents(`"@method"`, `"@authority"`, `"@path"`, `"content-digest"`),
+	)
+	require.NoError(t, err)
+
+	req2 := httptest.NewRequest(http.MethodPost, "https://local.example/ap/inbox", bytes.NewReader(body))
+	req2.Host = "local.example"
+	req2.Header.Set("Content-Digest", digestHdr)
+	sigHeaders2, err := strongSigner.Sign(httpsig.MessageFromRequest(req2))
+	require.NoError(t, err)
+	for k, vals := range sigHeaders2 {
+		req2.Header.Del(k)
+		for _, v := range vals {
+			req2.Header.Add(k, v)
+		}
+	}
+
+	actor, err := VerifyRequest(req2, resolver, NewNonceStore())
+	require.NoError(t, err)
+	assert.Equal(t, actorURL, actor.ActorIRI)
 }

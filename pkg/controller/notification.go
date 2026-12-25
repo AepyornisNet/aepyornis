@@ -1,12 +1,14 @@
 package controller
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
 	"strings"
 
+	"github.com/AepyornisNet/aepyornis/pkg/activitypub"
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
@@ -27,14 +29,19 @@ type NotificationController interface {
 }
 
 type notificationController struct {
-	notificationRepo repository.Notification
-	cfg              *config.Config
+	notificationRepo   repository.Notification
+	cfg                *config.Config
+	validateWebpushURL func(ctx context.Context, rawURL string) error
 }
 
 func NewNotificationController(injector do.Injector) NotificationController {
 	return &notificationController{
 		notificationRepo: do.MustInvoke[repository.Notification](injector),
 		cfg:              do.MustInvoke[*config.Config](injector),
+		validateWebpushURL: func(ctx context.Context, rawURL string) error {
+			_, err := activitypub.ValidatePublicURL(ctx, rawURL, false, true)
+			return err
+		},
 	}
 }
 
@@ -158,6 +165,9 @@ func (nc *notificationController) UpdateConfig(c *echo.Context) error {
 			if strings.TrimSpace(sub.Endpoint) == "" || strings.TrimSpace(sub.Keys.Auth) == "" || strings.TrimSpace(sub.Keys.P256dh) == "" {
 				return renderApiError(c, http.StatusBadRequest, errors.New("webpush subscription must contain endpoint, auth, and p256dh keys"))
 			}
+			if err := nc.validateWebpushURL(ctx, sub.Endpoint); err != nil {
+				return renderApiError(c, http.StatusBadRequest, errors.New("invalid or disallowed webpush endpoint URL"))
+			}
 			if err := nc.notificationRepo.UpsertWebpushSubscription(ctx, &model.UserWebpushSubscription{
 				UserID:    user.ID,
 				Endpoint:  sub.Endpoint,
@@ -258,9 +268,14 @@ func (nc *notificationController) SubscribeWebpush(c *echo.Context) error {
 		userAgent = c.Request().UserAgent()
 	}
 
+	endpoint := strings.TrimSpace(payload.Endpoint)
+	if err := nc.validateWebpushURL(c.Request().Context(), endpoint); err != nil {
+		return renderApiError(c, http.StatusBadRequest, errors.New("invalid or disallowed webpush endpoint URL"))
+	}
+
 	sub := model.UserWebpushSubscription{
 		UserID:    user.ID,
-		Endpoint:  strings.TrimSpace(payload.Endpoint),
+		Endpoint:  endpoint,
 		P256dh:    strings.TrimSpace(payload.Keys.P256dh),
 		Auth:      strings.TrimSpace(payload.Keys.Auth),
 		UserAgent: userAgent,

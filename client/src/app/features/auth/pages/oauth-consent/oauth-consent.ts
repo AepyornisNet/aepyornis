@@ -55,7 +55,15 @@ export class OAuthConsent implements OnInit {
       this.loading.set(true);
       this.api.getOAuthClientInfo(clientId).subscribe({
         next: (res) => {
-          this.clientInfo.set(res.results);
+          const client = res.results;
+          const allowedUris = client?.redirect_uris ?? [];
+          if (!allowedUris.includes(redirectUri) || !this.isSafeRedirectUri(redirectUri)) {
+            this.clientInfo.set(null);
+            this.errorMessage.set(_('Invalid or unregistered redirect URI.'));
+            this.loading.set(false);
+            return;
+          }
+          this.clientInfo.set(client);
           this.loading.set(false);
         },
         error: () => {
@@ -85,7 +93,7 @@ export class OAuthConsent implements OnInit {
       })
       .subscribe({
         next: (res) => {
-          if (res?.results?.redirect_to) {
+          if (res?.results?.redirect_to && this.isSafeRedirectUri(res.results.redirect_to)) {
             window.location.assign(res.results.redirect_to);
             return;
           }
@@ -101,11 +109,39 @@ export class OAuthConsent implements OnInit {
 
   public onDeny(): void {
     const uri = this.redirectUri();
-    if (!uri) {
+    const allowedUris = this.clientInfo()?.redirect_uris ?? [];
+    if (!uri || !allowedUris.includes(uri) || !this.isSafeRedirectUri(uri)) {
+      this.errorMessage.set(_('Invalid or unregistered redirect URI.'));
       return;
     }
     const sep = uri.includes('?') ? '&' : '?';
     const stateParam = this.state() ? `&state=${encodeURIComponent(this.state())}` : '';
     window.location.assign(`${uri}${sep}error=access_denied${stateParam}`);
+  }
+
+  private isSafeRedirectUri(raw: string): boolean {
+    const trimmed = raw.trim();
+    if (!trimmed || /[\s]/.test(trimmed)) {
+      return false;
+    }
+    try {
+      const parsed = new URL(trimmed);
+      const scheme = parsed.protocol.toLowerCase();
+      if (
+        scheme === 'javascript:' ||
+        scheme === 'data:' ||
+        scheme === 'vbscript:' ||
+        scheme === 'file:'
+      ) {
+        return false;
+      }
+      if (scheme === 'http:') {
+        const host = parsed.hostname.toLowerCase();
+        return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 }

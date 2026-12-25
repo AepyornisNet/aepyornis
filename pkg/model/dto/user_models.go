@@ -44,7 +44,6 @@ type UserProfileResponse struct {
 	UpdatedAt                 time.Time              `json:"updated_at"`
 	Profile                   *ProfileSettings       `json:"profile,omitempty"`
 	Identities                []UserIdentityResponse `json:"identities,omitempty"`
-	Token                     string                 `json:"token,omitempty"`
 }
 
 // TODO: Remove duplicate fields between UserProfileResponse and ProfileSettings
