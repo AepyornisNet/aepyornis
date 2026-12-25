@@ -219,11 +219,6 @@ export const routes: Routes = [
               ),
           },
           {
-            path: 'actions',
-            loadComponent: () =>
-              import('./features/profile/pages/actions/actions').then((m) => m.ProfileActionsPage),
-          },
-          {
             path: 'apps',
             loadComponent: () =>
               import('./features/profile/pages/apps/apps').then((m) => m.ProfileAppsPage),

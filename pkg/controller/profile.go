@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -18,11 +17,9 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/version"
-	"github.com/AepyornisNet/aepyornis/pkg/worker"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
-	"github.com/vgarvardt/gue/v6"
 )
 
 type ProfileController interface {
@@ -43,7 +40,6 @@ type ProfileController interface {
 	ListBlocks(c *echo.Context) error
 	CreateBlock(c *echo.Context) error
 	DeleteBlock(c *echo.Context) error
-	RefreshWorkouts(c *echo.Context) error
 	UpdateVersion(c *echo.Context) error
 	ApplyMetricPreferences(c *echo.Context) error
 }
@@ -57,8 +53,6 @@ type profileController struct {
 	followerRepo repository.Follower
 	workoutRepo  repository.Workout
 	modRepo      repository.APModeration
-	logger       *slog.Logger
-	client       *gue.Client
 	actorService service.ActivityPubActorService
 	deliverySvc  service.ActivityPubDeliveryService
 	apProfileSvc service.ActivityPubProfileService
@@ -76,8 +70,6 @@ func NewProfileController(injector do.Injector) ProfileController {
 		followerRepo: do.MustInvoke[repository.Follower](injector),
 		workoutRepo:  do.MustInvoke[repository.Workout](injector),
 		modRepo:      modRepo,
-		logger:       do.MustInvoke[*slog.Logger](injector),
-		client:       do.MustInvoke[*gue.Client](injector),
 		actorService: do.MustInvoke[service.ActivityPubActorService](injector),
 		deliverySvc:  deliverySvc,
 		apProfileSvc: apProfileSvc,
@@ -951,70 +943,6 @@ func slicePaginatedFollowers(items []model.Follower, limit, offset int) []model.
 		end = len(items)
 	}
 	return items[offset:end]
-}
-
-// RefreshWorkouts marks all workouts for refresh
-// @Summary      Refresh all workouts
-// @Tags         profile
-// @Security     ApiKeyAuth
-// @Security     ApiKeyQuery
-// @Security     CookieAuth
-// @Produce      json
-// @Success      200  {object}  dto.Response[map[string]string]
-// @Failure      500  {object}  dto.Response[string]
-// @Router       /profile/refresh-workouts [post]
-func (pc *profileController) RefreshWorkouts(c *echo.Context) error {
-	ctx := c.Request().Context()
-	user := currentUser(c)
-
-	workouts, err := pc.workoutRepo.ListByProfileID(ctx, user.Profile.ID)
-	if err != nil {
-		return renderApiError(c, http.StatusInternalServerError, err)
-	}
-
-	workoutIDs := make([]uint64, 0, len(workouts))
-	for _, w := range workouts {
-		workoutIDs = append(workoutIDs, w.ID)
-	}
-
-	if err := pc.profileRepo.MarkWorkoutsDirty(ctx, user.Profile.ID); err != nil {
-		return renderApiError(c, http.StatusInternalServerError, err)
-	}
-
-	enqueued := 0
-	failed := 0
-	for _, workoutID := range workoutIDs {
-		if err := worker.EnqueueWorkoutUpdate(c.Request().Context(), pc.client, workoutID); err != nil {
-			failed++
-			pc.logger.Error("Failed to enqueue workout update", "workout_id", workoutID, "error", err)
-			continue
-		}
-
-		enqueued++
-	}
-
-	if len(workoutIDs) > 0 && failed == len(workoutIDs) {
-		return renderApiError(c, http.StatusInternalServerError, errors.New("failed to enqueue workout refresh jobs"))
-	}
-
-	var message string
-	switch {
-	case len(workoutIDs) == 0:
-		message = "No workouts found"
-	case failed > 0:
-		message = "All workouts marked for refresh; some workouts could not be scheduled"
-	default:
-		message = "Workouts will be refreshed soon"
-	}
-
-	resp := dto.Response[map[string]string]{
-		Results: map[string]string{
-			"message": message,
-			"count":   strconv.Itoa(enqueued),
-		},
-	}
-
-	return c.JSON(http.StatusOK, resp)
 }
 
 // UpdateVersion updates the user's last known app version

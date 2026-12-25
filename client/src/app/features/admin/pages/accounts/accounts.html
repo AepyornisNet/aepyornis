@@ -4,6 +4,12 @@
   </div>
 }
 
+@if (successMessage()) {
+  <div class="alert alert-success" role="alert">
+    {{ successMessage() }}
+  </div>
+}
+
 @if (loading()) {
   <div class="app-state-center">
     <div class="spinner-border text-primary" role="status">
@@ -190,6 +196,15 @@
               </td>
               <td class="text-end">
                 <div class="app-actions-bar justify-content-end">
+                  <button
+                    class="app-btn app-btn-secondary app-btn-sm app-btn-icon"
+                    type="button"
+                    [disabled]="refreshingUserId() === user.id || (user.workouts_count ?? 0) === 0"
+                    [title]="'Refresh workouts' | translate"
+                    (click)="refreshUserWorkouts(user)"
+                  >
+                    <app-icon name="refresh" size="14" />
+                  </button>
                   <a
                     class="app-btn app-btn-secondary app-btn-sm app-btn-icon"
                     [routerLink]="['/admin/users', user.id, 'edit']"

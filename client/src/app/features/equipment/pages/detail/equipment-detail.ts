@@ -152,8 +152,4 @@ export class EquipmentDetail implements OnInit {
       this.activeModalRef?.dismiss();
     }
   }
-
-  public goBack(): void {
-    this.router.navigate(['/equipment']);
-  }
 }

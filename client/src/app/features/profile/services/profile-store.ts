@@ -421,36 +421,6 @@ export class ProfileStore {
     }
   }
 
-  public async refreshWorkouts(): Promise<void> {
-    if (
-      !confirm(
-        this.translate.instant(
-          'Are you sure you want to refresh all your workouts? This may take several minutes.',
-        ),
-      )
-    ) {
-      return;
-    }
-
-    this.error.set(null);
-    this.successMessage.set(null);
-
-    try {
-      const response = await firstValueFrom(this.api.refreshWorkouts());
-      if (response?.results) {
-        this.successMessage.set(
-          response.results.message ?? this.translate.instant('Workouts refreshed'),
-        );
-      }
-    } catch (err) {
-      this.error.set(
-        this.translate.instant('Failed to refresh workouts: {{message}}', {
-          message: this.errorMessage(err),
-        }),
-      );
-    }
-  }
-
   public async enableActivityPub(): Promise<void> {
     if (!confirm(this.translate.instant('Enable ActivityPub for your account?'))) {
       return;

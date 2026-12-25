@@ -19,12 +19,6 @@
             </h1>
           </div>
         </div>
-        <div class="app-hero-controls">
-          <a class="app-btn app-btn-secondary" routerLink="/admin/accounts">
-            <app-icon name="back" size="14" />
-            <span>{{ 'Cancel' | translate }}</span>
-          </a>
-        </div>
       </div>
     </div>
   </section>
@@ -165,6 +159,15 @@
             } @else {
               <span>{{ 'Update user' | translate }}</span>
             }
+          </button>
+          <button
+            class="app-btn app-btn-secondary"
+            type="button"
+            [disabled]="refreshingWorkouts()"
+            (click)="refreshUserWorkouts()"
+          >
+            <app-icon name="refresh" size="14" />
+            <span>{{ 'Refresh workouts' | translate }}</span>
           </button>
           <button
             class="app-btn app-btn-danger"

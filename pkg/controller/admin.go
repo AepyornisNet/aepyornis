@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,9 +17,11 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/AepyornisNet/aepyornis/pkg/service"
 	"github.com/AepyornisNet/aepyornis/pkg/version"
+	"github.com/AepyornisNet/aepyornis/pkg/worker"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
+	"github.com/vgarvardt/gue/v6"
 )
 
 type AdminController interface {
@@ -30,6 +33,8 @@ type AdminController interface {
 	RotateUserAPKey(c *echo.Context) error
 	DeleteUser(c *echo.Context) error
 	RevokeUserSessions(c *echo.Context) error
+	RefreshUserWorkouts(c *echo.Context) error
+	RefreshAllWorkouts(c *echo.Context) error
 	GetOAuthClients(c *echo.Context) error
 	DeleteOAuthClient(c *echo.Context) error
 	CleanupFailedJobs(c *echo.Context) error
@@ -47,17 +52,23 @@ type adminController struct {
 	sessionRepo        repository.AuthSession
 	userRepo           repository.User
 	profileRepo        repository.Profile
+	workoutRepo        repository.Workout
 	followerRepo       repository.Follower
 	deliveryRepo       repository.APStatusDelivery
 	deliverySvc        service.ActivityPubDeliveryService
+	gueClient          *gue.Client
+	logger             *slog.Logger
 	version            *version.Version
 }
 
 func NewAdminController(injector do.Injector, resetConfiguration func(ctx context.Context) error) AdminController {
 	profileRepo, _ := do.Invoke[repository.Profile](injector)
+	workoutRepo, _ := do.Invoke[repository.Workout](injector)
 	followerRepo, _ := do.Invoke[repository.Follower](injector)
 	deliveryRepo, _ := do.Invoke[repository.APStatusDelivery](injector)
 	deliverySvc, _ := do.Invoke[service.ActivityPubDeliveryService](injector)
+	gueClient, _ := do.Invoke[*gue.Client](injector)
+	logger, _ := do.Invoke[*slog.Logger](injector)
 	return &adminController{
 		cfg:                do.MustInvoke[*config.Config](injector),
 		resetConfiguration: resetConfiguration,
@@ -66,9 +77,12 @@ func NewAdminController(injector do.Injector, resetConfiguration func(ctx contex
 		sessionRepo:        do.MustInvoke[repository.AuthSession](injector),
 		userRepo:           do.MustInvoke[repository.User](injector),
 		profileRepo:        profileRepo,
+		workoutRepo:        workoutRepo,
 		followerRepo:       followerRepo,
 		deliveryRepo:       deliveryRepo,
 		deliverySvc:        deliverySvc,
+		gueClient:          gueClient,
+		logger:             logger,
 		version:            do.MustInvoke[*version.Version](injector),
 	}
 }
@@ -517,6 +531,99 @@ func (ac *adminController) LogoutAllUsers(c *echo.Context) error {
 
 	return c.JSON(http.StatusOK, dto.Response[map[string]int64]{
 		Results: map[string]int64{"revoked_sessions": revoked},
+	})
+}
+
+// RefreshUserWorkouts marks and schedules all workouts for a specific user for refresh (admin only).
+func (ac *adminController) RefreshUserWorkouts(c *echo.Context) error {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	ctx := c.Request().Context()
+	user, err := ac.userRepo.GetByID(ctx, id)
+	if err != nil {
+		return renderApiError(c, http.StatusNotFound, err)
+	}
+
+	if ac.workoutRepo == nil || ac.profileRepo == nil || ac.gueClient == nil {
+		return renderApiError(c, http.StatusInternalServerError, errors.New("workout refresh dependencies not configured"))
+	}
+
+	workouts, err := ac.workoutRepo.ListByProfileID(ctx, user.Profile.ID)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	workoutIDs := make([]uint64, 0, len(workouts))
+	for _, w := range workouts {
+		workoutIDs = append(workoutIDs, w.ID)
+	}
+
+	if err := ac.profileRepo.MarkWorkoutsDirty(ctx, user.Profile.ID); err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	return ac.enqueueAndRespondWorkoutRefresh(c, workoutIDs)
+}
+
+// RefreshAllWorkouts marks and schedules every workout across all users for refresh (admin only).
+func (ac *adminController) RefreshAllWorkouts(c *echo.Context) error {
+	if ac.workoutRepo == nil || ac.gueClient == nil {
+		return renderApiError(c, http.StatusInternalServerError, errors.New("workout refresh dependencies not configured"))
+	}
+
+	ctx := c.Request().Context()
+	workoutIDs, err := ac.workoutRepo.ListAllIDs(ctx)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	for _, workoutID := range workoutIDs {
+		if err := ac.workoutRepo.SetDirty(ctx, workoutID, true); err != nil {
+			return renderApiError(c, http.StatusInternalServerError, err)
+		}
+	}
+
+	return ac.enqueueAndRespondWorkoutRefresh(c, workoutIDs)
+}
+
+func (ac *adminController) enqueueAndRespondWorkoutRefresh(c *echo.Context, workoutIDs []uint64) error {
+	ctx := c.Request().Context()
+	enqueued := 0
+	failed := 0
+
+	for _, workoutID := range workoutIDs {
+		if err := worker.EnqueueWorkoutUpdate(ctx, ac.gueClient, workoutID); err != nil {
+			failed++
+			if ac.logger != nil {
+				ac.logger.Error("Failed to enqueue workout update", "workout_id", workoutID, "error", err)
+			}
+			continue
+		}
+		enqueued++
+	}
+
+	if len(workoutIDs) > 0 && failed == len(workoutIDs) {
+		return renderApiError(c, http.StatusInternalServerError, errors.New("failed to enqueue workout refresh jobs"))
+	}
+
+	var message string
+	switch {
+	case len(workoutIDs) == 0:
+		message = "No workouts found"
+	case failed > 0:
+		message = "All workouts marked for refresh; some workouts could not be scheduled"
+	default:
+		message = "Workouts will be refreshed soon"
+	}
+
+	return c.JSON(http.StatusOK, dto.Response[map[string]string]{
+		Results: map[string]string{
+			"message": message,
+			"count":   strconv.Itoa(enqueued),
+		},
 	})
 }
 

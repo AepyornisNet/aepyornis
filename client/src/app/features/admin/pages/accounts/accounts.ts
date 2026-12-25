@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { Api } from '../../../../core/services/api';
@@ -29,12 +29,15 @@ export class AdminAccounts implements OnInit {
   private api = inject(Api);
   private route = inject(ActivatedRoute);
   private userService = inject(User);
+  private translate = inject(TranslateService);
 
   public readonly users = signal<UserProfile[]>([]);
   public readonly loading = signal(true);
   public readonly error = signal<string | null>(null);
+  public readonly successMessage = signal<string | null>(null);
   public readonly deleteConfirm = signal<number | null>(null);
   public readonly togglingUserId = signal<number | null>(null);
+  public readonly refreshingUserId = signal<number | null>(null);
 
   public readonly searchQuery = signal('');
   public readonly statusFilter = signal<AccountFilter>('all');
@@ -190,6 +193,41 @@ export class AdminAccounts implements OnInit {
         'Failed to delete user: ' + (err instanceof Error ? err.message : String(err)),
       );
       this.deleteConfirm.set(null);
+    }
+  }
+
+  public async refreshUserWorkouts(user: UserProfile): Promise<void> {
+    if (
+      !confirm(
+        this.translate.instant('Refresh all workouts for {{username}}?', {
+          username: user.username,
+        }),
+      )
+    ) {
+      return;
+    }
+
+    this.refreshingUserId.set(user.id);
+    this.error.set(null);
+    this.successMessage.set(null);
+
+    try {
+      const response = await firstValueFrom(this.api.refreshAdminUserWorkouts(user.id));
+      const count = response?.results?.count ?? '0';
+      this.successMessage.set(
+        this.translate.instant('Scheduled workout refresh for {{username}} ({{count}} workouts)', {
+          username: user.username,
+          count,
+        }),
+      );
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to refresh workouts: {{message}}', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    } finally {
+      this.refreshingUserId.set(null);
     }
   }
 }
