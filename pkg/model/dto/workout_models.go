@@ -103,6 +103,8 @@ type WorkoutLapResponse struct {
 	MaxHeartRate        float64   `json:"max_heart_rate"`
 	AveragePower        float64   `json:"average_power"`
 	MaxPower            float64   `json:"max_power"`
+	WorkoutStepIndex    *uint16   `json:"workout_step_index,omitempty"`
+	Intensity           string    `json:"intensity,omitempty"`
 }
 
 type WorkoutBreakdownResponse struct {
@@ -196,6 +198,7 @@ type WorkoutDetailResponse struct {
 	IntervalBests       []WorkoutIntervalRecordResponse `json:"interval_bests,omitempty"`
 	IntervalPowerBests  []WorkoutIntervalRecordResponse `json:"interval_power_bests,omitempty"`
 	Laps                []WorkoutLapResponse            `json:"laps,omitempty"`
+	PlannedWorkout      *PlannedWorkoutResponse         `json:"planned_workout,omitempty"`
 }
 
 // WorkoutEventResponse represents parsed workout event data.
@@ -546,6 +549,10 @@ func NewWorkoutDetailResponse(
 		wr.Laps = NewWorkoutLapResponses(w.Laps)
 	}
 
+	if w.PlannedWorkout != nil {
+		wr.PlannedWorkout = NewPlannedWorkoutResponse(w, zm)
+	}
+
 	if len(records) > 0 {
 		wr.IntervalBests = make([]WorkoutIntervalRecordResponse, len(records))
 		for i, r := range records {
@@ -622,6 +629,8 @@ func NewWorkoutLapResponses(laps []model.WorkoutLap) []WorkoutLapResponse {
 			MaxHeartRate:        stats.MaxHeartRate,
 			AveragePower:        stats.AveragePower,
 			MaxPower:            stats.MaxPower,
+			WorkoutStepIndex:    lap.WorkoutStepIndex,
+			Intensity:           lap.Intensity,
 		}
 	}
 

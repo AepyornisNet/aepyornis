@@ -52,6 +52,7 @@ func parseFit(filename string, content []byte) ([]*model.Workout, error) {
 	}
 
 	_, totalDistance2D, _ := model.WorkoutTotalsFromRecords(records)
+	plannedWorkout := parsePlannedWorkout(act)
 
 	workouts := make([]*model.Workout, 0, len(act.Sessions))
 
@@ -110,6 +111,7 @@ func parseFit(filename string, content []byte) ([]*model.Workout, error) {
 		}
 
 		w.Laps = append([]model.WorkoutLap(nil), laps...)
+		w.PlannedWorkout = plannedWorkout.Clone()
 		setContentAndName(w, filename, "fit", content)
 
 		w.ProcessRawRecords()

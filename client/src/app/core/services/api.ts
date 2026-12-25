@@ -465,7 +465,10 @@ export class Api {
     return this.http.get<APIResponse<Like[]>>(`${this.baseUrl}/workouts/${workoutId}/likes`);
   }
 
-  public createReply(workoutId: number, content: string): Observable<APIResponse<WorkoutReply>> {
+  public createReply(
+    workoutId: number | string,
+    content: string,
+  ): Observable<APIResponse<WorkoutReply>> {
     return this.http.post<APIResponse<WorkoutReply>>(
       `${this.baseUrl}/workouts/${workoutId}/replies`,
       { content },
@@ -473,7 +476,7 @@ export class Api {
   }
 
   public updateReply(
-    workoutId: number,
+    workoutId: number | string,
     replyId: number,
     content: string,
   ): Observable<APIResponse<WorkoutReply>> {
@@ -483,7 +486,7 @@ export class Api {
     );
   }
 
-  public deleteReply(workoutId: number, replyId: number): Observable<void> {
+  public deleteReply(workoutId: number | string, replyId: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/workouts/${workoutId}/replies/${replyId}`);
   }
 

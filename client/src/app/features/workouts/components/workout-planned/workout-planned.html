@@ -1,0 +1,174 @@
+<div class="workout-planned">
+  <div class="planned-header">
+    <div class="min-w-0">
+      @if (plannedWorkout().name) {
+        <h3 class="planned-title mb-0">{{ plannedWorkout().name }}</h3>
+      }
+      @if (plannedWorkout().description) {
+        <p class="text-body-secondary small mb-0 mt-1">{{ plannedWorkout().description }}</p>
+      }
+    </div>
+
+    @if (plannedWorkout().compliance; as compliance) {
+      <div class="planned-summary">
+        <div class="planned-summary-score">
+          <span class="planned-score-value app-tabular">
+            {{ compliance.in_target_percent.toFixed(0) }}%
+          </span>
+          <span class="planned-score-label">{{ 'in target' | translate }}</span>
+        </div>
+
+        <div
+          class="compliance-bar compliance-bar-lg"
+          role="img"
+          [attr.aria-label]="
+            compliance.below_target_percent.toFixed(0) +
+            '% below, ' +
+            compliance.in_target_percent.toFixed(0) +
+            '% in target, ' +
+            compliance.above_target_percent.toFixed(0) +
+            '% above'
+          "
+        >
+          @if (compliance.below_target_percent > 0) {
+            <span
+              class="compliance-seg seg-below"
+              [style.width.%]="compliance.below_target_percent"
+            ></span>
+          }
+          @if (compliance.in_target_percent > 0) {
+            <span
+              class="compliance-seg seg-in"
+              [style.width.%]="compliance.in_target_percent"
+            ></span>
+          }
+          @if (compliance.above_target_percent > 0) {
+            <span
+              class="compliance-seg seg-above"
+              [style.width.%]="compliance.above_target_percent"
+            ></span>
+          }
+        </div>
+
+        <div class="compliance-legend">
+          <span class="legend-item">
+            <span class="legend-dot seg-below"></span>
+            <span>{{ 'Below' | translate }} {{ compliance.below_target_percent.toFixed(0) }}%</span>
+          </span>
+          <span class="legend-item">
+            <span class="legend-dot seg-in"></span>
+            <span
+              >{{ 'In target' | translate }} {{ compliance.in_target_percent.toFixed(0) }}%</span
+            >
+          </span>
+          <span class="legend-item">
+            <span class="legend-dot seg-above"></span>
+            <span>{{ 'Above' | translate }} {{ compliance.above_target_percent.toFixed(0) }}%</span>
+          </span>
+        </div>
+      </div>
+    }
+  </div>
+
+  <div class="table-responsive mt-3">
+    <table class="app-table planned-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>{{ 'Step' | translate }}</th>
+          <th class="text-end">{{ 'Planned' | translate }}</th>
+          <th class="text-end">{{ 'Actual' | translate }}</th>
+          <th class="text-end">{{ 'Target' | translate }}</th>
+          <th class="text-end">{{ 'Actual avg' | translate }}</th>
+          <th class="text-end">{{ 'In target' | translate }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (step of plannedWorkout().steps; track step.index; let idx = $index) {
+          <tr
+            class="planned-step-row"
+            [class.is-clickable]="isSelectable(step)"
+            [class.table-active]="selectedStepIndex() === idx"
+            (click)="selectStep(step, idx)"
+          >
+            <td class="text-body-secondary font-monospace">{{ step.index }}</td>
+            <td>
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="fw-medium">{{ stepTitle(step) }}</span>
+                @if (step.intensity && step.name) {
+                  <span class="intensity-badge" [class]="intensityClass(step.intensity)">
+                    {{ intensityLabel(step.intensity) }}
+                  </span>
+                }
+              </div>
+              @if (step.notes) {
+                <div class="small text-body-secondary">{{ step.notes }}</div>
+              }
+            </td>
+            <td class="text-end font-monospace text-nowrap">
+              @if (isFiniteNumber(step.planned_duration)) {
+                {{ step.planned_duration | formatDuration }}
+              } @else if (isFiniteNumber(step.planned_distance)) {
+                {{ step.planned_distance | formatDistance }}
+              } @else {
+                <span class="text-body-secondary">{{ 'Open' | translate }}</span>
+              }
+            </td>
+            <td class="text-end font-monospace text-nowrap">
+              @if (step.actual_duration > 0) {
+                {{ step.actual_duration | formatDuration }}
+              } @else if (step.actual_distance > 0) {
+                {{ step.actual_distance | formatDistance }}
+              } @else {
+                -
+              }
+            </td>
+            <td class="text-end font-monospace text-nowrap">
+              {{ formatTarget(step.target) }}
+            </td>
+            <td class="text-end font-monospace text-nowrap">
+              @if (isFiniteNumber(step.actual_average)) {
+                <span class="actual-avg-badge" [class]="statusBadgeClass(step.status)">
+                  {{ formatActualValue(step) }}
+                </span>
+              } @else {
+                <span class="text-body-secondary">-</span>
+              }
+            </td>
+            <td class="text-end">
+              @if (isFiniteNumber(step.in_target_percent)) {
+                <div class="step-compliance-cell">
+                  <div class="compliance-bar compliance-bar-sm">
+                    @if ((step.below_target_percent ?? 0) > 0) {
+                      <span
+                        class="compliance-seg seg-below"
+                        [style.width.%]="step.below_target_percent"
+                      ></span>
+                    }
+                    @if (step.in_target_percent > 0) {
+                      <span
+                        class="compliance-seg seg-in"
+                        [style.width.%]="step.in_target_percent"
+                      ></span>
+                    }
+                    @if ((step.above_target_percent ?? 0) > 0) {
+                      <span
+                        class="compliance-seg seg-above"
+                        [style.width.%]="step.above_target_percent"
+                      ></span>
+                    }
+                  </div>
+                  <span class="font-monospace small step-compliance-pct">
+                    {{ step.in_target_percent.toFixed(0) }}%
+                  </span>
+                </div>
+              } @else {
+                <span class="text-body-secondary small">{{ statusLabel(step.status) }}</span>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

@@ -5,6 +5,7 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/muktihari/fit/profile/filedef"
+	"github.com/muktihari/fit/profile/typedef"
 )
 
 // parseLaps extracts workout laps from FIT activity lap messages.
@@ -41,12 +42,24 @@ func parseLaps(act *filedef.Activity) []model.WorkoutLap {
 			avgSpeedNoPause = totalDistance / movingDuration.Seconds()
 		}
 
+		var wktStepIdx *uint16
+		if lap.WktStepIndex != typedef.MessageIndexInvalid {
+			v := uint16(lap.WktStepIndex)
+			wktStepIdx = &v
+		}
+		intensity := ""
+		if lap.Intensity != typedef.IntensityInvalid {
+			intensity = lap.Intensity.String()
+		}
+
 		laps = append(laps, model.WorkoutLap{
-			Start:         lapStart,
-			Stop:          lapStop,
-			TotalDistance: totalDistance,
-			TotalDuration: elapsed,
-			PauseDuration: pause,
+			Start:            lapStart,
+			Stop:             lapStop,
+			TotalDistance:    totalDistance,
+			TotalDuration:    elapsed,
+			PauseDuration:    pause,
+			WorkoutStepIndex: wktStepIdx,
+			Intensity:        intensity,
 			Stats: &model.WorkoutStats{
 				MinElevation:        fitEnhancedOrRawUint32(lap.EnhancedMinAltitude, lap.EnhancedMinAltitudeScaled, lap.MinAltitude, lap.MinAltitudeScaled),
 				MaxElevation:        fitEnhancedOrRawUint32(lap.EnhancedMaxAltitude, lap.EnhancedMaxAltitudeScaled, lap.MaxAltitude, lap.MaxAltitudeScaled),

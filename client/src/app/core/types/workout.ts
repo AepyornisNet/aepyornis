@@ -78,7 +78,64 @@ export type WorkoutDetail = {
   interval_bests?: WorkoutIntervalRecord[];
   interval_power_bests?: WorkoutIntervalRecord[];
   laps?: WorkoutLap[];
+  planned_workout?: PlannedWorkout;
 } & Workout;
+
+export type PlannedWorkout = {
+  name?: string;
+  description?: string;
+  sport?: string;
+  sub_sport?: string;
+  ftp?: number;
+  max_heart_rate?: number;
+  threshold_heart_rate?: number;
+  compliance?: PlannedWorkoutCompliance;
+  steps: PlannedWorkoutStepExecution[];
+};
+
+export type PlannedWorkoutCompliance = {
+  in_target_percent: number;
+  below_target_percent: number;
+  above_target_percent: number;
+  total_targeted_duration: number;
+  targeted_steps_count: number;
+  completed_steps_count: number;
+};
+
+export type PlannedWorkoutTarget = {
+  type: string;
+  unit?: string;
+  zone?: number;
+  low?: number | null;
+  high?: number | null;
+  resolved_low?: number | null;
+  resolved_high?: number | null;
+  resolved_unit?: string;
+};
+
+export type PlannedWorkoutStepExecution = {
+  index: number;
+  step_index: number;
+  name?: string;
+  notes?: string;
+  intensity?: string;
+  duration_type: string;
+  planned_duration?: number | null;
+  planned_distance?: number | null;
+  target?: PlannedWorkoutTarget;
+  secondary_target?: PlannedWorkoutTarget;
+  start_index?: number | null;
+  end_index?: number | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  actual_duration: number;
+  actual_distance: number;
+  actual_average?: number | null;
+  status: 'in_target' | 'below' | 'above' | 'open' | 'skipped';
+  in_target_percent?: number | null;
+  below_target_percent?: number | null;
+  above_target_percent?: number | null;
+};
 
 export type MapData = {
   center: MapCenter;
@@ -139,6 +196,8 @@ export type WorkoutLap = {
   max_heart_rate: number;
   average_power: number;
   max_power: number;
+  workout_step_index?: number;
+  intensity?: string;
 };
 
 export type WorkoutBreakdownItem = {

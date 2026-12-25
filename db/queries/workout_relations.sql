@@ -98,9 +98,9 @@ WHERE workout_id = $1;
 
 -- name: InsertWorkoutLap :exec
 INSERT INTO workout_laps (
-    workout_id, sort_order, stats_id, start, stop, total_distance, total_duration, pause_duration
+    workout_id, sort_order, stats_id, start, stop, total_distance, total_duration, pause_duration, workout_step_index, intensity
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 );
 
 -- name: ListWorkoutLapsByWorkoutID :many

@@ -96,6 +96,11 @@ export class WorkoutDetailDataService {
     return w?.interval_power_bests && w.interval_power_bests.length > 0;
   });
 
+  public readonly hasPlannedWorkout = computed(() => {
+    const pw = this.workout()?.planned_workout;
+    return Boolean(pw && pw.steps && pw.steps.length > 0);
+  });
+
   public readonly extraMetrics = computed(() => {
     return this.recordsExtraMetrics();
   });

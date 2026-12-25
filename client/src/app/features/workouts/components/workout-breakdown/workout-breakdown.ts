@@ -42,7 +42,7 @@ export class WorkoutBreakdownComponent {
 
   public readonly speedLabel = getSpeedLabel;
   public readonly workout = this.dataService.workout()!;
-  public readonly workoutId = input<number | undefined>();
+  public readonly workoutId = input<number | string | undefined>();
   public readonly totalDistance = input<number | undefined>();
   public readonly extraMetrics = input<string[]>([]);
 

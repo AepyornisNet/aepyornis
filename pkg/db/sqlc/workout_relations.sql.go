@@ -671,21 +671,23 @@ func (q *Queries) InsertWorkoutEvent(ctx context.Context, arg InsertWorkoutEvent
 
 const insertWorkoutLap = `-- name: InsertWorkoutLap :exec
 INSERT INTO workout_laps (
-    workout_id, sort_order, stats_id, start, stop, total_distance, total_duration, pause_duration
+    workout_id, sort_order, stats_id, start, stop, total_distance, total_duration, pause_duration, workout_step_index, intensity
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
 `
 
 type InsertWorkoutLapParams struct {
-	WorkoutID     int64
-	SortOrder     int64
-	StatsID       *int64
-	Start         *time.Time
-	Stop          *time.Time
-	TotalDistance *float64
-	TotalDuration *int64
-	PauseDuration *int64
+	WorkoutID        int64
+	SortOrder        int64
+	StatsID          *int64
+	Start            *time.Time
+	Stop             *time.Time
+	TotalDistance    *float64
+	TotalDuration    *int64
+	PauseDuration    *int64
+	WorkoutStepIndex *int16
+	Intensity        *string
 }
 
 func (q *Queries) InsertWorkoutLap(ctx context.Context, arg InsertWorkoutLapParams) error {
@@ -698,6 +700,8 @@ func (q *Queries) InsertWorkoutLap(ctx context.Context, arg InsertWorkoutLapPara
 		arg.TotalDistance,
 		arg.TotalDuration,
 		arg.PauseDuration,
+		arg.WorkoutStepIndex,
+		arg.Intensity,
 	)
 	return err
 }
@@ -978,7 +982,7 @@ func (q *Queries) ListWorkoutEventsByWorkoutID(ctx context.Context, workoutID in
 }
 
 const listWorkoutLapsByWorkoutID = `-- name: ListWorkoutLapsByWorkoutID :many
-SELECT workout_id, sort_order, stats_id, start, stop, total_distance, total_duration, pause_duration FROM workout_laps
+SELECT workout_id, sort_order, stats_id, start, stop, total_distance, total_duration, pause_duration, workout_step_index, intensity FROM workout_laps
 WHERE workout_id = $1
 ORDER BY sort_order ASC
 `
@@ -1001,6 +1005,8 @@ func (q *Queries) ListWorkoutLapsByWorkoutID(ctx context.Context, workoutID int6
 			&i.TotalDistance,
 			&i.TotalDuration,
 			&i.PauseDuration,
+			&i.WorkoutStepIndex,
+			&i.Intensity,
 		); err != nil {
 			return nil, err
 		}

@@ -26,7 +26,7 @@ import { AppIcon } from '../../../../core/components/app-icon/app-icon';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class WorkoutCommentsComponent {
-  public readonly workoutId = input.required<number>();
+  public readonly workoutId = input.required<number | string>();
 
   private api = inject(Api);
   private user = inject(User);
@@ -71,7 +71,7 @@ export class WorkoutCommentsComponent {
   public constructor() {
     effect(() => {
       const workoutId = this.workoutId();
-      if (workoutId > 0) {
+      if (workoutId) {
         void this.loadReplies(true);
       }
     });
