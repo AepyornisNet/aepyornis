@@ -100,18 +100,6 @@ func (a *App) ConfigureWebserver() error {
 	a.injector = newInjector(a.pool, a.Config, &a.Version, a.sessionManager, a.logger, gc)
 
 	sessionMiddleware := session.LoadAndSave(a.sessionManager)
-	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
-		wrapped := sessionMiddleware(next)
-		return func(c *echo.Context) error {
-			p := c.Request().URL.Path
-			if strings.HasPrefix(p, "/.well-known/") || strings.HasPrefix(p, "/nodeinfo/") ||
-				strings.Contains(p, "/ap/") || strings.HasPrefix(p, "/api/v1/trail/") ||
-				strings.HasPrefix(p, "/api/v1/activitypub/") || strings.HasPrefix(p, "/api/v1/files/trails/") {
-				return next(c)
-			}
-			return wrapped(c)
-		}
-	})
 	e.Use(func(handlerFunc echo.HandlerFunc) echo.HandlerFunc {
 		return func(context *echo.Context) error {
 			a.setContext(context)
@@ -125,7 +113,7 @@ func (a *App) ConfigureWebserver() error {
 	publicGroup.GET("/health", func(c *echo.Context) error {
 		return c.String(http.StatusOK, "OK")
 	})
-	a.apiV2Routes(publicGroup)
+	a.apiV2Routes(publicGroup, sessionMiddleware)
 	a.registerActivityPubController(publicGroup)
 
 	publicGroup.GET("/*", a.serveClientAppHandler)
@@ -177,7 +165,7 @@ func (a *App) ValidateAuthenticatedUserMiddleware(next echo.HandlerFunc) echo.Ha
 // @securityDefinitions.apikey CookieAuth
 // @in header
 // @name Cookie
-func (a *App) apiV2Routes(e *echo.Group) {
+func (a *App) apiV2Routes(e *echo.Group, sessionMiddleware echo.MiddlewareFunc) {
 	// Public routes
 	apiGroupPublic := e.Group("/api/v2")
 	apiGroupPublic.GET("/app-info", a.apiV2AppInfoHandler)
@@ -220,7 +208,7 @@ func (a *App) apiV2Routes(e *echo.Group) {
 
 	apiGroup.Use(a.ValidateAuthenticatedUserMiddleware)
 
-	a.registerAuthController(apiGroupPublic, apiGroup)
+	a.registerAuthController(apiGroupPublic, apiGroup, sessionMiddleware)
 	a.registerOAuthController(e, apiGroup)
 	a.registerUserController(apiGroupPublic, apiGroupOptional, apiGroup)
 	a.registerNotificationController(apiGroup)

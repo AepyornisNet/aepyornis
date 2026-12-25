@@ -6,7 +6,6 @@ import (
 
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
-	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,7 +17,6 @@ func TestActivityPubActorService_ActorURLForLocalProfile(t *testing.T) {
 		Host:    "https://local.example",
 		WebRoot: "root",
 	}}})
-	do.ProvideValue(injector, echo.New())
 
 	svc, err := NewActivityPubActorService(injector)
 	require.NoError(t, err)
@@ -31,7 +29,6 @@ func TestActivityPubActorService_ActorURLForLocalProfile(t *testing.T) {
 func TestActivityPubActorService_ActorURLForRemoteProfile(t *testing.T) {
 	injector := do.New(Package)
 	do.ProvideValue(injector, &config.Config{})
-	do.ProvideValue(injector, echo.New())
 
 	svc, err := NewActivityPubActorService(injector)
 	require.NoError(t, err)
@@ -47,7 +44,6 @@ func TestActivityPubActorService_SendFollowAcceptSkipsLocalFollowers(t *testing.
 	do.ProvideValue(injector, &config.Config{Config: model.Config{EnvConfig: model.EnvConfig{
 		Host: "https://local.example",
 	}}})
-	do.ProvideValue(injector, echo.New())
 
 	svc, err := NewActivityPubActorService(injector)
 	require.NoError(t, err)

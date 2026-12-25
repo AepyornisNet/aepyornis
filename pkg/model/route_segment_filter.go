@@ -2,8 +2,6 @@ package model
 
 import (
 	"strings"
-
-	"github.com/labstack/echo/v5"
 )
 
 // RouteSegmentFilters holds query parameters for filtering and ordering route segments.
@@ -27,17 +25,6 @@ type RouteSegmentFilters struct {
 	MaxLat           *float64               `query:"max_lat"`
 	MaxLng           *float64               `query:"max_lng"`
 	Zoom             *float64               `query:"zoom"`
-}
-
-// GetRouteSegmentFilters binds and normalizes route segment query filters from an Echo context.
-func GetRouteSegmentFilters(c *echo.Context) (*RouteSegmentFilters, error) {
-	filters := RouteSegmentFilters{}
-	if err := c.Bind(&filters); err != nil {
-		return nil, err
-	}
-
-	filters.Normalize()
-	return &filters, nil
 }
 
 // Normalize trims and applies default ordering values.

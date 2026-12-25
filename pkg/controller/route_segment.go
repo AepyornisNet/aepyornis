@@ -144,7 +144,7 @@ func (rc *routeSegmentController) GetRouteSegments(c *echo.Context) error {
 	}
 	pagination.SetDefaults()
 
-	filters, err := model.GetRouteSegmentFilters(c)
+	filters, err := bindRouteSegmentFilters(c)
 	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
@@ -221,7 +221,7 @@ func (rc *routeSegmentController) GetRouteSegments(c *echo.Context) error {
 func (rc *routeSegmentController) GetRouteSegmentsMap(c *echo.Context) error {
 	user := currentUser(c)
 
-	filters, err := model.GetRouteSegmentFilters(c)
+	filters, err := bindRouteSegmentFilters(c)
 	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
