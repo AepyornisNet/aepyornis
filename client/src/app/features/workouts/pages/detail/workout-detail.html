@@ -279,7 +279,10 @@
             <ul #statistics="ngbNav" class="nav app-segmented-nav mb-3" ngbNav>
               @if (dataService.hasTimeChartData()) {
                 <li ngbNavItem [destroyOnHide]="false">
-                  <button ngbNavLink>{{ 'Time chart' | translate }}</button>
+                  <button class="d-inline-flex align-items-center gap-2" ngbNavLink>
+                    <app-icon name="duration" size="14" />
+                    <span>{{ 'Time chart' | translate }}</span>
+                  </button>
                   <ng-template ngbNavContent>
                     <div class="wd-chart-container">
                       <app-workout-chart
@@ -293,7 +296,10 @@
               }
               @if (dataService.hasDistanceChartData()) {
                 <li ngbNavItem [destroyOnHide]="false">
-                  <button ngbNavLink>{{ 'Distance chart' | translate }}</button>
+                  <button class="d-inline-flex align-items-center gap-2" ngbNavLink>
+                    <app-icon name="distance" size="14" />
+                    <span>{{ 'Distance chart' | translate }}</span>
+                  </button>
                   <ng-template ngbNavContent>
                     <div class="wd-chart-container">
                       <app-workout-chart
@@ -308,7 +314,10 @@
               }
               @if (hasWorkoutStatisticsTab()) {
                 <li ngbNavItem>
-                  <button ngbNavLink>{{ 'Statistics' | translate }}</button>
+                  <button class="d-inline-flex align-items-center gap-2" ngbNavLink>
+                    <app-icon name="statistics" size="14" />
+                    <span>{{ 'Statistics' | translate }}</span>
+                  </button>
                   <ng-template ngbNavContent>
                     <app-workout-statistics [workout]="workout" />
                   </ng-template>
@@ -316,7 +325,10 @@
               }
               @if (dataService.hasHeartRateDistribution()) {
                 <li ngbNavItem>
-                  <button ngbNavLink>{{ 'Heart rate zones' | translate }}</button>
+                  <button class="d-inline-flex align-items-center gap-2" ngbNavLink>
+                    <app-icon name="heart-rate" size="14" />
+                    <span>{{ 'Heart rate zones' | translate }}</span>
+                  </button>
                   <ng-template ngbNavContent>
                     <app-workout-zone-distribution
                       type="heart-rate"
@@ -327,7 +339,10 @@
               }
               @if (dataService.hasPowerDistribution()) {
                 <li ngbNavItem>
-                  <button ngbNavLink>{{ 'Power zones' | translate }}</button>
+                  <button class="d-inline-flex align-items-center gap-2" ngbNavLink>
+                    <app-icon name="power" size="14" />
+                    <span>{{ 'Power zones' | translate }}</span>
+                  </button>
                   <ng-template ngbNavContent>
                     <app-workout-zone-distribution
                       type="power"
@@ -338,7 +353,10 @@
               }
               @if (dataService.hasPowerData()) {
                 <li ngbNavItem>
-                  <button ngbNavLink>{{ 'Performance curve' | translate }}</button>
+                  <button class="d-inline-flex align-items-center gap-2" ngbNavLink>
+                    <app-icon name="dashboard" size="14" />
+                    <span>{{ 'Performance curve' | translate }}</span>
+                  </button>
                   <ng-template ngbNavContent>
                     <div class="wd-chart-container">
                       <app-workout-performance-curve [mapData]="dataService.recordsDetails()" />
@@ -365,7 +383,10 @@
                   dataService.hasPowerRecords())
               ) {
                 <li ngbNavItem>
-                  <button ngbNavLink>{{ 'Breakdown' | translate }}</button>
+                  <button class="d-inline-flex align-items-center gap-2" ngbNavLink>
+                    <app-icon name="metrics" size="14" />
+                    <span>{{ 'Breakdown' | translate }}</span>
+                  </button>
                   <ng-template ngbNavContent>
                     <app-workout-breakdown
                       [extraMetrics]="dataService.recordsExtraMetrics()"
@@ -378,7 +399,10 @@
 
               @if (dataService.hasPlannedWorkout()) {
                 <li ngbNavItem>
-                  <button ngbNavLink>{{ 'Planned workout' | translate }}</button>
+                  <button class="d-inline-flex align-items-center gap-2" ngbNavLink>
+                    <app-icon name="accuracy" size="14" />
+                    <span>{{ 'Planned workout' | translate }}</span>
+                  </button>
                   <ng-template ngbNavContent>
                     <app-workout-planned
                       [plannedWorkout]="workout.planned_workout!"
@@ -390,7 +414,10 @@
 
               @if (dataService.hasRouteSegmentMatches()) {
                 <li ngbNavItem>
-                  <button ngbNavLink>{{ 'Matching route segments' | translate }}</button>
+                  <button class="d-inline-flex align-items-center gap-2" ngbNavLink>
+                    <app-icon name="route-segment" size="14" />
+                    <span>{{ 'Matching route segments' | translate }}</span>
+                  </button>
                   <ng-template ngbNavContent>
                     <app-route-segment-matches
                       [matches]="workout.route_segment_matches!"
@@ -402,7 +429,10 @@
 
               @if (dataService.hasClimbs()) {
                 <li ngbNavItem>
-                  <button ngbNavLink>{{ 'Climbs and descents' | translate }}</button>
+                  <button class="d-inline-flex align-items-center gap-2" ngbNavLink>
+                    <app-icon name="elevation" size="14" />
+                    <span>{{ 'Climbs and descents' | translate }}</span>
+                  </button>
                   <ng-template ngbNavContent>
                     <app-workout-climbs [climbs]="workout.climbs!" />
                   </ng-template>
@@ -411,7 +441,10 @@
 
               @if (dataService.hasRecords()) {
                 <li ngbNavItem>
-                  <button ngbNavLink>{{ 'Best distances' | translate }}</button>
+                  <button class="d-inline-flex align-items-center gap-2" ngbNavLink>
+                    <app-icon name="trophy" size="14" />
+                    <span>{{ 'Best distances' | translate }}</span>
+                  </button>
                   <ng-template ngbNavContent>
                     <app-workout-records
                       [records]="workout.interval_bests!"
@@ -423,7 +456,10 @@
 
               @if (dataService.hasPowerRecords()) {
                 <li ngbNavItem>
-                  <button ngbNavLink>{{ 'Best power' | translate }}</button>
+                  <button class="d-inline-flex align-items-center gap-2" ngbNavLink>
+                    <app-icon name="bolt" size="14" />
+                    <span>{{ 'Best power' | translate }}</span>
+                  </button>
                   <ng-template ngbNavContent>
                     <app-workout-power-records
                       [records]="workout.interval_power_bests!"
