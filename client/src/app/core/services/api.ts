@@ -1164,9 +1164,18 @@ export class Api {
     );
   }
 
-  public refreshWorkouts(): Observable<APIResponse<{ message: string }>> {
-    return this.http.post<APIResponse<{ message: string }>>(
-      `${this.baseUrl}/profile/refresh-workouts`,
+  public refreshAdminUserWorkouts(
+    userId: number,
+  ): Observable<APIResponse<{ message: string; count: string }>> {
+    return this.http.post<APIResponse<{ message: string; count: string }>>(
+      `${this.baseUrl}/admin/users/${userId}/refresh-workouts`,
+      {},
+    );
+  }
+
+  public refreshAdminAllWorkouts(): Observable<APIResponse<{ message: string; count: string }>> {
+    return this.http.post<APIResponse<{ message: string; count: string }>>(
+      `${this.baseUrl}/admin/workouts/refresh`,
       {},
     );
   }

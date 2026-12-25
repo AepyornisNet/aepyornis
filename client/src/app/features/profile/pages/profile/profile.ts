@@ -20,7 +20,6 @@ export class Profile implements OnInit {
     { label: 'Notifications', route: '/profile/settings/notifications' },
     { label: 'Privacy', route: '/profile/settings/privacy' },
     { label: 'Followers', route: '/profile/settings/followers' },
-    { label: 'Actions', route: '/profile/settings/actions' },
     { label: 'Apps', route: '/profile/settings/apps' },
   ];
 

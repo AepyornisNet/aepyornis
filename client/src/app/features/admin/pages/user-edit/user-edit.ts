@@ -34,6 +34,7 @@ export class UserEdit implements OnInit {
   public readonly loading = signal(true);
   public readonly saving = signal(false);
   public readonly revokingSessions = signal(false);
+  public readonly refreshingWorkouts = signal(false);
   public readonly rotatingKey = signal(false);
   public readonly error = signal<string | null>(null);
   public readonly successMessage = signal<string | null>(null);
@@ -184,6 +185,39 @@ export class UserEdit implements OnInit {
       );
     } finally {
       this.revokingSessions.set(false);
+    }
+  }
+
+  public async refreshUserWorkouts(): Promise<void> {
+    if (
+      !confirm(
+        this.translate.instant(
+          'Refresh all workouts for this user? This will recalculate statistics and re-parse stored files.',
+        ),
+      )
+    ) {
+      return;
+    }
+
+    this.refreshingWorkouts.set(true);
+    this.error.set(null);
+    this.successMessage.set(null);
+
+    try {
+      const response = await firstValueFrom(this.api.refreshAdminUserWorkouts(this.userId()));
+      if (response?.results) {
+        this.successMessage.set(
+          response.results.message ?? this.translate.instant('Workouts will be refreshed soon'),
+        );
+      }
+    } catch (err) {
+      this.error.set(
+        this.translate.instant('Failed to refresh workouts: {{message}}', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    } finally {
+      this.refreshingWorkouts.set(false);
     }
   }
 }
