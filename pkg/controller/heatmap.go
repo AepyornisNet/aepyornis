@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
 	"github.com/labstack/echo/v5"
@@ -72,7 +71,7 @@ func (hc *heatmapController) GetWorkoutCoordinates(c *echo.Context) error {
 
 	u := currentUser(c)
 
-	filters, err := model.GetWorkoutsFilters(c)
+	filters, err := bindWorkoutFilters(c)
 	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
@@ -133,7 +132,7 @@ func (hc *heatmapController) GetWorkoutCenters(c *echo.Context) error {
 	coords := geojson.NewFeatureCollection()
 	u := currentUser(c)
 
-	filters, err := model.GetWorkoutsFilters(c)
+	filters, err := bindWorkoutFilters(c)
 	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}

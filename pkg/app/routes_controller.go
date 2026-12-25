@@ -74,10 +74,11 @@ func (a *App) registerNotificationController(apiGroup *echo.Group) {
 	apiGroup.POST("/notifications/:type", hc.UpdateConfig)
 }
 
-func (a *App) registerAuthController(apiGroupPublic, apiGroup *echo.Group) {
+func (a *App) registerAuthController(apiGroupPublic, apiGroup *echo.Group, sessionMiddleware echo.MiddlewareFunc) {
 	ac := controller.NewAuthController(a.injector)
 
 	authGroup := apiGroupPublic.Group("/auth")
+	authGroup.Use(sessionMiddleware)
 	authGroup.POST("/signin", ac.SignIn)
 	authGroup.POST("/refresh", ac.Refresh)
 	authGroup.POST("/register", ac.Register)
@@ -86,6 +87,7 @@ func (a *App) registerAuthController(apiGroupPublic, apiGroup *echo.Group) {
 	authGroup.GET("/fediverse/callback", ac.FediverseCallback)
 
 	authProtected := apiGroup.Group("/auth")
+	authProtected.Use(sessionMiddleware)
 	authProtected.GET("/sessions", ac.ListSessions)
 	authProtected.DELETE("/sessions/:id", ac.RevokeSession)
 	authProtected.POST("/fediverse/link", ac.FediverseStart)

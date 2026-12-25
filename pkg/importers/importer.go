@@ -4,8 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-
-	"github.com/labstack/echo/v5"
+	"net/http"
 )
 
 var ErrUnsupportedProgram = errors.New("unsupported program")
@@ -17,14 +16,20 @@ type Content struct {
 	Content  []byte
 }
 
-func Import(program string, c *echo.Context, body io.ReadCloser) (*Content, error) {
+type Options struct {
+	Name    string
+	Type    string
+	Headers http.Header
+}
+
+func Import(program string, opts Options, body io.ReadCloser) (*Content, error) {
 	defer body.Close()
 
 	switch program {
 	case "generic":
-		return importGeneric(c, body)
+		return importGeneric(opts, body)
 	case "fitotrack":
-		return importFitotrack(c, body)
+		return importFitotrack(opts, body)
 	default:
 		return nil, fmt.Errorf("%w: %s", ErrUnsupportedProgram, program)
 	}

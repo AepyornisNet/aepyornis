@@ -45,3 +45,21 @@ func hasMultipartFormValue(form *multipart.Form, c *echo.Context, key string) bo
 	}
 	return false
 }
+
+func bindWorkoutFilters(c *echo.Context) (*model.WorkoutFilters, error) {
+	filters := model.WorkoutFilters{}
+	if err := c.Bind(&filters); err != nil {
+		return nil, err
+	}
+	filters.SetDefaults()
+	return &filters, nil
+}
+
+func bindRouteSegmentFilters(c *echo.Context) (*model.RouteSegmentFilters, error) {
+	filters := model.RouteSegmentFilters{}
+	if err := c.Bind(&filters); err != nil {
+		return nil, err
+	}
+	filters.Normalize()
+	return &filters, nil
+}

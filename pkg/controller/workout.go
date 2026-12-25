@@ -245,7 +245,7 @@ func (wc *workoutController) GetWorkouts(c *echo.Context) error {
 	}
 	pagination.SetDefaults()
 
-	filters, err := model.GetWorkoutsFilters(c)
+	filters, err := bindWorkoutFilters(c)
 	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}

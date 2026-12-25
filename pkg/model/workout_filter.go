@@ -1,9 +1,5 @@
 package model
 
-import (
-	"github.com/labstack/echo/v5"
-)
-
 type WorkoutFilters struct {
 	Type          WorkoutType `query:"type"`
 	SubType       string      `query:"sub_type"`
@@ -14,19 +10,7 @@ type WorkoutFilters struct {
 	IncludeIndoor bool        `query:"include_indoor"`
 }
 
-func GetWorkoutsFilters(c *echo.Context) (*WorkoutFilters, error) {
-	filters := WorkoutFilters{}
-
-	if err := c.Bind(&filters); err != nil {
-		return nil, err
-	}
-
-	filters.setDefaults()
-
-	return &filters, nil
-}
-
-func (wf *WorkoutFilters) setDefaults() {
+func (wf *WorkoutFilters) SetDefaults() {
 	if wf.Since == "" {
 		wf.Since = "10 years"
 	}

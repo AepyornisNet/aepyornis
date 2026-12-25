@@ -10,7 +10,6 @@ import (
 	dbpkg "github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/AepyornisNet/aepyornis/pkg/repository"
-	"github.com/labstack/echo/v5"
 	"github.com/samber/do/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -93,7 +92,6 @@ func createActivityPubProfileTestInjector(t *testing.T) (do.Injector, repository
 	injector := do.New(Package, repository.Package)
 	dbpkg.Provide(injector, pool)
 	do.ProvideValue(injector, &config.Config{Config: model.Config{EnvConfig: model.EnvConfig{ActivityPubAllowPrivateIPs: true}}})
-	do.ProvideValue(injector, echo.New())
 
 	return injector, do.MustInvoke[repository.Profile](injector)
 }
