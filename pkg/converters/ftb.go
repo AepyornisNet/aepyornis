@@ -11,7 +11,7 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 )
 
-func ParseFTB(content []byte) ([]*model.Workout, error) {
+func parseFTB(content []byte) ([]*model.Workout, error) {
 	zipReader, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func readFtbXMLFile(zf *zip.File) ([]*model.Workout, error) {
 		return nil, err
 	}
 
-	data := &FitoTrackBackup{}
+	data := &fitoTrackBackup{}
 	if err := xml.Unmarshal(c, &data); err != nil {
 		return nil, err
 	}
@@ -60,11 +60,7 @@ func convertToWorkout(iw indoorWorkout) *model.Workout {
 	start := iw.StartTime()
 	end := iw.EndTime()
 	name := strings.TrimSuffix(path.Base(iw.ExportFileName), path.Ext(iw.ExportFileName))
-	workoutType, found := model.WorkoutTypeFromData(iw.WorkoutType)
-	customType := ""
-	if !found {
-		customType = iw.WorkoutType
-	}
+	workoutType, customType := resolveWorkoutType(iw.WorkoutType)
 	w := &model.Workout{
 		Data:             &model.WorkoutGeoMeta{},
 		Date:             start,

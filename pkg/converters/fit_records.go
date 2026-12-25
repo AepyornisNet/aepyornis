@@ -115,10 +115,8 @@ func extractRecordExtraMetrics(r *mesgdef.Record, elevation float64) model.Extra
 	if r.HeartRate != math.MaxUint8 {
 		extra.Set("heart-rate", float64(r.HeartRate))
 	}
-	if r.EnhancedRespirationRate != math.MaxUint16 {
-		extra.Set("respiration-rate", float64(r.EnhancedRespirationRateScaled()))
-	} else if r.RespirationRate != math.MaxUint8 {
-		extra.Set("respiration-rate", float64(r.RespirationRate))
+	if r.EnhancedRespirationRate != math.MaxUint16 || r.RespirationRate != math.MaxUint8 {
+		extra.Set("respiration-rate", fitEnhancedOrRawUint16(r.EnhancedRespirationRate, func() float64 { return float64(r.EnhancedRespirationRateScaled()) }, r.RespirationRate))
 	}
 	if r.Power != math.MaxUint16 {
 		extra.Set("power", float64(r.Power))
@@ -126,10 +124,8 @@ func extractRecordExtraMetrics(r *mesgdef.Record, elevation float64) model.Extra
 	if r.Temperature != math.MaxInt8 {
 		extra.Set("temperature", float64(r.Temperature))
 	}
-	if r.EnhancedSpeed != math.MaxUint32 {
-		extra.Set("speed", r.EnhancedSpeedScaled())
-	} else if r.Speed != math.MaxUint16 {
-		extra.Set("speed", r.SpeedScaled())
+	if r.EnhancedSpeed != math.MaxUint32 || r.Speed != math.MaxUint16 {
+		extra.Set("speed", fitEnhancedOrRawUint32(r.EnhancedSpeed, r.EnhancedSpeedScaled, r.Speed, r.SpeedScaled))
 	}
 	return extra
 }

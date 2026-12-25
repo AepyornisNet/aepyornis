@@ -15,40 +15,21 @@ func parseWorkoutStats(act *filedef.Activity, lengths []fitSwimLength) model.Wor
 	}
 
 	session := act.Sessions[0]
-	stats := model.WorkoutStats{}
-
-	if session.AvgCadence != math.MaxUint8 {
-		stats.AverageCadence = float64(session.AvgCadence)
+	stats := model.WorkoutStats{
+		AverageCadence:   fitUint8Float(session.AvgCadence),
+		MaxCadence:       fitUint8Float(session.MaxCadence),
+		AverageHeartRate: fitUint8Float(session.AvgHeartRate),
+		MaxHeartRate:     fitUint8Float(session.MaxHeartRate),
+		AverageSpeed:     fitEnhancedOrRawUint32(session.EnhancedAvgSpeed, session.EnhancedAvgSpeedScaled, session.AvgSpeed, session.AvgSpeedScaled),
+		MinElevation:     fitEnhancedOrRawUint32(session.EnhancedMinAltitude, session.EnhancedMinAltitudeScaled, session.MinAltitude, session.MinAltitudeScaled),
+		MaxElevation:     fitEnhancedOrRawUint32(session.EnhancedMaxAltitude, session.EnhancedMaxAltitudeScaled, session.MaxAltitude, session.MaxAltitudeScaled),
+		AveragePower:     fitUint16Float(session.AvgPower),
+		MaxPower:         fitUint16Float(session.MaxPower),
+		TotalUp:          fitUint16Float(session.TotalAscent),
+		TotalDown:        fitUint16Float(session.TotalDescent),
 	}
-	if session.MaxCadence != math.MaxUint8 {
-		stats.MaxCadence = float64(session.MaxCadence)
-	}
-	if session.AvgHeartRate != math.MaxUint8 {
-		stats.AverageHeartRate = float64(session.AvgHeartRate)
-	}
-	if session.MaxHeartRate != math.MaxUint8 {
-		stats.MaxHeartRate = float64(session.MaxHeartRate)
-	}
-
-	stats.AverageSpeed = extractSessionAvgSpeed(session)
 	if session.MaxSpeed != math.MaxUint16 {
 		stats.MaxSpeed = session.MaxSpeedScaled()
-	}
-
-	stats.MinElevation = extractSessionMinElevation(session)
-	stats.MaxElevation = extractSessionMaxElevation(session)
-
-	if session.AvgPower != math.MaxUint16 {
-		stats.AveragePower = float64(session.AvgPower)
-	}
-	if session.MaxPower != math.MaxUint16 {
-		stats.MaxPower = float64(session.MaxPower)
-	}
-	if session.TotalAscent != math.MaxUint16 {
-		stats.TotalUp = float64(session.TotalAscent)
-	}
-	if session.TotalDescent != math.MaxUint16 {
-		stats.TotalDown = float64(session.TotalDescent)
 	}
 
 	if len(lengths) > 0 {
@@ -56,33 +37,6 @@ func parseWorkoutStats(act *filedef.Activity, lengths []fitSwimLength) model.Wor
 	}
 
 	return stats
-}
-
-func extractSessionAvgSpeed(session *mesgdef.Session) float64 {
-	if session.EnhancedAvgSpeed != math.MaxUint32 {
-		return session.EnhancedAvgSpeedScaled()
-	} else if session.AvgSpeed != math.MaxUint16 {
-		return session.AvgSpeedScaled()
-	}
-	return 0
-}
-
-func extractSessionMinElevation(session *mesgdef.Session) float64 {
-	if session.EnhancedMinAltitude != math.MaxUint32 {
-		return session.EnhancedMinAltitudeScaled()
-	} else if session.MinAltitude != math.MaxUint16 {
-		return session.MinAltitudeScaled()
-	}
-	return 0
-}
-
-func extractSessionMaxElevation(session *mesgdef.Session) float64 {
-	if session.EnhancedMaxAltitude != math.MaxUint32 {
-		return session.EnhancedMaxAltitudeScaled()
-	} else if session.MaxAltitude != math.MaxUint16 {
-		return session.MaxAltitudeScaled()
-	}
-	return 0
 }
 
 func enrichStatsFromSwimLengths(stats *model.WorkoutStats, session *mesgdef.Session, lengths []fitSwimLength) {

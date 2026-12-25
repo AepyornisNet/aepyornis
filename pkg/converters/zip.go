@@ -3,12 +3,13 @@ package converters
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"io"
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 )
 
-func ParseZip(content []byte) ([]*model.Workout, error) {
+func parseZip(content []byte) ([]*model.Workout, error) {
 	zipReader, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
 	if err != nil {
 		return nil, err
@@ -16,19 +17,26 @@ func ParseZip(content []byte) ([]*model.Workout, error) {
 
 	result := []*model.Workout{}
 
-	// Read all the files from zip archive
+	// Read supported files from zip archive, skipping directories and unsupported entries.
 	for _, zipFile := range zipReader.File {
+		if zipFile.FileInfo().IsDir() {
+			continue
+		}
+
 		c, err := readFileFromZip(zipFile)
 		if err != nil {
 			return nil, err
 		}
 
-		gpx, err := ParseCollection(zipFile.Name, c)
+		workouts, err := ParseCollection(zipFile.Name, c)
 		if err != nil {
+			if errors.Is(err, ErrUnsupportedFile) {
+				continue
+			}
 			return nil, err
 		}
 
-		result = append(result, gpx...)
+		result = append(result, workouts...)
 	}
 
 	return result, nil

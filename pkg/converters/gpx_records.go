@@ -18,7 +18,11 @@ var correctAltitudeCreators = []string{
 	"Workout Tracker",
 }
 
-func MapDataAndRecordsFromGPX(gpxContent *gpx.GPX) (*model.WorkoutGeoMeta, []model.WorkoutRecord) {
+func parseGPX(content []byte) (*gpx.GPX, error) {
+	return gpx.ParseBytes(content)
+}
+
+func mapDataAndRecordsFromGPX(gpxContent *gpx.GPX) (*model.WorkoutGeoMeta, []model.WorkoutRecord) {
 	data := createMapData(gpxContent)
 
 	points := allGPXPoints(gpxContent)
@@ -77,7 +81,7 @@ func MapDataAndRecordsFromGPX(gpxContent *gpx.GPX) (*model.WorkoutGeoMeta, []mod
 	return data, records
 }
 
-func GPXName(gpxContent *gpx.GPX) string {
+func gpxName(gpxContent *gpx.GPX) string {
 	if gpxContent == nil {
 		return ""
 	}
@@ -89,7 +93,7 @@ func GPXName(gpxContent *gpx.GPX) string {
 	return gpxContent.Name
 }
 
-func GPXType(gpxContent *gpx.GPX) string {
+func gpxType(gpxContent *gpx.GPX) string {
 	if gpxContent == nil || len(gpxContent.Tracks) == 0 {
 		return ""
 	}
@@ -145,7 +149,7 @@ func pointHasDistance(p gpx.GPXPoint) bool {
 }
 
 // Determines the date to use for the workout
-func GPXDate(gpxContent *gpx.GPX) *time.Time {
+func gpxDate(gpxContent *gpx.GPX) *time.Time {
 	// Use the first track's first segment's timestamp if it exists
 	// This is the best time to use as a start time, since converters shouldn't
 	// touch this timestamp

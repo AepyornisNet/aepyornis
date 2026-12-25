@@ -46,7 +46,7 @@ func Parse(filename string, content []byte) (*model.Workout, error) {
 func ParseCollection(filename string, content []byte) ([]*model.Workout, error) {
 	if filename == "" {
 		// Assume GPX when filename is empty
-		return parseSingle(ParseGPX, "gpx", "", content)
+		return parseSingle(parseGPX, "gpx", "", content)
 	}
 
 	basename := path.Base(filename)
@@ -68,15 +68,15 @@ func parseContent(filename string, content []byte) ([]*model.Workout, error) {
 
 	switch suffix {
 	case ".gpx":
-		return parseSingle(ParseGPX, "gpx", filename, content)
+		return parseSingle(parseGPX, "gpx", filename, content)
 	case ".fit":
-		return ParseFit(content, filename)
+		return parseFit(filename, content)
 	case ".tcx":
-		return parseSingle(ParseTCX, "tcx", filename, content)
+		return parseSingle(parseTCX, "tcx", filename, content)
 	case ".zip":
-		return ParseZip(content)
+		return parseZip(content)
 	case ".ftb":
-		return ParseFTB(content)
+		return parseFTB(content)
 	default:
 		return nil, fmt.Errorf("%w: %s", ErrUnsupportedFile, filename)
 	}
@@ -96,19 +96,14 @@ func parseSingle(f parserFunc, fileType string, filename string, content []byte)
 }
 
 func workoutFromGPX(g *gpx.GPX, filename string, fileType string, content []byte) *model.Workout {
-	data, records := MapDataAndRecordsFromGPX(g)
+	data, records := mapDataAndRecordsFromGPX(g)
 	if data == nil {
 		data = &model.WorkoutGeoMeta{}
 	}
 	totalDistance, totalDistance2D, totalDuration := model.WorkoutTotalsFromRecords(records)
 	statsValues := model.WorkoutStatsFromRecords(records)
 	pauseDuration := model.WorkoutPauseDurationFromAverages(totalDistance, totalDuration, statsValues.AverageSpeedNoPause)
-	gpxType := GPXType(g)
-	workoutType, found := model.WorkoutTypeFromData(gpxType)
-	customType := ""
-	if !found {
-		customType = gpxType
-	}
+	workoutType, customType := resolveWorkoutType(gpxType(g))
 	stats := &statsValues
 
 	w := &model.Workout{
@@ -116,7 +111,7 @@ func workoutFromGPX(g *gpx.GPX, filename string, fileType string, content []byte
 		Stats:           stats,
 		Records:         append([]model.WorkoutRecord(nil), records...),
 		Events:          synthesizeTimerEventsFromRecords(records),
-		Name:            GPXName(g),
+		Name:            gpxName(g),
 		Creator:         g.Creator,
 		Type:            workoutType,
 		CustomType:      customType,
@@ -127,7 +122,7 @@ func workoutFromGPX(g *gpx.GPX, filename string, fileType string, content []byte
 		PauseDuration:   pauseDuration,
 	}
 
-	if date := GPXDate(g); date != nil {
+	if date := gpxDate(g); date != nil {
 		w.Date = *date
 	}
 
@@ -136,6 +131,14 @@ func workoutFromGPX(g *gpx.GPX, filename string, fileType string, content []byte
 	w.UpdateExtraMetrics()
 
 	return w
+}
+
+func resolveWorkoutType(raw string) (model.WorkoutType, string) {
+	workoutType, found := model.WorkoutTypeFromData(raw)
+	if found {
+		return workoutType, ""
+	}
+	return workoutType, raw
 }
 
 func ensureWorkoutName(w *model.Workout, basename string) {
