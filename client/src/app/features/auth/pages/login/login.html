@@ -1,194 +1,401 @@
 <app-public-layout>
-  <div class="app-page-narrow">
-    <div class="row justify-content-center">
-      <div class="col-lg-10 col-xl-9">
-        <div class="text-center mb-4">
-          <h1 class="app-hero-title mb-2">{{ 'Welcome!' | translate }}</h1>
+  <div class="app-page-narrow auth-card-wrapper">
+    <div class="text-center mb-4">
+      <h1 class="app-hero-title mb-2">
+        @if (instanceName) {
+          {{ instanceName }}
+        } @else {
+          {{ 'Welcome!' | translate }}
+        }
+      </h1>
+      @if (instanceDescription) {
+        <p class="text-body-secondary mb-0">{{ instanceDescription }}</p>
+      }
+    </div>
+
+    <section class="app-surface app-section">
+      @if (!isRegistrationDisabled) {
+        <div
+          class="auth-tabs mb-4"
+          role="tablist"
+          [attr.aria-label]="'Authentication options' | translate"
+        >
+          <button
+            class="auth-tab"
+            id="tab-signin"
+            role="tab"
+            type="button"
+            [attr.aria-selected]="activeTab() === 'signin'"
+            [class.active]="activeTab() === 'signin'"
+            (click)="setTab('signin')"
+          >
+            {{ 'Sign in' | translate }}
+          </button>
+          <button
+            class="auth-tab"
+            id="tab-register"
+            role="tab"
+            type="button"
+            [attr.aria-selected]="activeTab() === 'register'"
+            [class.active]="activeTab() === 'register'"
+            (click)="setTab('register')"
+          >
+            {{ 'Register' | translate }}
+          </button>
         </div>
+      } @else {
+        <div class="app-section-head justify-content-center">
+          <span class="app-eyebrow">{{ 'Sign in' | translate }}</span>
+        </div>
+      }
 
-        <div class="row g-4">
-          <!-- Sign In Form -->
-          <div [class]="isRegistrationDisabled ? 'col-12 col-md-8 col-lg-6 mx-auto' : 'col-md-6'">
-            <section class="app-surface app-section h-100">
-              <div class="app-section-head justify-content-center">
-                <span class="app-eyebrow">{{ 'Sign in' | translate }}</span>
-              </div>
-
-              @if (errorMessage()) {
-                <div class="alert alert-danger" role="alert">
-                  {{ errorMessage() | translate }}
-                </div>
-              }
-
-              @if (infoMessage()) {
-                <div class="alert alert-info" role="alert">
-                  {{ infoMessage() | translate }}
-                </div>
-              }
-
-              <form [formRoot]="loginSignalForm">
-                <!-- Email input -->
-                <div class="form-floating mb-3">
-                  <input
-                    autocomplete="username"
-                    class="form-control"
-                    id="email"
-                    placeholder="Email"
-                    type="email"
-                    [formField]="loginSignalForm.email"
-                  />
-                  <label for="email">{{ 'Email' | translate }}</label>
-                </div>
-
-                <!-- Password input -->
-                <div class="form-floating mb-4">
-                  <input
-                    autocomplete="current-password"
-                    class="form-control"
-                    id="password"
-                    placeholder="Password"
-                    type="password"
-                    [formField]="loginSignalForm.password"
-                  />
-                  <label for="password">{{ 'Password' | translate }}</label>
-                </div>
-
-                <button
-                  class="app-btn app-btn-primary app-btn-lg w-100"
-                  type="submit"
-                  [disabled]="loginSignalForm().invalid() || loginSubmitting()"
-                >
-                  {{ 'Sign in' | translate }}
-                </button>
-              </form>
-
-              @if (isFediverseLoginEnabled) {
-                <hr class="my-4" />
-                <div class="app-eyebrow justify-content-center d-flex mb-3">
-                  {{ 'Or sign in with Fediverse' | translate }}
-                </div>
-                <form [formRoot]="fediverseSignalForm">
-                  <div class="form-floating mb-3">
-                    <input
-                      class="form-control"
-                      id="fediverseHandle"
-                      placeholder="@user@mastodon.social"
-                      type="text"
-                      [formField]="fediverseSignalForm.handleOrDomain"
-                    />
-                    <label for="fediverseHandle">{{
-                      'Fediverse handle or instance (e.g. user@mastodon.social)' | translate
-                    }}</label>
-                  </div>
-                  <button
-                    class="app-btn app-btn-secondary app-btn-lg w-100"
-                    type="submit"
-                    [disabled]="fediverseSignalForm().invalid() || fediverseSubmitting()"
-                  >
-                    {{ 'Continue with Fediverse' | translate }}
-                  </button>
-                </form>
-              }
-            </section>
-          </div>
-
-          <!-- Register Form -->
-          @if (!isRegistrationDisabled) {
-            <div class="col-md-6">
-              <section class="app-surface app-section h-100">
-                <div class="app-section-head justify-content-center">
-                  <span class="app-eyebrow">{{ 'Register' | translate }}</span>
-                </div>
-
-                @if (registerErrorMessage()) {
-                  <div class="alert alert-danger" role="alert">
-                    {{ registerErrorMessage() | translate }}
-                  </div>
-                }
-
-                @if (registerSuccessMessage()) {
-                  <div class="alert alert-success" role="alert">
-                    {{ registerSuccessMessage() | translate }}
-                  </div>
-                }
-
-                <form [formRoot]="registerSignalForm">
-                  <div class="form-floating mb-3">
-                    <input
-                      autocomplete="username"
-                      class="form-control"
-                      id="registerUsername"
-                      placeholder="Username"
-                      type="text"
-                      [formField]="registerSignalForm.username"
-                    />
-                    <label for="registerUsername">{{ 'Username' | translate }}</label>
-                  </div>
-
-                  <!-- Register Email input -->
-                  <div class="form-floating mb-3">
-                    <input
-                      autocomplete="email"
-                      class="form-control"
-                      id="registerEmail"
-                      placeholder="Email"
-                      type="email"
-                      [formField]="registerSignalForm.email"
-                    />
-                    <label for="registerEmail">{{ 'Email' | translate }}</label>
-                  </div>
-
-                  <!-- Register Password input -->
-                  <div class="form-floating mb-3">
-                    <input
-                      autocomplete="new-password"
-                      class="form-control"
-                      id="registerPassword"
-                      placeholder="Password"
-                      type="password"
-                      [formField]="registerSignalForm.password"
-                    />
-                    <label for="registerPassword">{{ 'Password' | translate }}</label>
-                  </div>
-
-                  <!-- Confirm Password input -->
-                  <div class="form-floating mb-4">
-                    <input
-                      autocomplete="new-password"
-                      class="form-control"
-                      id="confirmPassword"
-                      type="password"
-                      [class.is-invalid]="
-                        registerSignalForm.confirmPassword().touched() &&
-                        registerSignalForm.confirmPassword().errors().length > 0
-                      "
-                      [formField]="registerSignalForm.confirmPassword"
-                      [placeholder]="'Confirm password' | translate"
-                    />
-                    <label for="confirmPassword">{{ 'Confirm password' | translate }}</label>
-                    @if (
-                      registerSignalForm.confirmPassword().touched() &&
-                      registerSignalForm.confirmPassword().errors().length > 0
-                    ) {
-                      <div class="invalid-feedback d-block">
-                        {{ 'Passwords do not match' | translate }}
-                      </div>
-                    }
-                  </div>
-
-                  <button
-                    class="app-btn app-btn-primary app-btn-lg w-100"
-                    type="submit"
-                    [disabled]="registerSignalForm().invalid() || registerSubmitting()"
-                  >
-                    {{ 'Register' | translate }}
-                  </button>
-                </form>
-              </section>
+      @if (activeTab() === 'signin' || isRegistrationDisabled) {
+        <div role="tabpanel" aria-labelledby="tab-signin">
+          @if (errorMessage()) {
+            <div
+              class="alert alert-danger alert-dismissible fade show"
+              role="alert"
+              aria-live="polite"
+            >
+              {{ errorMessage() | translate }}
+              <button
+                type="button"
+                class="btn-close"
+                [attr.aria-label]="'Close' | translate"
+                (click)="errorMessage.set(null)"
+              ></button>
             </div>
           }
+
+          @if (infoMessage()) {
+            <div
+              class="alert alert-info alert-dismissible fade show"
+              role="alert"
+              aria-live="polite"
+            >
+              {{ infoMessage() | translate }}
+              <button
+                type="button"
+                class="btn-close"
+                [attr.aria-label]="'Close' | translate"
+                (click)="infoMessage.set(null)"
+              ></button>
+            </div>
+          }
+
+          <form [formRoot]="loginSignalForm">
+            <div class="form-floating mb-3">
+              <input
+                autocomplete="username"
+                class="form-control"
+                id="email"
+                type="email"
+                [class.is-invalid]="
+                  loginSignalForm.email().touched() && loginSignalForm.email().errors().length > 0
+                "
+                [formField]="loginSignalForm.email"
+                [placeholder]="'Email' | translate"
+              />
+              <label for="email">{{ 'Email' | translate }}</label>
+              @if (
+                loginSignalForm.email().touched() && loginSignalForm.email().errors().length > 0
+              ) {
+                <div class="invalid-feedback d-block">
+                  {{ 'Please enter a valid email address' | translate }}
+                </div>
+              }
+            </div>
+
+            <div class="password-field mb-4">
+              <div class="form-floating">
+                <input
+                  autocomplete="current-password"
+                  class="form-control password-input"
+                  id="password"
+                  [class.is-invalid]="
+                    loginSignalForm.password().touched() &&
+                    loginSignalForm.password().errors().length > 0
+                  "
+                  [formField]="loginSignalForm.password"
+                  [placeholder]="'Password' | translate"
+                  [type]="showLoginPassword() ? 'text' : 'password'"
+                />
+                <label for="password">{{ 'Password' | translate }}</label>
+              </div>
+              <button
+                class="password-toggle-btn"
+                type="button"
+                [attr.aria-label]="
+                  (showLoginPassword() ? 'Hide password' : 'Show password') | translate
+                "
+                [attr.aria-pressed]="showLoginPassword()"
+                (click)="showLoginPassword.set(!showLoginPassword())"
+              >
+                <app-icon size="16" [name]="showLoginPassword() ? 'hide' : 'show'" />
+              </button>
+              @if (
+                loginSignalForm.password().touched() &&
+                loginSignalForm.password().errors().length > 0
+              ) {
+                <div class="invalid-feedback d-block">
+                  {{ 'Password is required' | translate }}
+                </div>
+              }
+            </div>
+
+            <button
+              class="app-btn app-btn-primary app-btn-lg w-100"
+              type="submit"
+              [disabled]="loginSignalForm().invalid() || loginSubmitting()"
+            >
+              @if (loginSubmitting()) {
+                <span
+                  class="spinner-border spinner-border-sm me-2"
+                  role="status"
+                  aria-hidden="true"
+                ></span>
+                {{ 'Signing in...' | translate }}
+              } @else {
+                {{ 'Sign in' | translate }}
+              }
+            </button>
+          </form>
+
+          @if (isFediverseLoginEnabled) {
+            <div class="auth-divider my-4">
+              <span>{{ 'or' | translate }}</span>
+            </div>
+
+            <form [formRoot]="fediverseSignalForm">
+              <div class="form-floating mb-1">
+                <input
+                  class="form-control"
+                  id="fediverseHandle"
+                  type="text"
+                  [class.is-invalid]="
+                    fediverseSignalForm.handleOrDomain().touched() &&
+                    fediverseSignalForm.handleOrDomain().errors().length > 0
+                  "
+                  [formField]="fediverseSignalForm.handleOrDomain"
+                  [placeholder]="'Fediverse handle or instance' | translate"
+                />
+                <label for="fediverseHandle">{{
+                  'Fediverse handle or instance' | translate
+                }}</label>
+              </div>
+              <div class="form-text mb-3">
+                {{ 'e.g. @user@mastodon.social' | translate }}
+              </div>
+              @if (
+                fediverseSignalForm.handleOrDomain().touched() &&
+                fediverseSignalForm.handleOrDomain().errors().length > 0
+              ) {
+                <div class="invalid-feedback d-block mb-3 mt-n2">
+                  {{ 'Please enter a Fediverse handle or instance domain' | translate }}
+                </div>
+              }
+
+              <button
+                class="app-btn app-btn-secondary app-btn-lg w-100"
+                type="submit"
+                [disabled]="fediverseSignalForm().invalid() || fediverseSubmitting()"
+              >
+                @if (fediverseSubmitting()) {
+                  <span
+                    class="spinner-border spinner-border-sm me-2"
+                    role="status"
+                    aria-hidden="true"
+                  ></span>
+                  {{ 'Redirecting...' | translate }}
+                } @else {
+                  {{ 'Continue with Fediverse' | translate }}
+                }
+              </button>
+            </form>
+          }
         </div>
-      </div>
-    </div>
+      } @else {
+        <div role="tabpanel" aria-labelledby="tab-register">
+          @if (registerErrorMessage()) {
+            <div
+              class="alert alert-danger alert-dismissible fade show"
+              role="alert"
+              aria-live="polite"
+            >
+              {{ registerErrorMessage() | translate }}
+              <button
+                type="button"
+                class="btn-close"
+                [attr.aria-label]="'Close' | translate"
+                (click)="registerErrorMessage.set(null)"
+              ></button>
+            </div>
+          }
+
+          @if (registerSuccessMessage()) {
+            <div
+              class="alert alert-success alert-dismissible fade show"
+              role="alert"
+              aria-live="polite"
+            >
+              {{ registerSuccessMessage() | translate }}
+              <button
+                type="button"
+                class="btn-close"
+                [attr.aria-label]="'Close' | translate"
+                (click)="registerSuccessMessage.set(null)"
+              ></button>
+            </div>
+          }
+
+          @if (!isAutoActivateUsers) {
+            <p class="small text-body-secondary text-center mb-3">
+              {{ 'New accounts require admin activation before signing in.' | translate }}
+            </p>
+          }
+
+          <form [formRoot]="registerSignalForm">
+            <div class="form-floating mb-3">
+              <input
+                autocomplete="username"
+                class="form-control"
+                id="registerUsername"
+                type="text"
+                [class.is-invalid]="
+                  registerSignalForm.username().touched() &&
+                  registerSignalForm.username().errors().length > 0
+                "
+                [formField]="registerSignalForm.username"
+                [placeholder]="'Username' | translate"
+              />
+              <label for="registerUsername">{{ 'Username' | translate }}</label>
+              @if (
+                registerSignalForm.username().touched() &&
+                registerSignalForm.username().errors().length > 0
+              ) {
+                <div class="invalid-feedback d-block">
+                  {{ 'Username is required' | translate }}
+                </div>
+              }
+            </div>
+
+            <div class="form-floating mb-3">
+              <input
+                autocomplete="email"
+                class="form-control"
+                id="registerEmail"
+                type="email"
+                [class.is-invalid]="
+                  registerSignalForm.email().touched() &&
+                  registerSignalForm.email().errors().length > 0
+                "
+                [formField]="registerSignalForm.email"
+                [placeholder]="'Email' | translate"
+              />
+              <label for="registerEmail">{{ 'Email' | translate }}</label>
+              @if (
+                registerSignalForm.email().touched() &&
+                registerSignalForm.email().errors().length > 0
+              ) {
+                <div class="invalid-feedback d-block">
+                  {{ 'Please enter a valid email address' | translate }}
+                </div>
+              }
+            </div>
+
+            <div class="password-field mb-3">
+              <div class="form-floating">
+                <input
+                  autocomplete="new-password"
+                  class="form-control password-input"
+                  id="registerPassword"
+                  [class.is-invalid]="
+                    registerSignalForm.password().touched() &&
+                    registerSignalForm.password().errors().length > 0
+                  "
+                  [formField]="registerSignalForm.password"
+                  [placeholder]="'Password' | translate"
+                  [type]="showRegisterPassword() ? 'text' : 'password'"
+                />
+                <label for="registerPassword">{{ 'Password' | translate }}</label>
+              </div>
+              <button
+                class="password-toggle-btn"
+                type="button"
+                [attr.aria-label]="
+                  (showRegisterPassword() ? 'Hide password' : 'Show password') | translate
+                "
+                [attr.aria-pressed]="showRegisterPassword()"
+                (click)="showRegisterPassword.set(!showRegisterPassword())"
+              >
+                <app-icon size="16" [name]="showRegisterPassword() ? 'hide' : 'show'" />
+              </button>
+              @if (
+                registerSignalForm.password().touched() &&
+                registerSignalForm.password().errors().length > 0
+              ) {
+                <div class="invalid-feedback d-block">
+                  {{ 'Password must be at least 6 characters' | translate }}
+                </div>
+              }
+            </div>
+
+            <div class="password-field mb-4">
+              <div class="form-floating">
+                <input
+                  autocomplete="new-password"
+                  class="form-control password-input"
+                  id="confirmPassword"
+                  [class.is-invalid]="
+                    registerSignalForm.confirmPassword().touched() &&
+                    registerSignalForm.confirmPassword().errors().length > 0
+                  "
+                  [formField]="registerSignalForm.confirmPassword"
+                  [placeholder]="'Confirm password' | translate"
+                  [type]="showConfirmPassword() ? 'text' : 'password'"
+                />
+                <label for="confirmPassword">{{ 'Confirm password' | translate }}</label>
+              </div>
+              <button
+                class="password-toggle-btn"
+                type="button"
+                [attr.aria-label]="
+                  (showConfirmPassword() ? 'Hide password' : 'Show password') | translate
+                "
+                [attr.aria-pressed]="showConfirmPassword()"
+                (click)="showConfirmPassword.set(!showConfirmPassword())"
+              >
+                <app-icon size="16" [name]="showConfirmPassword() ? 'hide' : 'show'" />
+              </button>
+              @if (
+                registerSignalForm.confirmPassword().touched() &&
+                registerSignalForm.confirmPassword().errors().length > 0
+              ) {
+                <div class="invalid-feedback d-block">
+                  {{ 'Passwords do not match' | translate }}
+                </div>
+              }
+            </div>
+
+            <button
+              class="app-btn app-btn-primary app-btn-lg w-100"
+              type="submit"
+              [disabled]="registerSignalForm().invalid() || registerSubmitting()"
+            >
+              @if (registerSubmitting()) {
+                <span
+                  class="spinner-border spinner-border-sm me-2"
+                  role="status"
+                  aria-hidden="true"
+                ></span>
+                {{ 'Creating account...' | translate }}
+              } @else {
+                {{ 'Register' | translate }}
+              }
+            </button>
+          </form>
+        </div>
+      }
+    </section>
   </div>
 </app-public-layout>

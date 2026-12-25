@@ -52,6 +52,8 @@ export type AppInfo = {
   socials_disabled: boolean;
   auto_import_enabled: boolean;
   activity_pub_active: boolean;
+  instance_name?: string;
+  instance_description?: string;
   fediverse_login_enabled?: boolean;
   auto_activate_users?: boolean;
   oauth_issuer?: string;

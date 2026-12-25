@@ -6,6 +6,21 @@
   }
 }
 
+.header-navbar {
+  min-height: 3.5rem;
+}
+
+.header-brand {
+  height: 3.5rem;
+  margin-left: calc(var(--bs-gutter-x, 1.5rem) * -0.5);
+}
+
+.header-logo {
+  height: 100%;
+  width: auto;
+  display: block;
+}
+
 .header-user-menu {
   text-decoration: none;
 }

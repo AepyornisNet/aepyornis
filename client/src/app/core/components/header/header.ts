@@ -11,7 +11,9 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map, startWith } from 'rxjs';
 import { AppIcon } from '../app-icon/app-icon';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AVAILABLE_LANGUAGES, Language } from '../../config/languages';
@@ -44,6 +46,20 @@ export class Header {
   private localeId = inject(LOCALE_ID);
   private translate = inject(TranslateService);
   private api = inject(Api);
+  private router = inject(Router);
+
+  private readonly currentUrl = toSignal(
+    this.router.events.pipe(
+      filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+      map((e) => e.urlAfterRedirects),
+      startWith(this.router.url),
+    ),
+    { initialValue: this.router.url },
+  );
+  public readonly isLoginPage = computed(() => {
+    const path = this.currentUrl().split('?')[0].split('#')[0];
+    return path === '/login';
+  });
 
   // Input for user info and logout handler
   public readonly userName = input<string>();

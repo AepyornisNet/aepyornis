@@ -15,10 +15,13 @@ import { User } from '../../../../core/services/user';
 import { AppConfig } from '../../../../core/services/app-config';
 import { Api } from '../../../../core/services/api';
 import { PublicLayout } from '../../../../layouts/public-layout/public-layout';
+import { AppIcon } from '../../../../core/components/app-icon/app-icon';
+
+export type AuthTab = 'signin' | 'register';
 
 @Component({
   selector: 'app-login',
-  imports: [FormField, FormRoot, PublicLayout, TranslatePipe],
+  imports: [AppIcon, FormField, FormRoot, PublicLayout, TranslatePipe],
   templateUrl: './login.html',
   styleUrl: './login.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -30,6 +33,11 @@ export class Login implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private translate = inject(TranslateService);
+
+  public readonly activeTab = signal<AuthTab>('signin');
+  public readonly showLoginPassword = signal(false);
+  public readonly showRegisterPassword = signal(false);
+  public readonly showConfirmPassword = signal(false);
 
   // Login form
   public readonly loginModel = signal({
@@ -127,6 +135,18 @@ export class Login implements OnInit {
     return this.appConfig.isFediverseLoginEnabled();
   }
 
+  public get isAutoActivateUsers(): boolean {
+    return this.appConfig.isAutoActivateUsers();
+  }
+
+  public get instanceName(): string {
+    return this.appConfig.getInstanceName();
+  }
+
+  public get instanceDescription(): string {
+    return this.appConfig.getInstanceDescription();
+  }
+
   public constructor() {
     // Monitor auth state changes and redirect when authenticated
     effect(() => {
@@ -137,18 +157,34 @@ export class Login implements OnInit {
   }
 
   public ngOnInit(): void {
-    // Check if there's an error or status parameter in the URL
+    // Check if there's an error, status, tab, or returnUrl parameter in the URL
     this.route.queryParams.subscribe((params) => {
       if (params['error']) {
-        this.errorMessage.set(decodeURIComponent(params['error']));
+        this.errorMessage.set(String(params['error']));
       }
       if (params['registered'] === 'pending') {
         this.infoMessage.set(_('Your account has been created and is awaiting admin activation.'));
       }
       if (params['returnUrl']) {
-        this.returnUrl.set(params['returnUrl']);
+        this.returnUrl.set(this.sanitizeReturnUrl(String(params['returnUrl'])));
+      }
+      if (params['tab'] === 'register' && !this.isRegistrationDisabled) {
+        this.activeTab.set('register');
       }
     });
+  }
+
+  public setTab(tab: AuthTab): void {
+    if (tab === 'register' && this.isRegistrationDisabled) {
+      return;
+    }
+    if (this.activeTab() === tab) {
+      return;
+    }
+    this.activeTab.set(tab);
+    this.errorMessage.set(null);
+    this.registerErrorMessage.set(null);
+    this.registerSuccessMessage.set(null);
   }
 
   public onSubmit(): void {
@@ -156,9 +192,8 @@ export class Login implements OnInit {
       return;
     }
 
-    // Clear any previous errors
     this.errorMessage.set(null);
-
+    this.infoMessage.set(null);
     this.loginSubmitting.set(true);
 
     const formValue = this.loginModel();
@@ -177,6 +212,7 @@ export class Login implements OnInit {
           }
 
           this.errorMessage.set(_('Login failed'));
+          this.loginSubmitting.set(false);
         },
         error: (err: HttpErrorResponse) => {
           const apiMessage = err.error?.errors?.[0];
@@ -194,10 +230,8 @@ export class Login implements OnInit {
       return;
     }
 
-    // Clear any previous messages
     this.registerErrorMessage.set(null);
     this.registerSuccessMessage.set(null);
-
     this.registerSubmitting.set(true);
 
     const formValue = this.registerModel();
@@ -222,6 +256,9 @@ export class Login implements OnInit {
             password: '',
             confirmPassword: '',
           });
+          this.registerSignalForm().reset();
+          this.showRegisterPassword.set(false);
+          this.showConfirmPassword.set(false);
         },
         error: (err: HttpErrorResponse) => {
           const apiMessage = err.error?.errors?.[0];
@@ -268,10 +305,19 @@ export class Login implements OnInit {
   }
 
   private navigateAfterLogin(target: string): void {
-    if (target.startsWith('/oauth/authorize')) {
-      window.location.assign(target);
+    const safeTarget = this.sanitizeReturnUrl(target);
+    if (safeTarget.startsWith('/oauth/authorize')) {
+      window.location.assign(safeTarget);
       return;
     }
-    void this.router.navigateByUrl(target);
+    void this.router.navigateByUrl(safeTarget);
+  }
+
+  private sanitizeReturnUrl(raw: string | null | undefined, fallback = '/feed'): string {
+    const value = String(raw ?? '').trim();
+    if (!value || !value.startsWith('/') || value.startsWith('//')) {
+      return fallback;
+    }
+    return value;
   }
 }
