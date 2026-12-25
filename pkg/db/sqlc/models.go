@@ -438,6 +438,7 @@ type Workout struct {
 	RemoteUrl         *string
 	RemoteFitUrl      *string
 	PublicUuid        uuid.UUID
+	PlannedWorkout    json.RawMessage
 }
 
 type WorkoutAttachment struct {
@@ -527,8 +528,10 @@ type WorkoutLap struct {
 	Start         *time.Time
 	Stop          *time.Time
 	TotalDistance *float64
-	TotalDuration *int64
-	PauseDuration *int64
+	TotalDuration    *int64
+	PauseDuration    *int64
+	WorkoutStepIndex *int16
+	Intensity        *string
 }
 
 type WorkoutRecord struct {

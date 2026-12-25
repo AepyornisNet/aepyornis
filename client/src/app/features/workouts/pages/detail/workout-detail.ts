@@ -31,6 +31,7 @@ import {
   NgbNavOutlet,
 } from '@ng-bootstrap/ng-bootstrap';
 import { WorkoutStatisticsComponent } from '../../components/workout-statistics/workout-statistics';
+import { WorkoutPlannedComponent } from '../../components/workout-planned/workout-planned';
 import { getAverageSpeedLabel } from '../../../../core/i18n/statistics-labels';
 import { getSportLabel, getSportSubtypeLabel } from '../../../../core/i18n/sport-labels';
 import { User } from '../../../../core/services/user';
@@ -67,6 +68,7 @@ import { Avatar } from '../../../../core/components/avatar/avatar';
     WorkoutRecordsComponent,
     WorkoutPowerRecordsComponent,
     WorkoutStatisticsComponent,
+    WorkoutPlannedComponent,
     NgbNav,
     NgbNavOutlet,
     NgbNavItem,

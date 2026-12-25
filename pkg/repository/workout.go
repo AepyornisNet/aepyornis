@@ -352,6 +352,10 @@ func (r *workoutRepository) Create(ctx context.Context, w *model.Workout) error 
 			vis = string(model.WorkoutVisibilityFollowers)
 		}
 		mpJSON, _ := marshalOptionalJSON(w.MetricPreferences)
+		var plannedJSON json.RawMessage
+		if w.PlannedWorkout != nil {
+			plannedJSON, _ = marshalOptionalJSON(w.PlannedWorkout)
+		}
 		wt := string(w.Type)
 		dur := int64(w.TotalDuration)
 		pause := int64(w.PauseDuration)
@@ -390,6 +394,7 @@ func (r *workoutRepository) Create(ctx context.Context, w *model.Workout) error 
 			RemoteUrl:         stringPtr(w.RemoteURL),
 			RemoteFitUrl:      stringPtr(w.RemoteFitURL),
 			PublicUuid:        w.PublicUUID,
+			PlannedWorkout:    plannedJSON,
 		})
 		if err != nil {
 			if errors.Is(mapDBError(err), ErrConflict) {
@@ -439,6 +444,10 @@ func (r *workoutRepository) Save(ctx context.Context, w *model.Workout) error {
 
 		vis := string(w.Visibility)
 		mpJSON, _ := marshalOptionalJSON(w.MetricPreferences)
+		var plannedJSON json.RawMessage
+		if w.PlannedWorkout != nil {
+			plannedJSON, _ = marshalOptionalJSON(w.PlannedWorkout)
+		}
 		wt := string(w.Type)
 		dur := int64(w.TotalDuration)
 		pause := int64(w.PauseDuration)
@@ -472,6 +481,7 @@ func (r *workoutRepository) Save(ctx context.Context, w *model.Workout) error {
 			RemoteApStatusID:  uint64PtrToInt64Ptr(w.RemoteAPStatusID),
 			RemoteUrl:         stringPtr(w.RemoteURL),
 			RemoteFitUrl:      stringPtr(w.RemoteFitURL),
+			PlannedWorkout:    plannedJSON,
 		})
 		if err != nil {
 			return mapDBError(err)
@@ -532,15 +542,22 @@ func (r *workoutRepository) persistChildren(ctx context.Context, tx pgx.Tx, q *s
 		}
 		td := int64(lap.TotalDuration)
 		pd := int64(lap.PauseDuration)
+		var stepIdx *int16
+		if lap.WorkoutStepIndex != nil {
+			v := int16(*lap.WorkoutStepIndex)
+			stepIdx = &v
+		}
 		if err := q.InsertWorkoutLap(ctx, sqlc.InsertWorkoutLapParams{
-			WorkoutID:     wid,
-			SortOrder:     int64(i),
-			StatsID:       lapStatsID,
-			Start:         &lap.Start,
-			Stop:          &lap.Stop,
-			TotalDistance: &lap.TotalDistance,
-			TotalDuration: &td,
-			PauseDuration: &pd,
+			WorkoutID:        wid,
+			SortOrder:        int64(i),
+			StatsID:          lapStatsID,
+			Start:            &lap.Start,
+			Stop:             &lap.Stop,
+			TotalDistance:    &lap.TotalDistance,
+			TotalDuration:    &td,
+			PauseDuration:    &pd,
+			WorkoutStepIndex: stepIdx,
+			Intensity:        stringPtr(lap.Intensity),
 		}); err != nil {
 			return mapDBError(err)
 		}
@@ -1132,15 +1149,22 @@ func (r *workoutRepository) hydrateWorkoutDetails(ctx context.Context, w *model.
 		}
 		w.Laps = make([]model.WorkoutLap, 0, len(lapRows))
 		for _, lr := range lapRows {
+			var stepIdx *uint16
+			if lr.WorkoutStepIndex != nil && *lr.WorkoutStepIndex >= 0 {
+				v := uint16(*lr.WorkoutStepIndex)
+				stepIdx = &v
+			}
 			lap := model.WorkoutLap{
-				WorkoutID:     int64ToUint64(lr.WorkoutID),
-				SortOrder:     int(lr.SortOrder),
-				StatsID:       int64PtrToUint64Ptr(lr.StatsID),
-				Start:         derefTime(lr.Start),
-				Stop:          derefTime(lr.Stop),
-				TotalDistance: derefFloat64(lr.TotalDistance),
-				TotalDuration: time.Duration(derefInt64(lr.TotalDuration)),
-				PauseDuration: time.Duration(derefInt64(lr.PauseDuration)),
+				WorkoutID:        int64ToUint64(lr.WorkoutID),
+				SortOrder:        int(lr.SortOrder),
+				StatsID:          int64PtrToUint64Ptr(lr.StatsID),
+				Start:            derefTime(lr.Start),
+				Stop:             derefTime(lr.Stop),
+				TotalDistance:    derefFloat64(lr.TotalDistance),
+				TotalDuration:    time.Duration(derefInt64(lr.TotalDuration)),
+				PauseDuration:    time.Duration(derefInt64(lr.PauseDuration)),
+				WorkoutStepIndex: stepIdx,
+				Intensity:        derefString(lr.Intensity),
 			}
 			if lap.StatsID != nil {
 				lap.Stats = lapStatsMap[*lap.StatsID]

@@ -352,22 +352,41 @@
         }
 
         @if (
-          dataService.hasChartData() &&
-          ((workout.total_distance && workout.total_distance > 1000) ||
-            dataService.hasPowerRecords())
+          dataService.hasPlannedWorkout() ||
+          (dataService.hasChartData() &&
+            ((workout.total_distance && workout.total_distance > 1000) ||
+              dataService.hasPowerRecords()))
         ) {
           <section class="app-surface app-section">
             <ul #intervalsNav="ngbNav" class="nav app-segmented-nav mb-3" ngbNav>
-              <li ngbNavItem>
-                <button ngbNavLink>{{ 'Breakdown' | translate }}</button>
-                <ng-template ngbNavContent>
-                  <app-workout-breakdown
-                    [extraMetrics]="dataService.recordsExtraMetrics()"
-                    [totalDistance]="workout.total_distance"
-                    [workoutId]="workout.id"
-                  />
-                </ng-template>
-              </li>
+              @if (
+                dataService.hasChartData() &&
+                ((workout.total_distance && workout.total_distance > 1000) ||
+                  dataService.hasPowerRecords())
+              ) {
+                <li ngbNavItem>
+                  <button ngbNavLink>{{ 'Breakdown' | translate }}</button>
+                  <ng-template ngbNavContent>
+                    <app-workout-breakdown
+                      [extraMetrics]="dataService.recordsExtraMetrics()"
+                      [totalDistance]="workout.total_distance"
+                      [workoutId]="workout.public_uuid || workout.id"
+                    />
+                  </ng-template>
+                </li>
+              }
+
+              @if (dataService.hasPlannedWorkout()) {
+                <li ngbNavItem>
+                  <button ngbNavLink>{{ 'Planned workout' | translate }}</button>
+                  <ng-template ngbNavContent>
+                    <app-workout-planned
+                      [plannedWorkout]="workout.planned_workout!"
+                      [workoutType]="workout.type"
+                    />
+                  </ng-template>
+                </li>
+              }
 
               @if (dataService.hasRouteSegmentMatches()) {
                 <li ngbNavItem>
@@ -549,7 +568,7 @@
           </section>
         }
 
-        <app-workout-comments [workoutId]="workout.id" />
+        <app-workout-comments [workoutId]="workout.public_uuid || workout.id" />
       </aside>
     </div>
 

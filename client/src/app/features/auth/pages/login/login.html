@@ -50,17 +50,17 @@
       }
 
       @if (activeTab() === 'signin' || isRegistrationDisabled) {
-        <div role="tabpanel" aria-labelledby="tab-signin">
+        <div aria-labelledby="tab-signin" role="tabpanel">
           @if (errorMessage()) {
             <div
+              aria-live="polite"
               class="alert alert-danger alert-dismissible fade show"
               role="alert"
-              aria-live="polite"
             >
               {{ errorMessage() | translate }}
               <button
-                type="button"
                 class="btn-close"
+                type="button"
                 [attr.aria-label]="'Close' | translate"
                 (click)="errorMessage.set(null)"
               ></button>
@@ -69,14 +69,14 @@
 
           @if (infoMessage()) {
             <div
+              aria-live="polite"
               class="alert alert-info alert-dismissible fade show"
               role="alert"
-              aria-live="polite"
             >
               {{ infoMessage() | translate }}
               <button
-                type="button"
                 class="btn-close"
+                type="button"
                 [attr.aria-label]="'Close' | translate"
                 (click)="infoMessage.set(null)"
               ></button>
@@ -150,9 +150,9 @@
             >
               @if (loginSubmitting()) {
                 <span
+                  aria-hidden="true"
                   class="spinner-border spinner-border-sm me-2"
                   role="status"
-                  aria-hidden="true"
                 ></span>
                 {{ 'Signing in...' | translate }}
               } @else {
@@ -202,9 +202,9 @@
               >
                 @if (fediverseSubmitting()) {
                   <span
+                    aria-hidden="true"
                     class="spinner-border spinner-border-sm me-2"
                     role="status"
-                    aria-hidden="true"
                   ></span>
                   {{ 'Redirecting...' | translate }}
                 } @else {
@@ -215,17 +215,17 @@
           }
         </div>
       } @else {
-        <div role="tabpanel" aria-labelledby="tab-register">
+        <div aria-labelledby="tab-register" role="tabpanel">
           @if (registerErrorMessage()) {
             <div
+              aria-live="polite"
               class="alert alert-danger alert-dismissible fade show"
               role="alert"
-              aria-live="polite"
             >
               {{ registerErrorMessage() | translate }}
               <button
-                type="button"
                 class="btn-close"
+                type="button"
                 [attr.aria-label]="'Close' | translate"
                 (click)="registerErrorMessage.set(null)"
               ></button>
@@ -234,14 +234,14 @@
 
           @if (registerSuccessMessage()) {
             <div
+              aria-live="polite"
               class="alert alert-success alert-dismissible fade show"
               role="alert"
-              aria-live="polite"
             >
               {{ registerSuccessMessage() | translate }}
               <button
-                type="button"
                 class="btn-close"
+                type="button"
                 [attr.aria-label]="'Close' | translate"
                 (click)="registerSuccessMessage.set(null)"
               ></button>
@@ -384,9 +384,9 @@
             >
               @if (registerSubmitting()) {
                 <span
+                  aria-hidden="true"
                   class="spinner-border spinner-border-sm me-2"
                   role="status"
-                  aria-hidden="true"
                 ></span>
                 {{ 'Creating account...' | translate }}
               } @else {

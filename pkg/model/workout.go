@@ -73,6 +73,7 @@ type Workout struct {
 	Records             []WorkoutRecord      `gorm:"constraint:OnDelete:CASCADE" json:"records"`          // The GPS points of the workout
 	Events              []WorkoutEvent       `gorm:"constraint:OnDelete:CASCADE" json:"events,omitempty"` // Parsed workout events (e.g. FIT timer start/stop)
 	Laps                []WorkoutLap         `gorm:"constraint:OnDelete:CASCADE" json:"laps"`             // The laps of the workout
+	PlannedWorkout      *PlannedWorkout      `gorm:"type:jsonb" json:"planned_workout,omitempty"`         // Embedded planned workout parsed from FIT
 	Climbs              []WorkoutClimb       `gorm:"constraint:OnDelete:CASCADE" json:"climbs"`           // Auto-detected climbs
 	Locked              bool                 `json:"locked"`                                              // Whether the workout's main attributes should be auto-updated
 	Dirty               bool                 `json:"dirty"`                                               // Whether the workout has been modified and the details should be re-rendered
@@ -501,6 +502,7 @@ func (w *Workout) setData(updated *Workout) {
 	w.Records = append([]WorkoutRecord(nil), records...)
 	w.Events = append([]WorkoutEvent(nil), events...)
 	w.Laps = append([]WorkoutLap(nil), laps...)
+	w.PlannedWorkout = updated.PlannedWorkout.Clone()
 }
 
 func (w *Workout) UpdateAverages() {

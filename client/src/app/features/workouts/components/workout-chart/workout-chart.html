@@ -17,6 +17,25 @@
         </span>
       </button>
     }
+    @if (hasPlannedTargets()) {
+      <button
+        class="btn btn-sm d-flex align-items-center gap-1 border-0 bg-transparent px-2"
+        type="button"
+        [attr.aria-pressed]="showTargets()"
+        [class.text-muted]="!showTargets()"
+        (click)="toggleTargets()"
+      >
+        <app-icon
+          class="text-success"
+          name="accuracy"
+          size="16"
+          [style.opacity]="showTargets() ? 1 : 0.4"
+        />
+        <span [style.text-decoration]="showTargets() ? 'none' : 'line-through'">
+          {{ 'Target' | translate }}
+        </span>
+      </button>
+    }
   </div>
   <div class="canvas-wrapper flex-grow-1 position-relative">
     <canvas #chartCanvas></canvas>

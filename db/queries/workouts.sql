@@ -28,9 +28,10 @@ INSERT INTO workouts (
     remote_ap_status_id,
     remote_url,
     remote_fit_url,
-    public_uuid
+    public_uuid,
+    planned_workout
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, COALESCE(NULLIF(sqlc.arg(public_uuid)::uuid, '00000000-0000-0000-0000-000000000000'::uuid), gen_random_uuid())
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, COALESCE(NULLIF(sqlc.arg(public_uuid)::uuid, '00000000-0000-0000-0000-000000000000'::uuid), gen_random_uuid()), $30
 )
 RETURNING *;
 
@@ -62,7 +63,8 @@ SET
     is_remote = $24,
     remote_ap_status_id = $25,
     remote_url = $26,
-    remote_fit_url = $27
+    remote_fit_url = $27,
+    planned_workout = $28
 WHERE id = $1
 RETURNING *;
 

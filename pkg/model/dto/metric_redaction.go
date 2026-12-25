@@ -68,6 +68,7 @@ func RedactWorkoutDetailResponse(resp *WorkoutDetailResponse, prefs model.Metric
 
 	redactWorkoutLaps(resp.Laps, visible)
 	redactWorkoutRecords(resp.Records, visible)
+	redactPlannedWorkout(resp.PlannedWorkout, visible)
 }
 
 func redactWorkoutLaps(laps []WorkoutLapResponse, visible func(model.MetricKey) bool) {
@@ -136,6 +137,41 @@ func redactWorkoutRecords(records *WorkoutRecordsResponse, visible func(model.Me
 	}
 	if len(d.ZoneRanges) == 0 {
 		d.ZoneRanges = nil
+	}
+}
+
+func redactPlannedWorkout(pw *PlannedWorkoutResponse, visible func(model.MetricKey) bool) {
+	if pw == nil {
+		return
+	}
+
+	if !visible(model.MetricPower) {
+		pw.FTP = 0
+	}
+	if !visible(model.MetricHeartRate) {
+		pw.MaxHeartRate = 0
+		pw.ThresholdHeartRate = 0
+	}
+
+	redactedAnyTargeted := false
+	for i := range pw.Steps {
+		s := &pw.Steps[i]
+		if s.Target != nil && isDerivedOrMetricHidden(s.Target.Type, visible) {
+			s.Target = nil
+			s.ActualAverage = nil
+			s.InTargetPercent = nil
+			s.BelowTargetPercent = nil
+			s.AboveTargetPercent = nil
+			s.Status = "open"
+			redactedAnyTargeted = true
+		}
+		if s.SecondaryTarget != nil && isDerivedOrMetricHidden(s.SecondaryTarget.Type, visible) {
+			s.SecondaryTarget = nil
+		}
+	}
+
+	if redactedAnyTargeted {
+		pw.Compliance = nil
 	}
 }
 

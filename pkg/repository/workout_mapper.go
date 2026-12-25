@@ -22,6 +22,13 @@ func mapWorkoutFromSQLC(row sqlc.Workout) *model.Workout {
 	if len(row.ExtraMetrics) > 0 && string(row.ExtraMetrics) != "null" {
 		_ = json.Unmarshal(row.ExtraMetrics, &extraMetrics)
 	}
+	var plannedWorkout *model.PlannedWorkout
+	if len(row.PlannedWorkout) > 0 && string(row.PlannedWorkout) != "null" {
+		var pw model.PlannedWorkout
+		if err := json.Unmarshal(row.PlannedWorkout, &pw); err == nil {
+			plannedWorkout = &pw
+		}
+	}
 	return &model.Workout{
 		Model: model.Model{
 			ID:        int64ToUint64(row.ID),
@@ -49,6 +56,7 @@ func mapWorkoutFromSQLC(row sqlc.Workout) *model.Workout {
 		TotalRepetitions:  int(derefInt64(row.TotalRepetitions)),
 		TotalWeight:       derefFloat64(row.TotalWeight),
 		ExtraMetrics:      extraMetrics,
+		PlannedWorkout:    plannedWorkout,
 		Locked:            derefBool(row.Locked),
 		Dirty:             derefBool(row.Dirty),
 		IsRemote:          row.IsRemote,
