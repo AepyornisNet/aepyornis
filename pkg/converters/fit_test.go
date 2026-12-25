@@ -273,7 +273,7 @@ func TestParseFit_Swimming_SelfContained(t *testing.T) {
 	err := enc.Encode(&fitData)
 	assert.NoError(t, err)
 
-	workouts, err := ParseFit(buf.Bytes(), "swimming.fit")
+	workouts, err := parseFit("swimming.fit", buf.Bytes())
 	assert.NoError(t, err)
 	assert.Len(t, workouts, 1)
 
@@ -314,7 +314,7 @@ func TestParseFit_Swimming_SampleFile(t *testing.T) {
 		t.Skip("sample swimming FIT file not found")
 	}
 
-	workouts, err := ParseFit(data, "24032027670_ACTIVITY.fit")
+	workouts, err := parseFit("24032027670_ACTIVITY.fit", data)
 	assert.NoError(t, err)
 	assert.Len(t, workouts, 1)
 

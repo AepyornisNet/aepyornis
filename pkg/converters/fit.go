@@ -14,7 +14,7 @@ import (
 	"github.com/muktihari/fit/profile/typedef"
 )
 
-func ParseFit(content []byte, filename string) ([]*model.Workout, error) {
+func parseFit(filename string, content []byte) ([]*model.Workout, error) {
 	dec := decoder.New(bytes.NewReader(content), decoder.WithIgnoreChecksum())
 
 	f, err := dec.Decode()
@@ -72,11 +72,7 @@ func ParseFit(content []byte, filename string) ([]*model.Workout, error) {
 			clonedData = &model.WorkoutGeoMeta{}
 		}
 
-		workoutType, found := model.WorkoutTypeFromData(session.Sport.String())
-		customType := ""
-		if !found {
-			customType = session.Sport.String()
-		}
+		workoutType, customType := resolveWorkoutType(session.Sport.String())
 		workoutName := formatFitWorkoutName(session.Sport.String(), startTime)
 		subType := ""
 		if session.SubSport != typedef.SubSportInvalid {
@@ -94,9 +90,10 @@ func ParseFit(content []byte, filename string) ([]*model.Workout, error) {
 			totalDistance2D = totalDistance
 		}
 
+		sessionStats := stats
 		w := &model.Workout{
 			Data:            clonedData,
-			Stats:           &stats,
+			Stats:           &sessionStats,
 			Date:            startTime,
 			DateEnd:         startTime.Add(elapsedDuration),
 			Name:            workoutName,
@@ -121,22 +118,6 @@ func ParseFit(content []byte, filename string) ([]*model.Workout, error) {
 	}
 
 	return workouts, nil
-}
-
-func durationFromSeconds(seconds float64) time.Duration {
-	if seconds <= 0 {
-		return 0
-	}
-
-	return time.Duration(seconds * float64(time.Second))
-}
-
-func durationFromFITUint32(raw uint32, scaled float64) time.Duration {
-	if raw == math.MaxUint32 {
-		return 0
-	}
-
-	return durationFromSeconds(scaled)
 }
 
 func sumLapElapsedDuration(laps []model.WorkoutLap) time.Duration {
@@ -184,7 +165,7 @@ func deriveFitSessionDurations(
 	laps []model.WorkoutLap,
 	records []model.WorkoutRecord,
 ) (time.Duration, time.Duration, time.Duration) {
-	elapsed := durationFromFITUint32(totalElapsedRaw, totalElapsedScaled)
+	elapsed := fitDurationFromUint32(totalElapsedRaw, totalElapsedScaled)
 	if elapsed == 0 {
 		elapsed = sumLapElapsedDuration(laps)
 	}
@@ -192,7 +173,7 @@ func deriveFitSessionDurations(
 		elapsed = elapsedDurationFromRecords(records)
 	}
 
-	moving := durationFromFITUint32(totalTimerRaw, totalTimerScaled)
+	moving := fitDurationFromUint32(totalTimerRaw, totalTimerScaled)
 	if moving == 0 {
 		moving = sumLapMovingDuration(laps)
 	}

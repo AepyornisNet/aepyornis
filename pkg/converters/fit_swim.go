@@ -408,7 +408,7 @@ func parseFitSwimLaps(act *filedef.Activity, lengths []fitSwimLength, poolLength
 		maxSpeed := 0.0
 
 		for _, l := range currentSet {
-			timerDuration += time.Duration(l.timer * float64(time.Second))
+			timerDuration += durationFromSeconds(l.timer)
 			sumSpeed += l.speed
 			sumCadence += l.cadence
 			maxCadence = max(maxCadence, l.cadence)

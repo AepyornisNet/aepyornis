@@ -3,7 +3,7 @@ package converters
 import "time"
 
 type (
-	FitoTrackBackup struct {
+	fitoTrackBackup struct {
 		Version string `xml:"version"`
 
 		IndoorWorkouts indoorWorkouts `xml:"indoorWorkouts"`

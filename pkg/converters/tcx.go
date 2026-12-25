@@ -9,7 +9,7 @@ import (
 	"github.com/tkrajina/gpxgo/gpx"
 )
 
-func ParseTCX(content []byte) (*gpx.GPX, error) {
+func parseTCX(content []byte) (*gpx.GPX, error) {
 	var t tcx.TCXDB
 
 	if err := xml.Unmarshal(content, &t); err != nil {

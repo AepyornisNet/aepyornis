@@ -2,11 +2,9 @@ package converters
 
 import (
 	"math"
-	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/model"
 	"github.com/muktihari/fit/profile/filedef"
-	"github.com/muktihari/fit/profile/mesgdef"
 )
 
 // parseLaps extracts workout laps from FIT activity lap messages.
@@ -21,15 +19,8 @@ func parseLaps(act *filedef.Activity) []model.WorkoutLap {
 			continue
 		}
 
-		elapsed := time.Duration(0)
-		if lap.TotalElapsedTime != math.MaxUint32 {
-			elapsed = time.Duration(lap.TotalElapsedTimeScaled() * float64(time.Second))
-		}
-
-		timer := time.Duration(0)
-		if lap.TotalTimerTime != math.MaxUint32 {
-			timer = time.Duration(lap.TotalTimerTimeScaled() * float64(time.Second))
-		}
+		elapsed := fitDurationFromUint32(lap.TotalElapsedTime, lap.TotalElapsedTimeScaled())
+		timer := fitDurationFromUint32(lap.TotalTimerTime, lap.TotalTimerTimeScaled())
 
 		totalDistance := 0.0
 		if lap.TotalDistance != math.MaxUint32 {
@@ -44,7 +35,7 @@ func parseLaps(act *filedef.Activity) []model.WorkoutLap {
 
 		pause := max(elapsed-timer, 0)
 		movingDuration := elapsed - pause
-		avgSpeed := extractLapAvgSpeed(lap)
+		avgSpeed := fitEnhancedOrRawUint32(lap.EnhancedAvgSpeed, lap.EnhancedAvgSpeedScaled, lap.AvgSpeed, lap.AvgSpeedScaled)
 		avgSpeedNoPause := avgSpeed
 		if totalDistance > 0 && movingDuration > 0 {
 			avgSpeedNoPause = totalDistance / movingDuration.Seconds()
@@ -57,114 +48,22 @@ func parseLaps(act *filedef.Activity) []model.WorkoutLap {
 			TotalDuration: elapsed,
 			PauseDuration: pause,
 			Stats: &model.WorkoutStats{
-				MinElevation:        extractLapMinElevation(lap),
-				MaxElevation:        extractLapMaxElevation(lap),
-				TotalUp:             extractLapTotalUp(lap),
-				TotalDown:           extractLapTotalDown(lap),
+				MinElevation:        fitEnhancedOrRawUint32(lap.EnhancedMinAltitude, lap.EnhancedMinAltitudeScaled, lap.MinAltitude, lap.MinAltitudeScaled),
+				MaxElevation:        fitEnhancedOrRawUint32(lap.EnhancedMaxAltitude, lap.EnhancedMaxAltitudeScaled, lap.MaxAltitude, lap.MaxAltitudeScaled),
+				TotalUp:             fitUint16Float(lap.TotalAscent),
+				TotalDown:           fitUint16Float(lap.TotalDescent),
 				AverageSpeed:        avgSpeed,
 				AverageSpeedNoPause: avgSpeedNoPause,
-				MaxSpeed:            extractLapMaxSpeed(lap),
-				AverageCadence:      extractLapAvgCadence(lap),
-				MaxCadence:          extractLapMaxCadence(lap),
-				AverageHeartRate:    extractLapAvgHeartRate(lap),
-				MaxHeartRate:        extractLapMaxHeartRate(lap),
-				AveragePower:        extractLapAvgPower(lap),
-				MaxPower:            extractLapMaxPower(lap),
+				MaxSpeed:            fitEnhancedOrRawUint32(lap.EnhancedMaxSpeed, lap.EnhancedMaxSpeedScaled, lap.MaxSpeed, lap.MaxSpeedScaled),
+				AverageCadence:      fitUint8Float(lap.AvgCadence),
+				MaxCadence:          fitUint8Float(lap.MaxCadence),
+				AverageHeartRate:    fitUint8Float(lap.AvgHeartRate),
+				MaxHeartRate:        fitUint8Float(lap.MaxHeartRate),
+				AveragePower:        fitUint16Float(lap.AvgPower),
+				MaxPower:            fitUint16Float(lap.MaxPower),
 			},
 		})
 	}
 
 	return laps
-}
-
-func extractLapMinElevation(lap *mesgdef.Lap) float64 {
-	if lap.EnhancedMinAltitude != math.MaxUint32 {
-		return lap.EnhancedMinAltitudeScaled()
-	} else if lap.MinAltitude != math.MaxUint16 {
-		return lap.MinAltitudeScaled()
-	}
-	return 0
-}
-
-func extractLapMaxElevation(lap *mesgdef.Lap) float64 {
-	if lap.EnhancedMaxAltitude != math.MaxUint32 {
-		return lap.EnhancedMaxAltitudeScaled()
-	} else if lap.MaxAltitude != math.MaxUint16 {
-		return lap.MaxAltitudeScaled()
-	}
-	return 0
-}
-
-func extractLapAvgSpeed(lap *mesgdef.Lap) float64 {
-	if lap.EnhancedAvgSpeed != math.MaxUint32 {
-		return lap.EnhancedAvgSpeedScaled()
-	} else if lap.AvgSpeed != math.MaxUint16 {
-		return lap.AvgSpeedScaled()
-	}
-	return 0
-}
-
-func extractLapMaxSpeed(lap *mesgdef.Lap) float64 {
-	if lap.EnhancedMaxSpeed != math.MaxUint32 {
-		return lap.EnhancedMaxSpeedScaled()
-	} else if lap.MaxSpeed != math.MaxUint16 {
-		return lap.MaxSpeedScaled()
-	}
-	return 0
-}
-
-func extractLapAvgCadence(lap *mesgdef.Lap) float64 {
-	if lap.AvgCadence != math.MaxUint8 {
-		return float64(lap.AvgCadence)
-	}
-	return 0
-}
-
-func extractLapMaxCadence(lap *mesgdef.Lap) float64 {
-	if lap.MaxCadence != math.MaxUint8 {
-		return float64(lap.MaxCadence)
-	}
-	return 0
-}
-
-func extractLapAvgHeartRate(lap *mesgdef.Lap) float64 {
-	if lap.AvgHeartRate != math.MaxUint8 {
-		return float64(lap.AvgHeartRate)
-	}
-	return 0
-}
-
-func extractLapMaxHeartRate(lap *mesgdef.Lap) float64 {
-	if lap.MaxHeartRate != math.MaxUint8 {
-		return float64(lap.MaxHeartRate)
-	}
-	return 0
-}
-
-func extractLapAvgPower(lap *mesgdef.Lap) float64 {
-	if lap.AvgPower != math.MaxUint16 {
-		return float64(lap.AvgPower)
-	}
-	return 0
-}
-
-func extractLapMaxPower(lap *mesgdef.Lap) float64 {
-	if lap.MaxPower != math.MaxUint16 {
-		return float64(lap.MaxPower)
-	}
-	return 0
-}
-
-func extractLapTotalUp(lap *mesgdef.Lap) float64 {
-	if lap.TotalAscent != math.MaxUint16 {
-		return float64(lap.TotalAscent)
-	}
-	return 0
-}
-
-func extractLapTotalDown(lap *mesgdef.Lap) float64 {
-	if lap.TotalDescent != math.MaxUint16 {
-		return float64(lap.TotalDescent)
-	}
-	return 0
 }
