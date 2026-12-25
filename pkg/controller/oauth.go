@@ -83,16 +83,21 @@ func (oc *oauthController) RegisterClient(c *echo.Context) error {
 		cleanURIs = append(cleanURIs, trimmed)
 	}
 
-	scopes := strings.TrimSpace(req.Scope)
-	if scopes == "" {
-		scopes = "read write"
+	clientURI := strings.TrimSpace(req.ClientURI)
+	if clientURI != "" && !isValidOAuthClientURI(clientURI) {
+		return oc.oauthError(c, http.StatusBadRequest, "invalid_client_metadata", "unsupported or unsafe client_uri")
+	}
+
+	scopes, err := normalizeOAuthScopes(req.Scope, "read write")
+	if err != nil {
+		return oc.oauthError(c, http.StatusBadRequest, "invalid_client_metadata", err.Error())
 	}
 
 	clientID := "app_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	client := &model.OAuthClient{
 		ClientID:     clientID,
 		ClientName:   strings.TrimSpace(req.ClientName),
-		ClientURI:    strings.TrimSpace(req.ClientURI),
+		ClientURI:    clientURI,
 		RedirectURIs: cleanURIs,
 		Scopes:       scopes,
 		IsPublic:     true,
@@ -153,8 +158,9 @@ func (oc *oauthController) AuthorizeGet(c *echo.Context) error {
 		return c.String(http.StatusBadRequest, err.Error())
 	}
 
-	if scope == "" {
-		scope = client.Scopes
+	scope, err = normalizeOAuthScopes(scope, client.Scopes)
+	if err != nil {
+		return c.String(http.StatusBadRequest, err.Error())
 	}
 
 	q := url.Values{}
@@ -197,9 +203,9 @@ func (oc *oauthController) AuthorizeApprove(c *echo.Context) error {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	scope := strings.TrimSpace(req.Scope)
-	if scope == "" {
-		scope = client.Scopes
+	scope, err := normalizeOAuthScopes(req.Scope, client.Scopes)
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
 	rawCode, err := oc.tokenService.GenerateOpaqueToken(32)
@@ -329,9 +335,11 @@ func (oc *oauthController) handleRefreshTokenGrant(c *echo.Context, req *dto.OAu
 		return oc.oauthError(c, http.StatusBadRequest, "invalid_grant", "refresh_token is invalid or revoked")
 	}
 
-	if req.ClientID != "" && session.ClientID != nil && *session.ClientID != req.ClientID {
-		_ = oc.sessionRepo.RevokeSessionByID(c.Request().Context(), session.UserID, session.ID, time.Now().UTC())
-		return oc.oauthError(c, http.StatusBadRequest, "invalid_grant", "client_id mismatch")
+	if session.ClientID != nil && *session.ClientID != "" {
+		if strings.TrimSpace(req.ClientID) == "" || *session.ClientID != strings.TrimSpace(req.ClientID) {
+			_ = oc.sessionRepo.RevokeSessionByID(c.Request().Context(), session.UserID, session.ID, time.Now().UTC())
+			return oc.oauthError(c, http.StatusBadRequest, "invalid_grant", "client_id mismatch")
+		}
 	}
 
 	user, err := oc.userRepo.GetByID(c.Request().Context(), session.UserID)
@@ -411,6 +419,64 @@ func (oc *oauthController) webPath(p string) string {
 		return p
 	}
 	return root + p
+}
+
+func isValidOAuthClientURI(raw string) bool {
+	if raw == "" || strings.ContainsAny(raw, " \t\r\n") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		return true
+	case "http":
+		host := strings.ToLower(u.Hostname())
+		return host == "localhost" || host == "127.0.0.1" || host == "::1"
+	default:
+		return false
+	}
+}
+
+func normalizeOAuthScopes(requested, allowed string) (string, error) {
+	supported := map[string]bool{"read": true, "write": true}
+
+	allowedSet := make(map[string]bool)
+	for _, s := range strings.Fields(allowed) {
+		if supported[s] {
+			allowedSet[s] = true
+		}
+	}
+	if len(allowedSet) == 0 {
+		allowedSet["read"] = true
+		allowedSet["write"] = true
+	}
+
+	reqFields := strings.Fields(requested)
+	if len(reqFields) == 0 {
+		out := make([]string, 0, 2)
+		for _, s := range []string{"read", "write"} {
+			if allowedSet[s] {
+				out = append(out, s)
+			}
+		}
+		return strings.Join(out, " "), nil
+	}
+
+	seen := make(map[string]bool, len(reqFields))
+	out := make([]string, 0, len(reqFields))
+	for _, s := range reqFields {
+		if !supported[s] || !allowedSet[s] {
+			return "", errors.New("requested scope is unsupported or exceeds client permissions")
+		}
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return strings.Join(out, " "), nil
 }
 
 func isValidOAuthRedirectURI(raw string) bool {

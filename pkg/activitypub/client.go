@@ -8,10 +8,24 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
 )
+
+var extraBlockedPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),       // "This" network (RFC 1122)
+	netip.MustParsePrefix("100.64.0.0/10"),   // Carrier-grade NAT / Tailscale / VPCs (RFC 6598)
+	netip.MustParsePrefix("192.0.0.0/24"),    // IETF Protocol Assignments
+	netip.MustParsePrefix("192.0.2.0/24"),    // TEST-NET-1
+	netip.MustParsePrefix("198.18.0.0/15"),   // Benchmarking (RFC 2544)
+	netip.MustParsePrefix("198.51.100.0/24"), // TEST-NET-2
+	netip.MustParsePrefix("203.0.113.0/24"),  // TEST-NET-3
+	netip.MustParsePrefix("240.0.0.0/4"),     // Reserved / broadcast
+	netip.MustParsePrefix("100::/64"),        // Discard-Only (RFC 6666)
+	netip.MustParsePrefix("2001:db8::/32"),   // Documentation
+}
 
 var (
 	ErrBodyTooLarge     = errors.New("response body exceeds maximum allowed size")
@@ -69,11 +83,22 @@ func NewHTTPClient(allowPrivateIPs bool, userAgent string) *HTTPClient {
 			if len(via) >= maxRedirects {
 				return fmt.Errorf("stopped after %d redirects", maxRedirects)
 			}
+			if len(via) > 0 && !strings.EqualFold(via[len(via)-1].URL.Host, req.URL.Host) {
+				req.Header.Del("Authorization")
+				req.Header.Del("Signature")
+				req.Header.Del("Signature-Input")
+			}
 			return c.validateTargetURL(req.Context(), req.URL)
 		},
 	}
 
 	return c
+}
+
+// StandardClient returns the underlying SSRF-safe *http.Client (with IP-pinning DialContext,
+// redirect validation, and timeout) for reuse by other outbound HTTP integrations.
+func (c *HTTPClient) StandardClient() *http.Client {
+	return c.httpClient
 }
 
 func (c *HTTPClient) dialValidated(ctx context.Context, dialer *net.Dialer, network, addr string) (net.Conn, error) {
@@ -149,19 +174,98 @@ func (c *HTTPClient) validateTargetURL(ctx context.Context, u *url.URL) error {
 	return nil
 }
 
+// ValidatePublicURL validates that rawURL uses an allowed scheme (https only when requireHTTPS
+// is true, otherwise http/https) and does not resolve to a blocked private/internal IP.
+func ValidatePublicURL(ctx context.Context, rawURL string, allowPrivateIPs bool, requireHTTPS bool) (*url.URL, error) {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || parsed == nil {
+		return nil, ErrInvalidURL
+	}
+	if err := validateURLScheme(parsed.Scheme, requireHTTPS); err != nil {
+		return nil, err
+	}
+	host := strings.TrimSpace(parsed.Hostname())
+	if host == "" {
+		return nil, fmt.Errorf("%w: missing host", ErrInvalidURL)
+	}
+	if !allowPrivateIPs {
+		if err := validatePublicHost(ctx, host); err != nil {
+			return nil, err
+		}
+	}
+	return parsed, nil
+}
+
+func validateURLScheme(rawScheme string, requireHTTPS bool) error {
+	scheme := strings.ToLower(strings.TrimSpace(rawScheme))
+	if requireHTTPS {
+		if scheme != "https" {
+			return fmt.Errorf("%w: https scheme required", ErrInvalidURL)
+		}
+		return nil
+	}
+	if scheme != "http" && scheme != "https" {
+		return fmt.Errorf("%w: unsupported scheme %q", ErrInvalidURL, rawScheme)
+	}
+	return nil
+}
+
+func validatePublicHost(ctx context.Context, host string) error {
+	lowerHost := strings.ToLower(host)
+	if lowerHost == "localhost" || strings.HasSuffix(lowerHost, ".local") || strings.HasSuffix(lowerHost, ".internal") {
+		return fmt.Errorf("%w: %s", ErrPrivateIPBlocked, host)
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if IsBlockedIP(ip) {
+			return fmt.Errorf("%w: %s", ErrPrivateIPBlocked, ip.String())
+		}
+		return nil
+	}
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return err
+	}
+	if len(ips) == 0 {
+		return fmt.Errorf("no IP addresses resolved for %q", host)
+	}
+	for _, ipAddr := range ips {
+		if IsBlockedIP(ipAddr.IP) {
+			return fmt.Errorf("%w: %s (%s)", ErrPrivateIPBlocked, host, ipAddr.IP.String())
+		}
+	}
+	return nil
+}
+
+// IsBlockedIP reports whether ip belongs to loopback, private, link-local, multicast,
+// CGNAT (100.64.0.0/10), or other non-public/reserved address spaces.
+func IsBlockedIP(ip net.IP) bool {
+	return isBlockedIP(ip)
+}
+
 func isBlockedIP(ip net.IP) bool {
 	if ip == nil {
 		return true
 	}
-	if v4 := ip.To4(); v4 != nil {
-		ip = v4
+	addr, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return true
 	}
-	return ip.IsLoopback() ||
-		ip.IsPrivate() ||
-		ip.IsLinkLocalUnicast() ||
-		ip.IsLinkLocalMulticast() ||
-		ip.IsMulticast() ||
-		ip.IsUnspecified()
+	addr = addr.Unmap()
+	if addr.IsLoopback() ||
+		addr.IsPrivate() ||
+		addr.IsLinkLocalUnicast() ||
+		addr.IsLinkLocalMulticast() ||
+		addr.IsInterfaceLocalMulticast() ||
+		addr.IsMulticast() ||
+		addr.IsUnspecified() {
+		return true
+	}
+	for _, prefix := range extraBlockedPrefixes {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 // GetJSON fetches JSON/ActivityPub content with a strict maximum body size.

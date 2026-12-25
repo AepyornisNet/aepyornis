@@ -2,21 +2,23 @@ package model
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/mail"
 	"os"
 	"time"
 
-	gorand "github.com/cat-dealer/go-rand/v2"
 	"github.com/invopop/ctxi18n"
 	"github.com/invopop/ctxi18n/i18n"
 	"golang.org/x/crypto/bcrypt"
 )
 
 const (
-	PasswordMinimumLength = 4
-	PasswordMaximumLength = 128
+	PasswordMinimumLength = 8
+	PasswordMaximumLength = 64
+
+	alnumCharset = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 )
 
 var (
@@ -246,12 +248,36 @@ func (u *User) SetPassword(password string) error {
 	return nil
 }
 
+func cryptoRandAlnum(length int) string {
+	const charsetLen = byte(len(alnumCharset))
+	// Reject values >= maxUnbiased so modulo has zero bias.
+	const maxUnbiased = 256 - (256 % len(alnumCharset))
+
+	out := make([]byte, 0, length)
+	buf := make([]byte, length*2)
+	for len(out) < length {
+		if _, err := rand.Read(buf); err != nil {
+			panic("crypto/rand failed: " + err.Error())
+		}
+		for _, b := range buf {
+			if int(b) >= maxUnbiased {
+				continue
+			}
+			out = append(out, alnumCharset[b%charsetLen])
+			if len(out) == length {
+				break
+			}
+		}
+	}
+	return string(out)
+}
+
 func (u *User) GenerateAPIKey(force bool) {
 	if !force && u.APIKey != "" {
 		return
 	}
 
-	u.APIKey = gorand.String(32, gorand.GetAlphaNumericPool())
+	u.APIKey = cryptoRandAlnum(32)
 }
 
 func (u *User) GenerateSalt() {
@@ -259,7 +285,7 @@ func (u *User) GenerateSalt() {
 		return
 	}
 
-	u.Salt = gorand.String(8, gorand.GetAlphaNumericPool())
+	u.Salt = cryptoRandAlnum(8)
 }
 
 func (u *User) ResetDefaults() {

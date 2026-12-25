@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"net/http"
@@ -190,11 +191,30 @@ func (wc *wellKnownController) HostMeta(c *echo.Context) error {
 	oc := wc.originConfig(c)
 	template := oc.Origin() + "/.well-known/webfinger?resource={uri}"
 
-	body := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
-<XRD xmlns="http://docs.oasis-open.org/ns/xri/xrd-1.0">
-  <Link rel="lrdd" type="application/jrd+json" template="%s"/>
-</XRD>
-`, template)
+	type xrdLink struct {
+		XMLName  xml.Name `xml:"Link"`
+		Rel      string   `xml:"rel,attr"`
+		Type     string   `xml:"type,attr"`
+		Template string   `xml:"template,attr"`
+	}
+	type xrdDoc struct {
+		XMLName xml.Name `xml:"XRD"`
+		XMLNS   string   `xml:"xmlns,attr"`
+		Link    xrdLink
+	}
+	raw, err := xml.MarshalIndent(xrdDoc{
+		XMLNS: "http://docs.oasis-open.org/ns/xri/xrd-1.0",
+		Link: xrdLink{
+			Rel:      "lrdd",
+			Type:     "application/jrd+json",
+			Template: template,
+		},
+	}, "", "  ")
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	body := xml.Header + string(raw) + "\n"
 
 	c.Response().Header().Set(echo.HeaderContentType, "application/xrd+xml")
 	return c.String(http.StatusOK, body)

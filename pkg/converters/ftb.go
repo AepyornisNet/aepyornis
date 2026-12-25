@@ -37,7 +37,7 @@ func parseFTB(content []byte) ([]*model.Workout, error) {
 }
 
 func readFtbXMLFile(zf *zip.File) ([]*model.Workout, error) {
-	c, err := readFileFromZip(zf)
+	c, err := readFileFromZip(zf, maxZipEntryBytes)
 	if err != nil {
 		return nil, err
 	}

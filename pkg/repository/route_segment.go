@@ -12,6 +12,7 @@ import (
 	"github.com/AepyornisNet/aepyornis/pkg/db"
 	"github.com/AepyornisNet/aepyornis/pkg/db/sqlc"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
+	"github.com/AepyornisNet/aepyornis/pkg/templatehelpers"
 	"github.com/codingsince1985/geo-golang"
 	"github.com/google/uuid"
 	"github.com/restayway/gogis"
@@ -78,8 +79,9 @@ type RouteSegment interface {
 	RematchWorkout(ctx context.Context, workoutID uint64) error
 	CountReplies(ctx context.Context, segmentID uint64) (int64, error)
 	ListReplies(ctx context.Context, segmentID uint64, limit, offset int) ([]model.APStatus, error)
+	GetReplyByID(ctx context.Context, segmentID, replyID uint64) (*model.APStatus, error)
 	CreateReply(ctx context.Context, segmentID, profileID uint64, content, objectID string) (*model.APStatus, error)
-	DeleteReply(ctx context.Context, replyID uint64) error
+	DeleteReply(ctx context.Context, segmentID, replyID uint64) error
 }
 
 type routeSegmentRepository struct {
@@ -223,8 +225,32 @@ func (r *routeSegmentRepository) ListReplies(ctx context.Context, segmentID uint
 	return out, nil
 }
 
+func (r *routeSegmentRepository) GetReplyByID(ctx context.Context, segmentID, replyID uint64) (*model.APStatus, error) {
+	if segmentID == 0 || replyID == 0 {
+		return nil, ErrInvalidInput
+	}
+	row, err := r.queries.GetAPStatusByID(ctx, uint64ToInt64(replyID))
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	if row.DeletedAt != nil || row.StatusType != model.APStatusTypeReply || row.RouteSegmentID == nil || int64ToUint64(*row.RouteSegmentID) != segmentID {
+		return nil, ErrNotFound
+	}
+	st := mapAPStatusFromSQLC(row)
+	if st.ProfileID != nil {
+		if p, pErr := r.profileRepo.GetByID(ctx, *st.ProfileID); pErr == nil {
+			st.Profile = p
+		}
+	}
+	return &st, nil
+}
+
 func (r *routeSegmentRepository) CreateReply(ctx context.Context, segmentID, profileID uint64, content, objectID string) (*model.APStatus, error) {
 	if segmentID == 0 || profileID == 0 || strings.TrimSpace(content) == "" {
+		return nil, ErrInvalidInput
+	}
+	sanitized := templatehelpers.SanitizeReplyHTML(content)
+	if sanitized == "" {
 		return nil, ErrInvalidInput
 	}
 	now := time.Now().UTC()
@@ -254,7 +280,7 @@ func (r *routeSegmentRepository) CreateReply(ctx context.Context, segmentID, pro
 		ObjectID:          objectID,
 		InReplyToObjectID: parentObjPtr,
 		Activity:          json.RawMessage(`{}`),
-		Content:           &content,
+		Content:           &sanitized,
 		PublishedAt:       &now,
 	})
 	if err != nil {
@@ -267,7 +293,10 @@ func (r *routeSegmentRepository) CreateReply(ctx context.Context, segmentID, pro
 	return &st, nil
 }
 
-func (r *routeSegmentRepository) DeleteReply(ctx context.Context, replyID uint64) error {
+func (r *routeSegmentRepository) DeleteReply(ctx context.Context, segmentID, replyID uint64) error {
+	if _, err := r.GetReplyByID(ctx, segmentID, replyID); err != nil {
+		return err
+	}
 	now := time.Now().UTC()
 	return mapDBError(r.queries.SoftDeleteAPStatusByID(ctx, sqlc.SoftDeleteAPStatusByIDParams{
 		ID:        uint64ToInt64(replyID),

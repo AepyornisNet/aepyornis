@@ -329,6 +329,10 @@ func (ac *adminController) UpdateUser(c *echo.Context) error {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 
+	if (updateData.Password != "" || !user.Active) && ac.sessionRepo != nil {
+		_ = ac.sessionRepo.RevokeAllForUser(c.Request().Context(), user.ID, time.Now().UTC())
+	}
+
 	return c.JSON(http.StatusOK, dto.Response[dto.UserProfileResponse]{
 		Results: dto.NewUserProfileResponse(user),
 	})
@@ -640,13 +644,13 @@ func (ac *adminController) enqueueAndRespondWorkoutRefresh(c *echo.Context, work
 // @Failure      500  {object}  dto.Response[string]
 // @Router       /admin/config [put]
 func (ac *adminController) UpdateConfig(c *echo.Context) error {
-	var cnf config.Config
+	var userCfg model.UserConfig
 
-	if err := c.Bind(&cnf); err != nil {
+	if err := c.Bind(&userCfg); err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	if err := ac.configRepo.Save(c.Request().Context(), &cnf.Config); err != nil {
+	if err := ac.configRepo.Save(c.Request().Context(), &model.Config{UserConfig: userCfg}); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 

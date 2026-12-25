@@ -23,7 +23,11 @@ func apiErrorCode(err error) string {
 
 func renderApiError(c *echo.Context, status int, err error) error {
 	resp := dto.Response[any]{}
-	resp.AddContextError(c.Request().Context(), err)
+	displayErr := err
+	if status >= http.StatusInternalServerError {
+		displayErr = dto.ErrInternalServerError
+	}
+	resp.AddContextError(c.Request().Context(), displayErr)
 
 	if code := apiErrorCode(err); code != "" {
 		resp.ErrorCodes = append(resp.ErrorCodes, code)

@@ -17,8 +17,11 @@ func TestHTTPClient_SSRFBlocking(t *testing.T) {
 	blockedURLs := []string{
 		"http://127.0.0.1:8080/actor",
 		"http://[::1]:8080/actor",
+		"http://[::ffff:127.0.0.1]:8080/actor",
 		"http://10.0.0.1/actor",
+		"http://100.64.0.1/actor",
 		"http://169.254.169.254/latest/meta-data/",
+		"http://198.18.0.1/actor",
 	}
 	for _, u := range blockedURLs {
 		_, _, _, err := client.GetJSON(ctx, u, "", DefaultMaxJSONBytes, nil)

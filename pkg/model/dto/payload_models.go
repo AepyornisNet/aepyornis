@@ -287,7 +287,7 @@ type SigninRequest struct {
 type RegisterRequest struct {
 	Email    string `json:"email" form:"email" validate:"required,email"`
 	Username string `json:"username,omitempty" form:"username" validate:"required,min=1"`
-	Password string `json:"password" form:"password" validate:"required,min=1"`
+	Password string `json:"password" form:"password" validate:"required,min=8,max=64"`
 	Name     string `json:"name" form:"name"`
 	Language string `json:"language,omitempty" form:"language"`
 }
@@ -306,7 +306,7 @@ type AdminUserCreateData struct {
 	Username string `json:"username" validate:"required"`
 	Name     string `json:"name"`
 	Email    string `json:"email" validate:"omitempty,email"`
-	Password string `json:"password" validate:"omitempty,min=4,max=128"`
+	Password string `json:"password" validate:"omitempty,min=8,max=64"`
 	Admin    bool   `json:"admin"`
 	Active   bool   `json:"active"`
 }
@@ -330,7 +330,7 @@ type ProfileUpdateData struct {
 
 type ProfileChangePasswordData struct {
 	CurrentPassword string `json:"current_password" validate:"required"`
-	NewPassword     string `json:"new_password" validate:"required,min=1"`
+	NewPassword     string `json:"new_password" validate:"required,min=8,max=64"`
 }
 
 type UserNotificationSettingsData struct {

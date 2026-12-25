@@ -3,29 +3,33 @@ package app
 import (
 	"github.com/AepyornisNet/aepyornis/pkg/controller"
 	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 )
 
 func (a *App) registerWellKnownController(e *echo.Echo) {
 	wfc := controller.NewWellKnownController(a.injector)
 	wellKnownGroup := e.Group("/.well-known")
+	wellKnownGroup.Use(middleware.CORS("*"))
 	wellKnownGroup.Use(a.ActivityPubEnabledMiddleware)
 	wellKnownGroup.GET("/webfinger", wfc.WebFinger)
 	wellKnownGroup.GET("/host-meta", wfc.HostMeta)
 	wellKnownGroup.GET("/nodeinfo", wfc.NodeInfoWellKnown)
 
-	e.GET("/nodeinfo/2.0", wfc.NodeInfo20, a.ActivityPubEnabledMiddleware)
+	e.GET("/nodeinfo/2.0", wfc.NodeInfo20, middleware.CORS("*"), a.ActivityPubEnabledMiddleware)
 }
 
 func (a *App) registerActivityPubController(e *echo.Group) {
 	auc := controller.NewApUserController(a.injector)
 	aic := controller.NewApInboxController(a.injector)
 	aoc := controller.NewApOutboxController(a.injector)
+	inboxLimiter := newRateLimiter(20, 40)
 	apGroup := e.Group("/ap")
+	apGroup.Use(middleware.CORS("*"))
 	apGroup.Use(a.ActivityPubEnabledMiddleware)
 	apGroup.Use(a.RequestingActorMiddleware)
-	apGroup.POST("/inbox", aic.SharedInbox)
+	apGroup.POST("/inbox", aic.SharedInbox, inboxLimiter)
 	apGroup.GET("/users/:username", auc.GetUser)
-	apGroup.POST("/users/:username/inbox", aic.Inbox)
+	apGroup.POST("/users/:username/inbox", aic.Inbox, inboxLimiter)
 	apGroup.GET("/users/:username/outbox", aoc.Outbox)
 	apGroup.GET("/users/:username/outbox/:id", aoc.OutboxItem)
 	apGroup.GET("/users/:username/outbox/:id/fit", aoc.OutboxFit)
@@ -37,6 +41,7 @@ func (a *App) registerActivityPubController(e *echo.Group) {
 
 	arsc := controller.NewApRouteSegmentController(a.injector)
 	v1Group := e.Group("/api/v1")
+	v1Group.Use(middleware.CORS("*"))
 	v1Group.Use(a.ActivityPubEnabledMiddleware)
 	v1Group.Use(a.RequestingActorMiddleware)
 	v1Group.GET("/trail/:uuid", arsc.GetTrail)
@@ -59,7 +64,6 @@ func (a *App) registerUserController(apiGroupPublic, apiGroupOptional, apiGroup 
 	apiGroupOptional.GET("/records", uc.GetRecords)
 	apiGroup.GET("/records/climbs/ranking", uc.GetClimbRecordsRanking)
 	apiGroup.GET("/records/ranking", uc.GetRecordsRanking)
-	apiGroup.GET("/:id", uc.GetUserByID)
 }
 
 func (a *App) registerNotificationController(apiGroup *echo.Group) {
@@ -76,31 +80,36 @@ func (a *App) registerNotificationController(apiGroup *echo.Group) {
 
 func (a *App) registerAuthController(apiGroupPublic, apiGroup *echo.Group, sessionMiddleware echo.MiddlewareFunc) {
 	ac := controller.NewAuthController(a.injector)
+	authLimiter := newRateLimiter(1, 15)
 
 	authGroup := apiGroupPublic.Group("/auth")
+	authGroup.Use(a.csrfProtectionMiddleware())
 	authGroup.Use(sessionMiddleware)
-	authGroup.POST("/signin", ac.SignIn)
+	authGroup.POST("/signin", ac.SignIn, authLimiter)
 	authGroup.POST("/refresh", ac.Refresh)
-	authGroup.POST("/register", ac.Register)
+	authGroup.POST("/register", ac.Register, authLimiter)
 	authGroup.POST("/signout", ac.SignOut)
-	authGroup.POST("/fediverse/start", ac.FediverseStart)
+	authGroup.POST("/fediverse/start", ac.FediverseStart, authLimiter)
 	authGroup.GET("/fediverse/callback", ac.FediverseCallback)
 
 	authProtected := apiGroup.Group("/auth")
 	authProtected.Use(sessionMiddleware)
 	authProtected.GET("/sessions", ac.ListSessions)
 	authProtected.DELETE("/sessions/:id", ac.RevokeSession)
-	authProtected.POST("/fediverse/link", ac.FediverseStart)
+	authProtected.POST("/fediverse/link", ac.FediverseStart, authLimiter)
 	authProtected.DELETE("/identities/:id", ac.UnlinkIdentity)
 }
 
 func (a *App) registerOAuthController(publicGroup, apiGroup *echo.Group) {
 	oc := controller.NewOAuthController(a.injector)
+	dcrLimiter := newRateLimiter(0.5, 10)
+	oauthCORS := middleware.CORS("*")
 
-	publicGroup.GET("/.well-known/oauth-authorization-server", oc.AuthorizationServerMetadata)
+	publicGroup.GET("/.well-known/oauth-authorization-server", oc.AuthorizationServerMetadata, oauthCORS)
 
 	oauthGroup := publicGroup.Group("/oauth")
-	oauthGroup.POST("/register", oc.RegisterClient)
+	oauthGroup.Use(oauthCORS)
+	oauthGroup.POST("/register", oc.RegisterClient, dcrLimiter)
 	oauthGroup.GET("/authorize", oc.AuthorizeGet)
 	oauthGroup.POST("/token", oc.Token)
 	oauthGroup.POST("/revoke", oc.Revoke)

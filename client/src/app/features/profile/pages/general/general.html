@@ -67,7 +67,7 @@
       </select>
     </div>
 
-    @if (store.appConfig.isAutoImportEnabled()) {
+    @if (store.appConfig.isAutoImportEnabled() && store.profile()?.admin) {
       <div>
         <label class="form-label" for="auto_import_directory">{{
           'Auto import directory' | translate

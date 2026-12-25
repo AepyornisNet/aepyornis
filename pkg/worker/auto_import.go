@@ -20,7 +20,10 @@ import (
 	"github.com/vgarvardt/gue/v6"
 )
 
-const JobAutoImport = "auto_import"
+const (
+	JobAutoImport          = "auto_import"
+	maxAutoImportFileBytes = 50 << 20 // 50 MiB
+)
 
 const fileAddDelay = -1 * time.Minute
 
@@ -76,21 +79,34 @@ func autoImportForUser(ctx context.Context, client *gue.Client, userRepo reposit
 }
 
 func importForUser(ctx context.Context, client *gue.Client, workoutSvc service.WorkoutService, logger *slog.Logger, u *model.User, path string) error {
-	info, err := os.Stat(path)
+	cleanDir := filepath.Clean(u.AutoImportDirectory)
+	cleanPath := filepath.Clean(path)
+	if filepath.Dir(cleanPath) != cleanDir {
+		return errors.New("auto-import path escapes configured directory")
+	}
+
+	info, err := os.Lstat(cleanPath)
 	if err != nil {
 		return err
 	}
-
-	if !fileCanBeImported(path, info) {
+	if info.Mode()&os.ModeSymlink != 0 {
+		logger.Warn("Skipping symlink in auto-import directory", "path", cleanPath)
 		return nil
 	}
 
-	if importErr := importFile(ctx, client, workoutSvc, logger, u, path); importErr != nil {
-		logger.Error("Could not import: " + importErr.Error())
-		return moveImportFile(logger, u.AutoImportDirectory, path, "failed")
+	if !fileCanBeImported(cleanPath, info) {
+		return nil
+	}
+	if info.Size() > maxAutoImportFileBytes {
+		return fmt.Errorf("file exceeds maximum auto-import size (%d bytes)", maxAutoImportFileBytes)
 	}
 
-	return moveImportFile(logger, u.AutoImportDirectory, path, "done")
+	if importErr := importFile(ctx, client, workoutSvc, logger, u, cleanPath); importErr != nil {
+		logger.Error("Could not import: " + importErr.Error())
+		return moveImportFile(logger, cleanDir, cleanPath, "failed")
+	}
+
+	return moveImportFile(logger, cleanDir, cleanPath, "done")
 }
 
 func importFile(ctx context.Context, client *gue.Client, workoutSvc service.WorkoutService, logger *slog.Logger, u *model.User, path string) error {
@@ -129,7 +145,7 @@ func moveImportFile(logger *slog.Logger, dir, path, statusDir string) error {
 	logger.Info("Moving file", "src", path, "dst", destPath)
 
 	if _, err := os.Stat(destDir); errors.Is(err, os.ErrNotExist) {
-		if err := os.Mkdir(destDir, 0o755); err != nil {
+		if err := os.Mkdir(destDir, 0o750); err != nil {
 			return err
 		}
 	}

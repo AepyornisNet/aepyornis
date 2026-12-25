@@ -573,15 +573,18 @@ func selectRFCAlgorithm(pub crypto.PublicKey, hint httpsig.SignatureAlgorithm) (
 
 func verifyRFC9421(r *http.Request, rawBody []byte, resolver KeyResolver, nonceStore *NonceStore) (*AuthenticatedActor, error) {
 	method := strings.ToUpper(r.Method)
+	requiredComponents := []string{`"@method"`}
 	if method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch {
 		if err := verifyRFCContentDigest(r.Header.Get("Content-Digest"), rawBody); err != nil {
 			return nil, err
 		}
+		requiredComponents = append(requiredComponents, `"content-digest"`)
 	}
 
 	adapter := &rfc9421KeyResolverAdapter{inner: resolver}
 	verifier, err := httpsig.NewVerifier(
 		adapter,
+		httpsig.WithComponents(requiredComponents...),
 		httpsig.WithValidityTolerance(MaxClockSkew),
 		httpsig.WithMaxAge(MaxClockSkew),
 		httpsig.WithCreatedTimestamp(true),
@@ -596,9 +599,18 @@ func verifyRFC9421(r *http.Request, rawBody []byte, resolver KeyResolver, nonceS
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidSignature, err)
 	}
+	if len(result) == 0 {
+		return nil, ErrInvalidSignature
+	}
 
 	now := time.Now().UTC()
 	for _, sig := range result {
+		_, hasTargetURI := sig.Components[`"@target-uri"`]
+		_, hasAuthority := sig.Components[`"@authority"`]
+		_, hasPath := sig.Components[`"@path"`]
+		if !hasTargetURI && (!hasAuthority || !hasPath) {
+			return nil, fmt.Errorf("%w: RFC 9421 signature must cover @target-uri or both @authority and @path", ErrInvalidSignature)
+		}
 		if nonce, ok := sig.Parameters.Nonce(); ok {
 			if err := nonceStore.CheckAndStore(nonce, now); err != nil {
 				return nil, err

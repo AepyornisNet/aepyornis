@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/config"
 	"github.com/AepyornisNet/aepyornis/pkg/model"
@@ -46,4 +47,36 @@ func TestBindHandleParam_PostWithJSONBodyAndQueryHandle(t *testing.T) {
 	handle, err := bindHandleParam(c)
 	require.NoError(t, err)
 	assert.Equal(t, "alice@example.com", handle)
+}
+
+func TestSanitizeReturnURL(t *testing.T) {
+	assert.Equal(t, "/feed", sanitizeReturnURL("/feed", "/default"))
+	assert.Equal(t, "/workouts/1?tab=laps", sanitizeReturnURL("/workouts/1?tab=laps", "/default"))
+	assert.Equal(t, "/default", sanitizeReturnURL("", "/default"))
+	assert.Equal(t, "/default", sanitizeReturnURL("//evil.example/path", "/default"))
+	assert.Equal(t, "/default", sanitizeReturnURL(`/\evil.example/path`, "/default"))
+	assert.Equal(t, "/default", sanitizeReturnURL("https://evil.example/path", "/default"))
+	assert.Equal(t, "/default", sanitizeReturnURL("javascript:alert(1)", "/default"))
+	assert.Equal(t, "/default", sanitizeReturnURL("/ok\r\nLocation: https://evil.example", "/default"))
+}
+
+func TestHammerheadOAuthState_NoEmptyKeyAndSingleUse(t *testing.T) {
+	// Even when JWTEncryptionKey starts empty, Hammerhead state signing must use
+	// JWTSecret() and enforce single-use nonce consumption.
+	hc := &hammerheadController{
+		cfg:        &config.Config{},
+		usedNonces: make(map[string]time.Time),
+	}
+
+	state, err := hc.signOAuthState(42, "")
+	require.NoError(t, err)
+	assert.NotEmpty(t, hc.cfg.JWTEncryptionKey)
+
+	payload, err := hc.verifyOAuthState(state)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(42), payload.UserID)
+
+	// Replaying the same state must fail.
+	_, err = hc.verifyOAuthState(state)
+	require.Error(t, err)
 }

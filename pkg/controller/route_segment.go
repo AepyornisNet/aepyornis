@@ -786,7 +786,7 @@ func (rc *routeSegmentController) DownloadRouteSegment(c *echo.Context) error {
 	}
 
 	basename := path.Base(rs.Filename)
-	c.Response().Header().Set(echo.HeaderContentDisposition, "attachment; filename=\""+basename+"\"")
+	c.Response().Header().Set(echo.HeaderContentDisposition, formatContentDisposition("attachment", basename))
 
 	return c.Stream(http.StatusOK, "application/binary", bytes.NewReader(rs.Content))
 }
@@ -945,11 +945,14 @@ func uploadedRouteSegmentFile(file *multipart.FileHeader) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 
-	content, err := io.ReadAll(src)
+	content, err := io.ReadAll(io.LimitReader(src, maxWorkoutUploadBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(content) > maxWorkoutUploadBytes {
+		return nil, errors.New("uploaded route segment file exceeds maximum allowed size")
 	}
 
 	return content, nil
@@ -1080,16 +1083,27 @@ func (rc *routeSegmentController) DeleteReply(c *echo.Context) error {
 	if err != nil {
 		return renderApiError(c, http.StatusNotFound, err)
 	}
-	if !canEditRouteSegment(viewer, rs) && !viewer.Admin {
-		return renderApiError(c, http.StatusForbidden, dto.ErrNotAuthorized)
-	}
 
 	replyID, err := cast.ToUint64E(c.Param("replyId"))
 	if err != nil {
 		return renderApiError(c, http.StatusBadRequest, err)
 	}
 
-	if err := rc.routeSegmentRepo.DeleteReply(c.Request().Context(), replyID); err != nil {
+	ctx := c.Request().Context()
+	reply, err := rc.routeSegmentRepo.GetReplyByID(ctx, rs.ID, replyID)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return renderApiError(c, http.StatusNotFound, err)
+		}
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	isReplyAuthor := reply.ProfileID != nil && *reply.ProfileID == viewer.Profile.ID
+	if !isReplyAuthor && !canEditRouteSegment(viewer, rs) && !viewer.Admin {
+		return renderApiError(c, http.StatusForbidden, dto.ErrNotAuthorized)
+	}
+
+	if err := rc.routeSegmentRepo.DeleteReply(ctx, rs.ID, reply.ID); err != nil {
 		return renderApiError(c, http.StatusInternalServerError, err)
 	}
 	return c.NoContent(http.StatusNoContent)

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestIsValidOAuthRedirectURI(t *testing.T) {
@@ -18,4 +19,28 @@ func TestIsValidOAuthRedirectURI(t *testing.T) {
 	assert.False(t, isValidOAuthRedirectURI("javascript:alert(1)"))
 	assert.False(t, isValidOAuthRedirectURI("data:text/html,hi"))
 	assert.False(t, isValidOAuthRedirectURI("https://app.example.com/*"))
+}
+
+func TestIsValidOAuthClientURI(t *testing.T) {
+	assert.True(t, isValidOAuthClientURI("https://client.example.com"))
+	assert.True(t, isValidOAuthClientURI("http://localhost:3000"))
+	assert.False(t, isValidOAuthClientURI("javascript:alert(1)"))
+	assert.False(t, isValidOAuthClientURI("http://client.example.com"))
+	assert.False(t, isValidOAuthClientURI("data:text/html,test"))
+}
+
+func TestNormalizeOAuthScopes(t *testing.T) {
+	s, err := normalizeOAuthScopes("", "read")
+	require.NoError(t, err)
+	assert.Equal(t, "read", s)
+
+	s, err = normalizeOAuthScopes("read write read", "read write")
+	require.NoError(t, err)
+	assert.Equal(t, "read write", s)
+
+	_, err = normalizeOAuthScopes("write", "read")
+	require.Error(t, err)
+
+	_, err = normalizeOAuthScopes("admin", "read write")
+	require.Error(t, err)
 }

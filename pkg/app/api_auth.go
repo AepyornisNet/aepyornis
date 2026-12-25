@@ -126,6 +126,8 @@ func (a *App) authenticateAccessToken(c *echo.Context, rawToken string) bool {
 	}
 
 	c.Set("auth_session_id", session.ID)
+	c.Set("auth_scope", session.Scope)
+	c.Set("auth_is_oauth", session.ClientID != nil && *session.ClientID != "")
 	a.setContextUser(c, u)
 	return true
 }
