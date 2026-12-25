@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/AepyornisNet/aepyornis/pkg/controller"
 	"github.com/AepyornisNet/aepyornis/pkg/model/dto"
@@ -37,6 +38,9 @@ func (a *App) ValidateCookieAuthMiddleware(next echo.HandlerFunc) echo.HandlerFu
 
 // OptionalCookieAuthMiddleware attaches user info from wt_access_token if present,
 // but allows unauthenticated requests to proceed as AnonymousUser.
+// If the short-lived access token is missing or expired while an active refresh session
+// cookie is present, it responds with 401 Unauthorized so the SPA auth interceptor
+// refreshes the access token and retries instead of receiving a misleading 404/anonymous view.
 func (a *App) OptionalCookieAuthMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		if c.Request().Header.Get("Authorization") != "" || c.Request().URL.Query().Get("api-key") != "" {
@@ -44,11 +48,33 @@ func (a *App) OptionalCookieAuthMiddleware(next echo.HandlerFunc) echo.HandlerFu
 		}
 
 		if cookie, err := c.Cookie(controller.AccessTokenCookieName); err == nil && strings.TrimSpace(cookie.Value) != "" {
-			_ = a.authenticateAccessToken(c, cookie.Value)
+			if a.authenticateAccessToken(c, cookie.Value) {
+				return next(c)
+			}
+		}
+
+		if a.hasActiveRefreshCookie(c) {
+			return a.renderAPIV2Error(c, http.StatusUnauthorized, dto.ErrNotAuthorized)
 		}
 
 		return next(c)
 	}
+}
+
+func (a *App) hasActiveRefreshCookie(c *echo.Context) bool {
+	refreshCookie, err := c.Cookie(controller.RefreshTokenCookieName)
+	if err != nil || strings.TrimSpace(refreshCookie.Value) == "" {
+		return false
+	}
+
+	tokenSvc := do.MustInvoke[service.TokenService](a.injector)
+	sessionRepo := do.MustInvoke[repository.AuthSession](a.injector)
+	sess, err := sessionRepo.GetSessionByRefreshHash(c.Request().Context(), tokenSvc.HashToken(refreshCookie.Value))
+	if err != nil {
+		return false
+	}
+
+	return sess.IsActive(time.Now().UTC())
 }
 
 // ValidateAPIKeyMiddleware validates the API key or JWT bearer token and attaches user info to the context.
