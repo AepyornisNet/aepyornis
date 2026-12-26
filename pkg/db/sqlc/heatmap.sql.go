@@ -10,6 +10,16 @@ import (
 	"time"
 )
 
+const deleteWorkoutTrack = `-- name: DeleteWorkoutTrack :exec
+DELETE FROM workout_tracks
+WHERE workout_id = $1::bigint
+`
+
+func (q *Queries) DeleteWorkoutTrack(ctx context.Context, workoutID int64) error {
+	_, err := q.db.Exec(ctx, deleteWorkoutTrack, workoutID)
+	return err
+}
+
 const listWorkoutCoordinatesAggregated = `-- name: ListWorkoutCoordinatesAggregated :many
 SELECT
     ST_Y(ST_SnapToGrid(wr.point, $1::double precision))::double precision AS lat,
@@ -178,4 +188,122 @@ func (q *Queries) ListWorkoutCoordinatesRaw(ctx context.Context, arg ListWorkout
 		return nil, err
 	}
 	return items, nil
+}
+
+const listWorkoutHeatmapTracks = `-- name: ListWorkoutHeatmapTracks :many
+SELECT
+    w.id,
+    w.public_uuid::text AS public_uuid,
+    w.name,
+    COALESCE(w.type, '')::text AS type,
+    COALESCE(w.sub_type, '')::text AS sub_type,
+    w.date,
+    COALESCE(w.total_distance, 0)::double precision AS total_distance,
+    COALESCE(w.total_duration, 0)::bigint AS total_duration,
+    ST_AsEncodedPolyline(
+        CASE
+            WHEN $1::double precision > 0
+                THEN ST_SimplifyPreserveTopology(wt.track, $1::double precision)
+            ELSE wt.track
+        END,
+        5
+    )::text AS polyline
+FROM workout_tracks wt
+JOIN workouts w ON w.id = wt.workout_id
+WHERE w.profile_id = $2
+  AND ($3::text IS NULL OR w.type = $3::text)
+  AND ($4::text IS NULL OR w.sub_type = $4::text)
+  AND (
+      NOT $5::boolean
+      OR (
+          w.type NOT IN ('virtual_activity', 'indoor_hand_cycling')
+          AND LOWER(TRIM(COALESCE(w.sub_type, ''))) NOT IN ('spin', 'treadmill')
+          AND LOWER(COALESCE(w.sub_type, '')) NOT LIKE '%indoor%'
+          AND LOWER(COALESCE(w.sub_type, '')) NOT LIKE '%virtual%'
+      )
+  )
+  AND ($6::timestamptz IS NULL OR w.date >= $6::timestamptz)
+ORDER BY w.date DESC
+`
+
+type ListWorkoutHeatmapTracksParams struct {
+	Tolerance     float64
+	ProfileID     int64
+	WorkoutType   *string
+	SubType       *string
+	ExcludeIndoor bool
+	Since         *time.Time
+}
+
+type ListWorkoutHeatmapTracksRow struct {
+	ID            int64
+	PublicUuid    string
+	Name          string
+	Type          string
+	SubType       string
+	Date          time.Time
+	TotalDistance float64
+	TotalDuration int64
+	Polyline      string
+}
+
+func (q *Queries) ListWorkoutHeatmapTracks(ctx context.Context, arg ListWorkoutHeatmapTracksParams) ([]ListWorkoutHeatmapTracksRow, error) {
+	rows, err := q.db.Query(ctx, listWorkoutHeatmapTracks,
+		arg.Tolerance,
+		arg.ProfileID,
+		arg.WorkoutType,
+		arg.SubType,
+		arg.ExcludeIndoor,
+		arg.Since,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkoutHeatmapTracksRow{}
+	for rows.Next() {
+		var i ListWorkoutHeatmapTracksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicUuid,
+			&i.Name,
+			&i.Type,
+			&i.SubType,
+			&i.Date,
+			&i.TotalDistance,
+			&i.TotalDuration,
+			&i.Polyline,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const refreshWorkoutTrack = `-- name: RefreshWorkoutTrack :exec
+INSERT INTO workout_tracks (workout_id, track, updated_at)
+SELECT
+    wr.workout_id,
+    ST_SimplifyPreserveTopology(
+        ST_MakeLine(wr.point ORDER BY wr.sort_order),
+        0.00005
+    ) AS track,
+    NOW()
+FROM workout_records wr
+WHERE wr.workout_id = $1::bigint
+  AND wr.point IS NOT NULL
+GROUP BY wr.workout_id
+HAVING COUNT(*) >= 2
+ON CONFLICT (workout_id) DO UPDATE SET
+    track = EXCLUDED.track,
+    updated_at = EXCLUDED.updated_at
+`
+
+func (q *Queries) RefreshWorkoutTrack(ctx context.Context, workoutID int64) error {
+	_, err := q.db.Exec(ctx, refreshWorkoutTrack, workoutID)
+	return err
 }

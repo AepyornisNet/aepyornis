@@ -21,6 +21,7 @@ CREATE FUNCTION ST_Y(geom geometry) RETURNS double precision AS '' LANGUAGE SQL;
 CREATE FUNCTION ST_SnapToGrid(geom geometry, size double precision) RETURNS geometry AS '' LANGUAGE SQL;
 CREATE FUNCTION ST_Centroid(geom geometry) RETURNS geometry AS '' LANGUAGE SQL;
 CREATE FUNCTION ST_AsGeoJSON(geom geometry) RETURNS text AS '' LANGUAGE SQL;
+CREATE FUNCTION ST_AsEncodedPolyline(geom geometry, precision integer) RETURNS text AS '' LANGUAGE SQL;
 CREATE FUNCTION ST_SimplifyPreserveTopology(geom geometry, tolerance double precision) RETURNS geometry AS '' LANGUAGE SQL;
 CREATE FUNCTION ST_GeomFromEWKT(ewkt text) RETURNS geometry AS '' LANGUAGE SQL;
 CREATE FUNCTION ST_AsEWKT(geom geometry) RETURNS text AS '' LANGUAGE SQL;

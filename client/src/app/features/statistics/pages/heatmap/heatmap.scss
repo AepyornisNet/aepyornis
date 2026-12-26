@@ -17,24 +17,78 @@
   display: block;
 }
 
+.heatmap-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 56px;
+  z-index: 10;
+  width: fit-content;
+  max-width: calc(100% - 68px);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  backdrop-filter: blur(10px);
+}
+
+.heatmap-hud-select {
+  width: auto;
+  min-width: 7.5rem;
+  max-width: 11.5rem;
+  border-radius: 999px;
+}
+
+.heatmap-hud-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--bs-body-color);
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 0 0.25rem;
+}
+
+.heatmap-hud-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-left: 0.35rem;
+  border-left: 1px solid var(--app-divider);
+}
+
 .map-controls {
   position: absolute;
   top: 12px;
   right: 52px;
   left: auto;
-  z-index: 10;
+  z-index: 11;
   width: 260px;
-  padding: 12px;
+  backdrop-filter: blur(10px);
 }
 
-.map-filters {
+.heatmap-inspector {
   position: absolute;
-  top: 12px;
-  right: 52px;
-  left: auto;
+  bottom: 16px;
+  left: 12px;
+  z-index: 12;
+}
+
+.heatmap-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   z-index: 10;
-  width: 260px;
-  padding: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.85rem 1.25rem;
+  color: var(--bs-secondary-color);
+  backdrop-filter: blur(10px);
 }
 
 :host ::ng-deep .wt-map-control {
@@ -61,10 +115,10 @@
   background: var(--ml-c-bg-2, #f0f0f0);
 }
 
-.spinner-container {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 1000;
+@media (max-width: 576px) {
+  .heatmap-inspector {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+  }
 }

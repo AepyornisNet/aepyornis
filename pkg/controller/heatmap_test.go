@@ -243,3 +243,102 @@ func TestHeatmapController_IncludeIndoor(t *testing.T) {
 		assert.Len(t, resp.Results.Features, 3)
 	}
 }
+
+func TestHeatmapController_GetWorkoutTracks(t *testing.T) {
+	pool := createTestPool(t)
+
+	injector := do.New(repository.Package, service.Package)
+	provideTestDB(injector, pool)
+	do.ProvideValue(injector, slognil.NewLogger())
+	ctrl := NewHeatmapController(injector)
+
+	user := &model.User{
+		UserData: model.UserData{Active: true},
+		UserSecrets: model.UserSecrets{
+			Email:    "heatmap-tracks@example.com",
+			Password: "pass",
+		},
+		Profile: model.Profile{Username: "heatmaptracks", DisplayName: "Heatmap Tracks"},
+	}
+	createTestUser(t, injector, user)
+
+	repo := do.MustInvoke[repository.Workout](injector)
+
+	runWorkout := &model.Workout{
+		ProfileID:     user.Profile.ID,
+		Name:          "Morning Run",
+		Type:          model.WorkoutTypeRunning,
+		SubType:       "trail",
+		Date:          time.Now().UTC(),
+		TotalDistance: 5200,
+		TotalDuration: 25 * time.Minute,
+		Records: []model.WorkoutRecord{
+			{Point: &gogis.Point{Lat: 50.95786, Lng: 4.72410}, SortOrder: 0},
+			{Point: &gogis.Point{Lat: 50.95850, Lng: 4.72500}, SortOrder: 1},
+			{Point: &gogis.Point{Lat: 50.95920, Lng: 4.72610}, SortOrder: 2},
+		},
+	}
+	require.NoError(t, repo.Save(context.Background(), runWorkout))
+
+	indoorRide := &model.Workout{
+		ProfileID: user.Profile.ID,
+		Name:      "Indoor Zwift",
+		Type:      model.WorkoutTypeCycling,
+		SubType:   "indoor_cycling",
+		Date:      time.Now().UTC().Add(-time.Hour),
+		Records: []model.WorkoutRecord{
+			{Point: &gogis.Point{Lat: 51.10000, Lng: 5.10000}, SortOrder: 0},
+			{Point: &gogis.Point{Lat: 51.10100, Lng: 5.10200}, SortOrder: 1},
+		},
+	}
+	require.NoError(t, repo.Save(context.Background(), indoorRide))
+
+	singlePoint := &model.Workout{
+		ProfileID: user.Profile.ID,
+		Name:      "Single Point",
+		Type:      model.WorkoutTypeRunning,
+		Date:      time.Now().UTC().Add(-2 * time.Hour),
+		Records: []model.WorkoutRecord{
+			{Point: &gogis.Point{Lat: 50.5, Lng: 4.5}, SortOrder: 0},
+		},
+	}
+	require.NoError(t, repo.Save(context.Background(), singlePoint))
+
+	e := echo.New()
+	e.Validator = validator.New()
+
+	// Default excludes indoor and skips <2-point workouts
+	{
+		req := httptest.NewRequest(http.MethodGet, "/workouts/tracks", nil)
+		rec := httptest.NewRecorder()
+		c := e.NewContext(req, rec)
+		c.Set("user_info", user)
+
+		require.NoError(t, ctrl.GetWorkoutTracks(c))
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		var resp dto.Response[[]dto.HeatmapTrackResponse]
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		require.Len(t, resp.Results, 1)
+		assert.Equal(t, "Morning Run", resp.Results[0].Name)
+		assert.Equal(t, "running", resp.Results[0].Type)
+		assert.Equal(t, "trail", resp.Results[0].SubType)
+		assert.Equal(t, int64(1500), resp.Results[0].TotalDuration)
+		assert.NotEmpty(t, resp.Results[0].Polyline)
+	}
+
+	// include_indoor=true returns both valid tracks
+	{
+		req := httptest.NewRequest(http.MethodGet, "/workouts/tracks?include_indoor=true", nil)
+		rec := httptest.NewRecorder()
+		c := e.NewContext(req, rec)
+		c.Set("user_info", user)
+
+		require.NoError(t, ctrl.GetWorkoutTracks(c))
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		var resp dto.Response[[]dto.HeatmapTrackResponse]
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Len(t, resp.Results, 2)
+	}
+}

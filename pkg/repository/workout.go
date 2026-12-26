@@ -27,6 +27,18 @@ type CoordinatePoint struct {
 	Weight int64
 }
 
+type HeatmapTrack struct {
+	ID            uint64
+	PublicUUID    string
+	Name          string
+	Type          string
+	SubType       string
+	Date          time.Time
+	TotalDistance float64
+	TotalDuration time.Duration
+	Polyline      string
+}
+
 type WorkoutFilterOptions struct {
 	Types          []model.WorkoutType
 	SubTypes       []string
@@ -62,6 +74,7 @@ type Workout interface {
 
 	GetCoordinates(ctx context.Context, profileID uint64, filters *model.WorkoutFilters, bounds *HeatmapBounds) ([]CoordinatePoint, error)
 	GetAggregatedCoordinates(ctx context.Context, profileID uint64, filters *model.WorkoutFilters, bounds *HeatmapBounds, cellSize float64) ([]CoordinatePoint, error)
+	GetHeatmapTracks(ctx context.Context, profileID uint64, filters *model.WorkoutFilters, tolerance float64) ([]HeatmapTrack, error)
 	GetGeoMetaByID(ctx context.Context, geoMetaID uint64) (*model.WorkoutGeoMeta, error)
 	SaveGeoMeta(ctx context.Context, gm *model.WorkoutGeoMeta) error
 	GetRouteImageAttachment(ctx context.Context, workoutID uint64) (*model.WorkoutAttachment, error)
@@ -613,6 +626,16 @@ func (r *workoutRepository) persistChildren(ctx context.Context, tx pgx.Tx, q *s
 	if err := copyWorkoutRecords(ctx, tx, wid, w.Records); err != nil {
 		return err
 	}
+	if replace {
+		if err := q.DeleteWorkoutTrack(ctx, wid); err != nil {
+			return mapDBError(err)
+		}
+	}
+	if len(w.Records) >= 2 {
+		if err := q.RefreshWorkoutTrack(ctx, wid); err != nil {
+			return mapDBError(err)
+		}
+	}
 	if len(w.Equipment) > 0 {
 		for _, eq := range w.Equipment {
 			if eq.ID == 0 {
@@ -812,6 +835,42 @@ func (r *workoutRepository) GetAggregatedCoordinates(ctx context.Context, profil
 	out := make([]CoordinatePoint, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, CoordinatePoint{Lat: row.Lat, Lng: row.Lng, Weight: row.Weight})
+	}
+	return out, nil
+}
+
+func (r *workoutRepository) GetHeatmapTracks(ctx context.Context, profileID uint64, filters *model.WorkoutFilters, tolerance float64) ([]HeatmapTrack, error) {
+	wt, sub, since := mapWorkoutFilterArgs(filters)
+	excludeIndoor := filters == nil || !filters.IncludeIndoor
+
+	rows, err := r.queries.ListWorkoutHeatmapTracks(ctx, sqlc.ListWorkoutHeatmapTracksParams{
+		Tolerance:     tolerance,
+		ProfileID:     uint64ToInt64(profileID),
+		WorkoutType:   wt,
+		SubType:       sub,
+		ExcludeIndoor: excludeIndoor,
+		Since:         since,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+
+	out := make([]HeatmapTrack, 0, len(rows))
+	for _, row := range rows {
+		if row.Polyline == "" {
+			continue
+		}
+		out = append(out, HeatmapTrack{
+			ID:            int64ToUint64(row.ID),
+			PublicUUID:    row.PublicUuid,
+			Name:          row.Name,
+			Type:          row.Type,
+			SubType:       row.SubType,
+			Date:          row.Date,
+			TotalDistance: row.TotalDistance,
+			TotalDuration: time.Duration(row.TotalDuration),
+			Polyline:      row.Polyline,
+		})
 	}
 	return out, nil
 }

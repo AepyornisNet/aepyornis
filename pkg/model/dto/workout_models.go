@@ -308,6 +308,19 @@ type WorkoutPopupData struct {
 	AverageSpeed              *float64 `json:"average_speed,omitempty"`
 }
 
+// HeatmapTrackResponse represents a simplified workout track for the personal heatmap
+type HeatmapTrackResponse struct {
+	ID            uint64    `json:"id"`
+	PublicUUID    string    `json:"public_uuid,omitempty"`
+	Name          string    `json:"name"`
+	Type          string    `json:"type"`
+	SubType       string    `json:"sub_type,omitempty"`
+	Date          time.Time `json:"date"`
+	TotalDistance float64   `json:"total_distance"`
+	TotalDuration int64     `json:"total_duration"` // Duration in seconds
+	Polyline      string    `json:"polyline"`
+}
+
 // CalendarEventResponse represents a calendar event for a workout
 type CalendarEventResponse struct {
 	Title string    `json:"title"`

@@ -254,6 +254,7 @@ func (a *App) registerHeatmapController(apiGroup *echo.Group) {
 
 	apiGroup.GET("/workouts/coordinates", hc.GetWorkoutCoordinates)
 	apiGroup.GET("/workouts/centers", hc.GetWorkoutCenters)
+	apiGroup.GET("/workouts/tracks", hc.GetWorkoutTracks)
 }
 
 func (a *App) registerMeasurementController(apiGroup *echo.Group) {

@@ -20,6 +20,7 @@ const (
 type HeatmapController interface {
 	GetWorkoutCoordinates(c *echo.Context) error
 	GetWorkoutCenters(c *echo.Context) error
+	GetWorkoutTracks(c *echo.Context) error
 }
 
 type heatmapController struct {
@@ -163,5 +164,49 @@ func (hc *heatmapController) GetWorkoutCenters(c *echo.Context) error {
 
 	return c.JSON(http.StatusOK, dto.Response[*geojson.FeatureCollection]{
 		Results: coords,
+	})
+}
+
+// GetWorkoutTracks returns simplified encoded polylines for all matching workouts of the current user
+// @Summary      Get workout heatmap tracks
+// @Tags         heatmap
+// @Security     ApiKeyAuth
+// @Security     ApiKeyQuery
+// @Security     CookieAuth
+// @Produce      json
+// @Success      200  {object}  dto.Response[[]dto.HeatmapTrackResponse]
+// @Failure      400  {object}  dto.Response[string]
+// @Failure      500  {object}  dto.Response[string]
+// @Router       /workouts/tracks [get]
+func (hc *heatmapController) GetWorkoutTracks(c *echo.Context) error {
+	u := currentUser(c)
+
+	filters, err := bindWorkoutFilters(c)
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	tracks, err := hc.workoutRepo.GetHeatmapTracks(c.Request().Context(), u.Profile.ID, filters, 0)
+	if err != nil {
+		return renderApiError(c, http.StatusInternalServerError, err)
+	}
+
+	results := make([]dto.HeatmapTrackResponse, 0, len(tracks))
+	for _, t := range tracks {
+		results = append(results, dto.HeatmapTrackResponse{
+			ID:            t.ID,
+			PublicUUID:    t.PublicUUID,
+			Name:          t.Name,
+			Type:          t.Type,
+			SubType:       t.SubType,
+			Date:          t.Date,
+			TotalDistance: t.TotalDistance,
+			TotalDuration: int64(t.TotalDuration.Seconds()),
+			Polyline:      t.Polyline,
+		})
+	}
+
+	return c.JSON(http.StatusOK, dto.Response[[]dto.HeatmapTrackResponse]{
+		Results: results,
 	})
 }

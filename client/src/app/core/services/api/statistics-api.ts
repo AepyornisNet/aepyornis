@@ -5,6 +5,7 @@ import { APIResponse, PaginatedAPIResponse } from '../../types/api-response';
 import {
   GeoJsonFeatureCollection,
   HeatmapCoordinateList,
+  HeatmapTrack,
   Statistics,
   StatisticsParams,
 } from '../../types/statistics';
@@ -130,5 +131,21 @@ export class StatisticsApi {
         }),
       },
     );
+  }
+
+  public getWorkoutTracks(params?: {
+    type?: string;
+    sub_type?: string;
+    since?: string;
+    include_indoor?: boolean;
+  }): Observable<APIResponse<HeatmapTrack[]>> {
+    return this.http.get<APIResponse<HeatmapTrack[]>>(`${this.baseUrl}/workouts/tracks`, {
+      params: buildHttpParams({
+        type: params?.type,
+        sub_type: params?.sub_type,
+        since: params?.since,
+        include_indoor: params?.include_indoor,
+      }),
+    });
   }
 }
