@@ -21,11 +21,9 @@ import { PaginatedListView } from '../../../../core/components/paginated-list-vi
 import { BaseTable } from '../../../../core/components/base-table/base-table';
 import { WORKOUT_TYPES } from '../../../../core/types/workout-types';
 
-import { EquipmentForm, EquipmentFormData } from '../../components/equipment-form/equipment-form';
-
 @Component({
   selector: 'app-equipment',
-  imports: [AppIcon, BaseList, BaseTable, TranslatePipe, RouterLink, EquipmentForm],
+  imports: [AppIcon, BaseList, BaseTable, TranslatePipe, RouterLink],
   templateUrl: './equipment.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -34,8 +32,6 @@ export class Equipment extends PaginatedListView<EquipmentModel> {
   private router = inject(Router);
   private modalService = inject(NgbModal);
 
-  public readonly createModalTemplate = viewChild<TemplateRef<unknown>>('createModal');
-  public readonly editModalTemplate = viewChild<TemplateRef<unknown>>('editModal');
   public readonly deleteModalTemplate = viewChild<TemplateRef<unknown>>('deleteModal');
   private activeModalRef?: NgbModalRef;
 
@@ -83,57 +79,12 @@ export class Equipment extends PaginatedListView<EquipmentModel> {
     return new Date(dateString).toLocaleDateString();
   }
 
-  public openCreateModal(): void {
-    this.selectedEquipment.set(null);
-    const template = this.createModalTemplate();
-    if (template) {
-      this.activeModalRef = this.modalService.open(template, { centered: true });
-    }
+  public openCreatePage(): void {
+    this.router.navigate(['/equipment', 'create']);
   }
 
-  public closeCreateModal(): void {
-    this.activeModalRef?.dismiss();
-  }
-
-  public async createEquipment(formData: EquipmentFormData): Promise<void> {
-    try {
-      await firstValueFrom(this.api.createEquipment(formData));
-      this.activeModalRef?.close();
-      this.loadData();
-    } catch (err) {
-      console.error('Failed to create equipment:', err);
-      this.error.set('Failed to create equipment. Please try again.');
-    }
-  }
-
-  public openEditModal(equipment: EquipmentModel): void {
-    this.selectedEquipment.set(equipment);
-    const template = this.editModalTemplate();
-    if (template) {
-      this.activeModalRef = this.modalService.open(template, { centered: true });
-    }
-  }
-
-  public closeEditModal(): void {
-    this.activeModalRef?.dismiss();
-    this.selectedEquipment.set(null);
-  }
-
-  public async updateEquipment(formData: EquipmentFormData): Promise<void> {
-    const equipment = this.selectedEquipment();
-    if (!equipment) {
-      return;
-    }
-
-    try {
-      await firstValueFrom(this.api.updateEquipment(equipment.id, formData));
-      this.activeModalRef?.close();
-      this.selectedEquipment.set(null);
-      this.loadData();
-    } catch (err) {
-      console.error('Failed to update equipment:', err);
-      this.error.set('Failed to update equipment. Please try again.');
-    }
+  public openEditPage(equipment: EquipmentModel): void {
+    this.router.navigate(['/equipment', equipment.id, 'edit']);
   }
 
   public openDeleteModal(equipment: EquipmentModel): void {

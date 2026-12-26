@@ -5,7 +5,7 @@
   [hasItems]="hasEquipment()"
   [loading]="loading()"
   [paginationSource]="pagination()"
-  (addClicked)="openCreateModal()"
+  (addClicked)="openCreatePage()"
 >
   <div table>
     <app-base-table [getRowLink]="getEquipmentLink" [items]="equipment()">
@@ -71,14 +71,13 @@
             >
               <app-icon name="view" size="14" />
             </button>
-            <button
+            <a
               class="app-btn app-btn-secondary app-btn-sm app-btn-icon"
-              type="button"
               [attr.title]="'Edit' | translate"
-              (click)="openEditModal(item)"
+              [routerLink]="['/equipment', item.id, 'edit']"
             >
               <app-icon name="edit" size="14" />
-            </button>
+            </a>
             <button
               class="app-btn app-btn-danger app-btn-sm app-btn-icon"
               type="button"
@@ -93,48 +92,6 @@
     </app-base-table>
   </div>
 </app-base-list>
-
-<!-- Create Modal -->
-<ng-template #createModal let-modal>
-  <div class="modal-header">
-    <h5 class="modal-title">{{ 'Add equipment' | translate }}</h5>
-    <button aria-label="Close" class="btn-close" type="button" (click)="modal.dismiss()"></button>
-  </div>
-  <div class="modal-body">
-    <app-equipment-form #createForm (formSubmit)="createEquipment($event)" />
-  </div>
-  <div class="modal-footer">
-    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
-      {{ 'Cancel' | translate }}
-    </button>
-    <button class="app-btn app-btn-primary" type="button" (click)="createForm.onSubmit()">
-      {{ 'Create' | translate }}
-    </button>
-  </div>
-</ng-template>
-
-<!-- Edit Modal -->
-<ng-template #editModal let-modal>
-  <div class="modal-header">
-    <h5 class="modal-title">{{ 'Equipment' | translate }}</h5>
-    <button aria-label="Close" class="btn-close" type="button" (click)="modal.dismiss()"></button>
-  </div>
-  <div class="modal-body">
-    <app-equipment-form
-      #editForm
-      [equipment]="selectedEquipment()"
-      (formSubmit)="updateEquipment($event)"
-    />
-  </div>
-  <div class="modal-footer">
-    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
-      {{ 'Cancel' | translate }}
-    </button>
-    <button class="app-btn app-btn-primary" type="button" (click)="editForm.onSubmit()">
-      {{ 'Update' | translate }}
-    </button>
-  </div>
-</ng-template>
 
 <!-- Delete Modal -->
 <ng-template #deleteModal let-modal>

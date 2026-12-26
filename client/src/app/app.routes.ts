@@ -294,11 +294,21 @@ export const routes: Routes = [
               import('./features/equipment/pages/list/equipment').then((m) => m.Equipment),
           },
           {
+            path: 'create',
+            loadComponent: () =>
+              import('./features/equipment/pages/edit/equipment-edit').then((m) => m.EquipmentEdit),
+          },
+          {
             path: ':id',
             loadComponent: () =>
               import('./features/equipment/pages/detail/equipment-detail').then(
                 (m) => m.EquipmentDetail,
               ),
+          },
+          {
+            path: ':id/edit',
+            loadComponent: () =>
+              import('./features/equipment/pages/edit/equipment-edit').then((m) => m.EquipmentEdit),
           },
         ],
       },

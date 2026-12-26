@@ -44,10 +44,10 @@
           </div>
 
           <div class="app-hero-controls">
-            <button class="app-btn app-btn-primary" type="button" (click)="openEditModal()">
+            <a class="app-btn app-btn-primary" [routerLink]="['/equipment', eq.id, 'edit']">
               <app-icon name="edit" size="14" />
               <span>{{ 'Edit' | translate }}</span>
-            </button>
+            </a>
             <button class="app-btn app-btn-danger" type="button" (click)="openDeleteModal()">
               <app-icon name="delete" size="14" />
               <span>{{ 'Delete' | translate }}</span>
@@ -152,7 +152,9 @@
             <div class="d-flex flex-wrap gap-2">
               @for (type of eq.default_for; track type) {
                 <span class="app-chip app-chip-accent">
-                  <app-icon size="13" [name]="type" />
+                  @if (hasIcon(type)) {
+                    <app-icon size="13" [name]="type" />
+                  }
                   <span>{{ sportLabel(type) | translate }}</span>
                 </span>
               }
@@ -189,29 +191,6 @@
     </div>
   }
 </div>
-
-<!-- Edit Modal -->
-<ng-template #editModal let-modal>
-  <div class="modal-header">
-    <h5 class="modal-title">{{ 'Edit Equipment' | translate }}</h5>
-    <button aria-label="Close" class="btn-close" type="button" (click)="modal.dismiss()"></button>
-  </div>
-  <div class="modal-body">
-    <app-equipment-form
-      #editForm
-      [equipment]="equipment()"
-      (formSubmit)="updateEquipment($event)"
-    />
-  </div>
-  <div class="modal-footer">
-    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
-      {{ 'Cancel' | translate }}
-    </button>
-    <button class="app-btn app-btn-primary" type="button" (click)="editForm.onSubmit()">
-      {{ 'Update' | translate }}
-    </button>
-  </div>
-</ng-template>
 
 <!-- Delete Modal -->
 <ng-template #deleteModal let-modal>
