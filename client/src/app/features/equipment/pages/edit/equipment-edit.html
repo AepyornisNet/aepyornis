@@ -1,0 +1,47 @@
+<div class="app-page-narrow">
+  <section class="app-hero app-hero-compact">
+    <div class="app-hero-top">
+      <div class="app-hero-main">
+        <div class="app-hero-identity">
+          <div class="app-hero-emblem">
+            <app-icon size="24" [name]="editMode() ? 'edit' : 'equipment-add'" />
+          </div>
+          <div class="min-w-0">
+            <h1 class="app-hero-title">
+              {{ editMode() ? ('Edit Equipment' | translate) : ('Add equipment' | translate) }}
+            </h1>
+            @if (editMode() && equipment()?.name; as name) {
+              <div class="app-hero-subtitle">{{ name }}</div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  @if (loading()) {
+    <div class="app-state-center">
+      <div class="spinner-border text-primary" role="status">
+        <span class="visually-hidden">{{ 'Loading' | translate }}</span>
+      </div>
+    </div>
+  }
+
+  @if (error()) {
+    <div class="alert alert-danger" role="alert">
+      {{ error() }}
+    </div>
+  }
+
+  @if (!loading() && (!editMode() || equipment())) {
+    <section class="app-surface app-section">
+      <app-equipment-form
+        [equipment]="equipment()"
+        [saving]="saving()"
+        [submitLabel]="editMode() ? ('Save changes' | translate) : ('Create' | translate)"
+        (cancelClicked)="cancel()"
+        (formSubmit)="save($event)"
+      />
+    </section>
+  }
+</div>

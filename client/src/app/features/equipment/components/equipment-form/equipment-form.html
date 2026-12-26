@@ -8,6 +8,7 @@
       [formField]="equipmentSignalForm.name"
     />
   </div>
+
   <div class="mb-3">
     <label class="form-label" for="equipment-form-description">{{
       'Description' | translate
@@ -19,6 +20,7 @@
       [formField]="equipmentSignalForm.description"
     ></textarea>
   </div>
+
   <div class="mb-3">
     <label class="form-label" for="equipment-form-notes">{{ 'Notes' | translate }}</label>
     <textarea
@@ -28,34 +30,128 @@
       [formField]="equipmentSignalForm.notes"
     ></textarea>
   </div>
-  <div class="mb-3">
-    <span class="form-label">{{ 'Default For Workout Types' | translate }}</span>
-    <div class="d-flex flex-wrap gap-3">
-      @for (type of workoutTypes; track type.value) {
-        <div class="form-check">
-          <input
-            class="form-check-input"
-            type="checkbox"
-            [checked]="isDefaultForSelected(type.value)"
-            [id]="'equipment-default-' + type.value"
-            (change)="toggleDefaultFor(type.value)"
-          />
-          <label class="form-check-label" [for]="'equipment-default-' + type.value">
-            {{ type.name | translate }}
-          </label>
-        </div>
+
+  <div class="mb-4">
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+      <div class="d-inline-flex align-items-center gap-2">
+        <label class="form-label mb-0" for="equipment-default-search">
+          {{ 'Default For Workout Types' | translate }}
+        </label>
+        @if (selectedCount() > 0) {
+          <span class="app-count-pill">{{ selectedCount() }}</span>
+        }
+      </div>
+      @if (selectedCount() > 0) {
+        <button
+          class="app-btn app-btn-ghost app-btn-sm"
+          type="button"
+          [disabled]="saving()"
+          (click)="clearDefaultFor()"
+        >
+          <app-icon name="close" size="12" />
+          <span>{{ 'Clear all' | translate }}</span>
+        </button>
       }
     </div>
+
+    @if (selectedDefaultForOptions().length > 0) {
+      <div class="equipment-selected-chips mb-2">
+        @for (type of selectedDefaultForOptions(); track type.value) {
+          <span class="app-chip app-chip-accent equipment-selected-chip">
+            @if (type.hasIcon) {
+              <app-icon size="13" [name]="type.value" />
+            }
+            <span>{{ type.label }}</span>
+            <button
+              class="equipment-chip-remove"
+              type="button"
+              [attr.aria-label]="('Remove' | translate) + ' ' + type.label"
+              [disabled]="saving()"
+              (click)="removeDefaultFor(type.value)"
+            >
+              <app-icon name="close" size="11" />
+            </button>
+          </span>
+        }
+      </div>
+    }
+
+    <div class="equipment-type-picker">
+      <div class="equipment-type-search">
+        <app-icon class="equipment-search-icon" name="search" size="14" />
+        <input
+          autocomplete="off"
+          class="form-control form-control-sm equipment-search-input"
+          id="equipment-default-search"
+          type="search"
+          [placeholder]="'Filter workout types...' | translate"
+          [value]="defaultForQuery()"
+          (input)="updateDefaultForQuery($event)"
+        />
+        @if (defaultForQuery()) {
+          <button
+            class="equipment-search-clear"
+            type="button"
+            [attr.aria-label]="'Clear' | translate"
+            (click)="clearDefaultForQuery()"
+          >
+            <app-icon name="close" size="13" />
+          </button>
+        }
+      </div>
+
+      <div class="equipment-type-list" role="group">
+        @if (filteredWorkoutTypes().length > 0) {
+          @for (type of filteredWorkoutTypes(); track type.value) {
+            <button
+              class="equipment-type-option"
+              type="button"
+              [attr.aria-pressed]="isDefaultForSelected(type.value)"
+              [class.is-selected]="isDefaultForSelected(type.value)"
+              [disabled]="saving()"
+              (click)="toggleDefaultFor(type.value)"
+            >
+              @if (type.hasIcon) {
+                <app-icon class="equipment-type-icon" size="14" [name]="type.value" />
+              }
+              <span class="equipment-type-label">{{ type.label }}</span>
+            </button>
+          }
+        } @else {
+          <div class="equipment-type-empty text-body-secondary small">
+            {{ 'No matching workout types found' | translate }}
+          </div>
+        }
+      </div>
+    </div>
   </div>
-  <div class="form-check mb-3">
+
+  <div class="form-check form-switch mb-4">
     <input
       class="form-check-input"
       id="equipment-form-active"
+      role="switch"
       type="checkbox"
       [formField]="equipmentSignalForm.active"
     />
     <label class="form-check-label" for="equipment-form-active">
       {{ 'Active' | translate }}
     </label>
+  </div>
+
+  <div class="app-actions-bar">
+    <button
+      class="app-btn app-btn-primary"
+      type="submit"
+      [disabled]="saving() || equipmentSignalForm().invalid()"
+    >
+      @if (saving()) {
+        <span aria-hidden="true" class="spinner-border spinner-border-sm" role="status"></span>
+      }
+      <span>{{ submitLabel() || ('Save' | translate) }}</span>
+    </button>
+    <button class="app-btn app-btn-ghost" type="button" [disabled]="saving()" (click)="onCancel()">
+      {{ 'Cancel' | translate }}
+    </button>
   </div>
 </form>

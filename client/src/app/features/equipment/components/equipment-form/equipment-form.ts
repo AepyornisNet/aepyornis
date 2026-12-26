@@ -1,8 +1,20 @@
-import { ChangeDetectionStrategy, Component, effect, input, output, signal } from '@angular/core';
-import { form, FormField, FormRoot } from '@angular/forms/signals';
-import { TranslatePipe } from '@ngx-translate/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { form, FormField, FormRoot, required } from '@angular/forms/signals';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { Equipment } from '../../../../core/types/equipment';
-import { WORKOUT_TYPES } from '../../../../core/types/workout-types';
+import { hasIcon } from '../../../../core/types/icon-map';
+import { WORKOUT_TYPES, WorkoutTypeConfig } from '../../../../core/types/workout-types';
 
 export type EquipmentFormData = {
   name: string;
@@ -12,20 +24,71 @@ export type EquipmentFormData = {
   default_for: string[];
 };
 
+export type WorkoutTypeOption = WorkoutTypeConfig & {
+  label: string;
+  hasIcon: boolean;
+};
+
 @Component({
   selector: 'app-equipment-form',
-  imports: [FormField, FormRoot, TranslatePipe],
+  imports: [AppIcon, FormField, FormRoot, TranslatePipe],
   templateUrl: './equipment-form.html',
+  styleUrl: './equipment-form.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class EquipmentForm {
+  private translate = inject(TranslateService);
+  private readonly langChange = toSignal(this.translate.onLangChange);
+
   /** Optional equipment model to prefill the form for editing */
   public readonly equipment = input<Equipment | null>(null);
+
+  /** Whether a save operation is currently in progress */
+  public readonly saving = input<boolean>(false);
+
+  /** Label for the primary submit button */
+  public readonly submitLabel = input<string>('');
 
   /** Form submit output emitting the EquipmentFormData */
   public readonly formSubmit = output<EquipmentFormData>();
 
-  public readonly workoutTypes = WORKOUT_TYPES;
+  /** Cancel output emitted when the user clicks cancel */
+  public readonly cancelClicked = output<void>();
+
+  public readonly defaultForQuery = signal<string>('');
+
+  public readonly workoutTypeOptions = computed<WorkoutTypeOption[]>(() => {
+    this.langChange();
+    return WORKOUT_TYPES.map((type) => ({
+      ...type,
+      label: this.translate.instant(type.name),
+      hasIcon: hasIcon(type.value),
+    })).sort((a, b) => a.label.localeCompare(b.label));
+  });
+
+  public readonly filteredWorkoutTypes = computed<WorkoutTypeOption[]>(() => {
+    const query = this.defaultForQuery().trim().toLowerCase();
+    const options = this.workoutTypeOptions();
+    if (!query) {
+      return options;
+    }
+    return options.filter(
+      (type) =>
+        type.label.toLowerCase().includes(query) ||
+        type.value.toLowerCase().includes(query) ||
+        type.name.toLowerCase().includes(query),
+    );
+  });
+
+  public readonly selectedDefaultForOptions = computed<WorkoutTypeOption[]>(() => {
+    const selected = new Set(this.equipmentModel().default_for);
+    if (selected.size === 0) {
+      return [];
+    }
+    return this.workoutTypeOptions().filter((type) => selected.has(type.value));
+  });
+
+  public readonly selectedCount = computed(() => this.equipmentModel().default_for.length);
 
   // Signal model representing form state
   public readonly equipmentModel = signal<EquipmentFormData>({
@@ -36,14 +99,20 @@ export class EquipmentForm {
     default_for: [],
   });
 
-  public readonly equipmentSignalForm = form(this.equipmentModel, () => undefined, {
-    submission: {
-      action: async () => {
-        this.formSubmit.emit(this.equipmentModel());
-        return undefined;
+  public readonly equipmentSignalForm = form(
+    this.equipmentModel,
+    (s) => {
+      required(s.name);
+    },
+    {
+      submission: {
+        action: async () => {
+          this.formSubmit.emit(this.equipmentModel());
+          return undefined;
+        },
       },
     },
-  });
+  );
 
   public constructor() {
     effect(() => {
@@ -84,10 +153,40 @@ export class EquipmentForm {
     });
   }
 
+  public removeDefaultFor(value: string): void {
+    this.equipmentModel.update((prev) => ({
+      ...prev,
+      default_for: prev.default_for.filter((item) => item !== value),
+    }));
+  }
+
+  public clearDefaultFor(): void {
+    this.equipmentModel.update((prev) => ({
+      ...prev,
+      default_for: [],
+    }));
+  }
+
+  public updateDefaultForQuery(event: Event): void {
+    const target = event.target as HTMLInputElement;
+    this.defaultForQuery.set(target.value);
+  }
+
+  public clearDefaultForQuery(): void {
+    this.defaultForQuery.set('');
+  }
+
   public onSubmit(event?: Event): void {
     if (event) {
       event.preventDefault();
     }
+    if (this.saving() || this.equipmentSignalForm().invalid()) {
+      return;
+    }
     this.formSubmit.emit(this.equipmentModel());
+  }
+
+  public onCancel(): void {
+    this.cancelClicked.emit();
   }
 }

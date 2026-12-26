@@ -8,7 +8,7 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { Api } from '../../../../core/services/api';
@@ -18,11 +18,11 @@ import { WORKOUT_TYPES } from '../../../../core/types/workout-types';
 import { getSportLabel } from '../../../../core/i18n/sport-labels';
 
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
-import { EquipmentForm, EquipmentFormData } from '../../components/equipment-form/equipment-form';
+import { hasIcon } from '../../../../core/types/icon-map';
 
 @Component({
   selector: 'app-equipment-detail',
-  imports: [AppIcon, TranslatePipe, EquipmentForm],
+  imports: [AppIcon, RouterLink, TranslatePipe],
   templateUrl: './equipment-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -32,7 +32,6 @@ export class EquipmentDetail implements OnInit {
   private router = inject(Router);
   private modalService = inject(NgbModal);
 
-  public readonly editModalTemplate = viewChild<TemplateRef<unknown>>('editModal');
   public readonly deleteModalTemplate = viewChild<TemplateRef<unknown>>('deleteModal');
   private activeModalRef?: NgbModalRef;
 
@@ -42,6 +41,7 @@ export class EquipmentDetail implements OnInit {
 
   public readonly workoutTypes = WORKOUT_TYPES;
   public readonly sportLabel = getSportLabel;
+  public readonly hasIcon = hasIcon;
 
   public ngOnInit(): void {
     this.route.params.subscribe((params) => {
@@ -91,38 +91,6 @@ export class EquipmentDetail implements OnInit {
     }
 
     return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
-  }
-
-  public openEditModal(): void {
-    const eq = this.equipment();
-    if (!eq) {
-      return;
-    }
-
-    const template = this.editModalTemplate();
-    if (template) {
-      this.activeModalRef = this.modalService.open(template, { centered: true });
-    }
-  }
-
-  public closeEditModal(): void {
-    this.activeModalRef?.dismiss();
-  }
-
-  public async updateEquipment(formData: EquipmentFormData): Promise<void> {
-    const eq = this.equipment();
-    if (!eq) {
-      return;
-    }
-
-    try {
-      await firstValueFrom(this.api.updateEquipment(eq.id, formData));
-      this.activeModalRef?.close();
-      this.loadEquipment(eq.id);
-    } catch (err) {
-      console.error('Failed to update equipment:', err);
-      this.error.set('Failed to update equipment. Please try again.');
-    }
   }
 
   public openDeleteModal(): void {
