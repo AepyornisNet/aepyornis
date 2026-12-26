@@ -15,47 +15,78 @@
         </div>
       </div>
     </div>
+
+    @if (insights(); as insightData) {
+      <app-statistics-kpi-bar
+        [current]="insightData.current"
+        [currentStreak]="insightData.current_streak_days"
+        [longestStreak]="insightData.longest_streak_days"
+        [previous]="insightData.previous"
+      />
+    }
   </section>
 
-  <section class="app-surface app-section mb-4">
-    <form class="row g-3 align-items-end" [formRoot]="filterSignalForm">
-      <div class="col-md-4">
-        <label class="form-label" for="since">{{ 'Since' | translate }}</label>
+  <section class="app-surface app-section stats-filter-bar mb-4">
+    <div class="row g-3 align-items-end">
+      <div class="col-6 col-md-4 col-lg-3">
+        <label class="form-label" for="since">{{ 'Period' | translate }}</label>
         <select
-          class="form-select"
+          class="form-select form-select-sm"
           id="since"
-          [formField]="filterSignalForm.since"
-          (change)="onFilterChange()"
+          [value]="selectedSince()"
+          (change)="onSinceChange($any($event.target).value)"
         >
           @for (option of sinceOptions; track option.key) {
-            <option [value]="option.key">{{ option.label | async }}</option>
+            <option [selected]="selectedSince() === option.key" [value]="option.key">
+              {{ option.label | async }}
+            </option>
           }
         </select>
       </div>
-      <div class="col-md-4">
-        <label class="form-label" for="per">{{ 'Per' | translate }}</label>
+
+      <div class="col-6 col-md-4 col-lg-3">
+        <label class="form-label" for="per">{{ 'Group by' | translate }}</label>
         <select
-          class="form-select"
+          class="form-select form-select-sm"
           id="per"
-          [formField]="filterSignalForm.per"
-          (change)="onFilterChange()"
+          [value]="selectedPer()"
+          (change)="onPerChange($any($event.target).value)"
         >
           @for (option of perOptions; track option.key) {
-            <option [value]="option.key">{{ option.label | async }}</option>
+            <option [selected]="selectedPer() === option.key" [value]="option.key">
+              {{ option.label | async }}
+            </option>
           }
         </select>
       </div>
-      <div class="col-md-4 d-flex justify-content-md-end">
-        <button
-          class="app-btn app-btn-primary"
-          type="submit"
-          [disabled]="filterSignalForm().invalid()"
+
+      <div class="col-12 col-md-4 col-lg-4">
+        <label class="form-label" for="sport-filter">{{ 'Sport' | translate }}</label>
+        <select
+          class="form-select form-select-sm"
+          id="sport-filter"
+          [value]="selectedType()"
+          (change)="onTypeChange($any($event.target).value)"
         >
-          <app-icon name="refresh" size="14" />
-          <span>{{ 'Refresh' | translate }}</span>
-        </button>
+          <option value="" [selected]="selectedType() === ''">
+            {{ 'All sports' | translate }}
+          </option>
+          @for (sport of sportFilterOptions(); track sport.value) {
+            <option [selected]="selectedType() === sport.value" [value]="sport.value">
+              {{ sport.label | translate }}
+            </option>
+          }
+        </select>
       </div>
-    </form>
+
+      @if (refreshing()) {
+        <div class="col-12 col-lg-2 d-flex justify-content-lg-end align-items-center">
+          <div class="spinner-border spinner-border-sm text-primary" role="status">
+            <span class="visually-hidden">{{ 'Loading' | translate }}</span>
+          </div>
+        </div>
+      }
+    </div>
   </section>
 
   @if (loading()) {
@@ -73,112 +104,155 @@
   }
 
   @if (!loading() && statistics()) {
-    <div class="row g-4">
-      <div class="col-lg-6">
-        <section class="app-surface app-section">
+    <div class="row g-4" [class.is-refreshing]="refreshing()">
+      <!-- Row 1: Unified Training Volume + Sport Mix Breakdown -->
+      <div class="col-lg-8">
+        <section class="app-surface app-section h-100">
           <div class="app-section-head">
             <span class="app-eyebrow">
-              <app-icon name="workout" size="14" />
-              <span>{{ 'Workouts' | translate }}</span>
+              <app-icon name="statistics" size="14" />
+              <span>{{ 'Training Volume' | translate }}</span>
             </span>
+            <div class="app-segmented-nav app-segmented-sm">
+              @for (metric of availableVolumeMetrics(); track metric.key) {
+                <button
+                  class="app-seg-item"
+                  type="button"
+                  [class.active]="activeVolumeMetric().key === metric.key"
+                  (click)="selectedVolumeMetric.set(metric.key)"
+                >
+                  {{ metric.label | translate }}
+                </button>
+              }
+            </div>
           </div>
+
           <app-statistic-chart
+            [chartMode]="'stacked-bar'"
+            [filterNoDuration]="activeVolumeMetric().filterNoDuration"
+            [per]="resolvedPer()"
             [preferredUnits]="preferredUnits() || undefined"
             [stats]="statistics()"
-            [type]="'workouts'"
+            [type]="activeVolumeMetric().key"
+            [unit]="activeVolumeMetric().unit"
           />
         </section>
       </div>
 
-      <div class="col-lg-6">
-        <section class="app-surface app-section">
-          <div class="app-section-head">
-            <span class="app-eyebrow">
-              <app-icon name="duration" size="14" />
-              <span>{{ 'Duration' | translate }}</span>
-            </span>
-          </div>
-          <app-statistic-chart
-            [filterNoDuration]="true"
-            [preferredUnits]="preferredUnits() || undefined"
-            [stats]="statistics()"
-            [type]="'duration_seconds'"
-            [unit]="'duration'"
-          />
-        </section>
+      <div class="col-lg-4">
+        <app-sport-breakdown
+          [selectedType]="selectedType()"
+          [stats]="statistics()"
+          (sportSelected)="onTypeChange($event)"
+        />
       </div>
 
-      <div class="col-lg-6">
-        <section class="app-surface app-section">
-          <div class="app-section-head">
-            <span class="app-eyebrow">
-              <app-icon name="distance" size="14" />
-              <span>{{ 'Distance' | translate }}</span>
-            </span>
-          </div>
-          <app-statistic-chart
-            [filterNoDuration]="true"
-            [preferredUnits]="preferredUnits() || undefined"
-            [stats]="statistics()"
-            [type]="'distance'"
-            [unit]="'distance'"
+      <!-- Row 2: Activity Consistency Grid + Weekday Distribution -->
+      @if (insights(); as insightData) {
+        <div class="col-lg-7">
+          <app-activity-consistency-grid
+            [currentStreak]="insightData.current_streak_days"
+            [dailyActivity]="insightData.daily_activity"
+            [longestStreak]="insightData.longest_streak_days"
+            [since]="selectedSince()"
           />
-        </section>
-      </div>
+        </div>
 
-      <div class="col-lg-6">
-        <section class="app-surface app-section">
-          <div class="app-section-head">
-            <span class="app-eyebrow">
-              <app-icon name="speed" size="14" />
-              <span>{{ 'Average speed' | translate }}</span>
-            </span>
-          </div>
-          <app-statistic-chart
-            [filterNoDuration]="true"
+        <div class="col-lg-5">
+          <app-weekday-distribution
             [preferredUnits]="preferredUnits() || undefined"
-            [stats]="statistics()"
-            [type]="'average_speed'"
-            [unit]="'speed'"
+            [weekdayTotals]="insightData.weekday_totals"
           />
-        </section>
-      </div>
+        </div>
+      }
 
-      <div class="col-lg-6">
-        <section class="app-surface app-section">
-          <div class="app-section-head">
-            <span class="app-eyebrow">
-              <app-icon name="speed" size="14" />
-              <span>Average Speed (No Pause)</span>
-            </span>
-          </div>
-          <app-statistic-chart
-            [filterNoDuration]="true"
+      <!-- Row 4: Year-over-Year Progress, Body & Fitness, Active Equipment -->
+      @if (hasYearlyComparison() && insights(); as insightData) {
+        <div
+          [class]="
+            hasMeasurementTrends() && equipmentItems().length > 0
+              ? 'col-12'
+              : hasMeasurementTrends() || equipmentItems().length > 0
+                ? 'col-lg-7'
+                : 'col-12'
+          "
+        >
+          <app-yearly-comparison-chart
             [preferredUnits]="preferredUnits() || undefined"
-            [stats]="statistics()"
-            [type]="'average_speed_no_pause'"
-            [unit]="'speed'"
+            [series]="insightData.yearly_comparison"
           />
-        </section>
-      </div>
+        </div>
+      }
 
-      <div class="col-lg-6">
-        <section class="app-surface app-section">
-          <div class="app-section-head">
-            <span class="app-eyebrow">
-              <app-icon name="max-speed" size="14" />
-              <span>Max Speed</span>
-            </span>
-          </div>
-          <app-statistic-chart
-            [filterNoDuration]="true"
+      @if (hasMeasurementTrends()) {
+        <div
+          [class]="
+            hasYearlyComparison() && equipmentItems().length === 0
+              ? 'col-lg-5'
+              : equipmentItems().length > 0
+                ? 'col-lg-6'
+                : 'col-12'
+          "
+        >
+          <app-measurements-trend-card
+            [measurements]="measurements()"
             [preferredUnits]="preferredUnits() || undefined"
-            [stats]="statistics()"
-            [type]="'max_speed'"
-            [unit]="'speed'"
           />
-        </section>
-      </div>
+        </div>
+      }
+
+      @if (equipmentItems().length > 0) {
+        <div
+          [class]="
+            hasYearlyComparison() && !hasMeasurementTrends()
+              ? 'col-lg-5'
+              : hasMeasurementTrends()
+                ? 'col-lg-6'
+                : 'col-12'
+          "
+        >
+          <section class="app-surface app-section h-100">
+            <div class="app-section-head">
+              <span class="app-eyebrow">
+                <app-icon name="equipment" size="14" />
+                <span>{{ 'Active Equipment' | translate }}</span>
+              </span>
+              <a class="app-btn app-btn-ghost app-btn-sm" routerLink="/equipment">
+                {{ 'All equipment' | translate }}
+              </a>
+            </div>
+
+            <div class="equipment-usage-list">
+              @for (item of equipmentItems(); track item.id) {
+                <a class="equipment-usage-row" [routerLink]="['/equipment', item.id]">
+                  <div class="equipment-usage-top">
+                    <span class="equipment-usage-name text-truncate">{{ item.name }}</span>
+                    <span class="equipment-usage-primary">
+                      @if (item.distance > 0) {
+                        {{ item.distance | formatDistance }}
+                      } @else {
+                        {{ formatDuration(item.duration_seconds) }}
+                      }
+                    </span>
+                  </div>
+                  <div class="equipment-bar-track">
+                    <div class="equipment-bar-fill" [style.width.%]="item.sharePct"></div>
+                  </div>
+                  <div class="equipment-usage-meta">
+                    <span>
+                      {{ item.workouts }}
+                      {{ (item.workouts === 1 ? 'workout' : 'workouts') | translate }}
+                    </span>
+                    @if (item.distance > 0 && item.duration_seconds > 0) {
+                      <span>{{ formatDuration(item.duration_seconds) }}</span>
+                    }
+                  </div>
+                </a>
+              }
+            </div>
+          </section>
+        </div>
+      }
     </div>
   }
 </div>

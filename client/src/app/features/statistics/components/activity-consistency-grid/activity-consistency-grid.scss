@@ -1,0 +1,80 @@
+.consistency-scroll {
+  overflow-x: auto;
+  padding-bottom: 1.15rem;
+  scrollbar-width: thin;
+}
+
+.consistency-months {
+  display: inline-flex;
+  gap: 3px;
+  margin-bottom: 4px;
+  font-size: 0.68rem;
+  color: var(--bs-secondary-color);
+  height: 1rem;
+}
+
+.consistency-month-slot {
+  width: 12px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: visible;
+}
+
+.consistency-grid {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.consistency-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.consistency-cell {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--app-pill-bg);
+  transition: transform 0.1s ease;
+
+  &.is-future {
+    opacity: 0.25;
+  }
+
+  &.level-1 {
+    background: rgba(250, 122, 28, 0.28);
+  }
+
+  &.level-2 {
+    background: rgba(250, 122, 28, 0.52);
+  }
+
+  &.level-3 {
+    background: rgba(250, 122, 28, 0.78);
+  }
+
+  &.level-4 {
+    background: #fa7a1c;
+  }
+
+  &:not(.is-future):hover {
+    transform: scale(1.2);
+  }
+}
+
+.consistency-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  min-height: 1.35rem;
+}
+
+.consistency-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}

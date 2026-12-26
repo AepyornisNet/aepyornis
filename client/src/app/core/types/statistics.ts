@@ -19,15 +19,79 @@ export type StatisticData = {
   workouts: number;
   duration_seconds: number;
   distance: number;
+  up: number;
+  down: number;
+  repetitions: number;
+  weight: number;
   average_speed: number;
   average_speed_no_pause: number;
   max_speed: number;
+  average_heart_rate: number;
+  average_power: number;
+  average_cadence: number;
   duration: number;
 };
 
 export type StatisticsParams = {
   since?: string;
   per?: string;
+  workout_type?: string;
+};
+
+export type PeriodSummary = {
+  workouts: number;
+  distance: number;
+  duration_seconds: number;
+  up: number;
+  active_days: number;
+};
+
+export type DailyActivityPoint = {
+  date: string;
+  workouts: number;
+  distance: number;
+  duration_seconds: number;
+  up: number;
+};
+
+export type WeekdaySummary = {
+  weekday: number; // 0 = Monday .. 6 = Sunday
+  workouts: number;
+  distance: number;
+  duration_seconds: number;
+  up: number;
+};
+
+export type YearlyMonthPoint = {
+  month: number;
+  workouts: number;
+  distance: number;
+  duration_seconds: number;
+  up: number;
+};
+
+export type YearlyComparisonSeries = {
+  year: number;
+  months: YearlyMonthPoint[];
+};
+
+export type ActiveEquipmentUsage = {
+  id: number;
+  name: string;
+  workouts: number;
+  distance: number;
+  duration_seconds: number;
+};
+
+export type StatisticsInsights = {
+  current: PeriodSummary;
+  previous?: PeriodSummary;
+  current_streak_days: number;
+  longest_streak_days: number;
+  daily_activity: DailyActivityPoint[];
+  weekday_totals: WeekdaySummary[];
+  yearly_comparison: YearlyComparisonSeries[];
+  active_equipment: ActiveEquipmentUsage[];
 };
 
 export type GeoJsonFeature = {

@@ -7,8 +7,18 @@ const postgresDialect = "postgres"
 var ErrAnonymousUser = errors.New("no statistics available for anonymous user")
 
 type StatConfig struct {
-	Since string `query:"since"`
-	Per   string `query:"per"`
+	Since       string `query:"since"`
+	Per         string `query:"per"`
+	WorkoutType string `query:"workout_type"`
+}
+
+func (sc *StatConfig) GetTruncUnit() string {
+	switch sc.Per {
+	case "day", "week", "month", "year":
+		return sc.Per
+	default:
+		return "month"
+	}
 }
 
 func (sc *StatConfig) GetBucketString(sqlDialect string) string {

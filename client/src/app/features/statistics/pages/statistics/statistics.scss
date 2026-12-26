@@ -1,14 +1,97 @@
-app-statistic-chart {
+app-statistic-chart,
+app-sport-breakdown,
+app-activity-consistency-grid,
+app-weekday-distribution,
+app-yearly-comparison-chart,
+app-measurements-trend-card {
   display: block;
   width: 100%;
 }
 
-.card-title {
-  display: flex;
-  align-items: center;
-  margin-bottom: 0;
+.stats-filter-bar {
+  padding-bottom: 1rem;
+  padding-top: 0.9rem;
 
-  app-icon {
-    margin-right: 12px;
+  .form-label {
+    color: var(--bs-secondary-color);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    margin-bottom: 0.3rem;
+    text-transform: uppercase;
   }
+}
+
+.is-refreshing {
+  opacity: 0.65;
+  transition: opacity 150ms ease;
+}
+
+.equipment-usage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.equipment-usage-row {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.45rem 0.6rem;
+  text-decoration: none;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+
+  &:hover {
+    background: color-mix(in srgb, var(--bs-body-color) 4%, transparent);
+    border-color: color-mix(in srgb, var(--bs-border-color) 75%, transparent);
+  }
+}
+
+.equipment-usage-top {
+  align-items: center;
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+
+.equipment-usage-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.equipment-usage-primary {
+  flex: 0 0 auto;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.equipment-bar-track {
+  background: color-mix(in srgb, var(--bs-body-color) 8%, transparent);
+  border-radius: 999px;
+  height: 6px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.equipment-bar-fill {
+  background: var(--app-accent, #fa7a1c);
+  border-radius: 999px;
+  height: 100%;
+  transition: width 220ms ease;
+}
+
+.equipment-usage-meta {
+  color: var(--bs-secondary-color);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  gap: 0.25rem 0.65rem;
 }

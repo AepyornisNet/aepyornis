@@ -130,6 +130,7 @@ func (a *App) registerStatisticsController(apiGroup *echo.Group) {
 	sc := controller.NewStatisticsController(a.injector)
 
 	apiGroup.GET("/statistics", sc.GetStatistics)
+	apiGroup.GET("/statistics/insights", sc.GetInsights)
 }
 
 func (a *App) registerProfileController(apiGroup *echo.Group) {

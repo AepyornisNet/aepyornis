@@ -1,0 +1,83 @@
+<section class="app-surface app-section h-100">
+  <div class="app-section-head">
+    <span class="app-eyebrow">
+      <app-icon name="heatmap" size="14" />
+      <span>{{ 'Activity Consistency' | translate }}</span>
+    </span>
+    <div class="d-inline-flex align-items-center gap-2 flex-wrap">
+      @if (currentStreak() > 0) {
+        <span class="app-chip app-chip-accent">
+          {{ 'Streak: {{days}}d' | translate: { days: currentStreak() } }}
+        </span>
+      }
+      @if (longestStreak() > 0) {
+        <span class="app-chip app-chip-private">
+          {{ 'Best: {{days}}d' | translate: { days: longestStreak() } }}
+        </span>
+      }
+    </div>
+  </div>
+
+  <div #scrollContainer class="consistency-scroll">
+    <div class="consistency-months">
+      @for (week of weeksData().weeks; track $index; let col = $index) {
+        <span class="consistency-month-slot">
+          @for (m of weeksData().months; track m.colIndex) {
+            @if (m.colIndex === col) {
+              {{ m.label }}
+            }
+          }
+        </span>
+      }
+    </div>
+
+    <div class="consistency-grid" (mouseleave)="hoveredCell.set(null)">
+      @for (week of weeksData().weeks; track $index) {
+        <div class="consistency-col">
+          @for (cell of week; track cell.dateKey) {
+            <div
+              class="consistency-cell"
+              [class.is-future]="cell.future"
+              [class.level-1]="cell.level === 1"
+              [class.level-2]="cell.level === 2"
+              [class.level-3]="cell.level === 3"
+              [class.level-4]="cell.level === 4"
+              (mouseenter)="!cell.future && hoveredCell.set(cell)"
+            ></div>
+          }
+        </div>
+      }
+    </div>
+  </div>
+
+  <div class="consistency-footer">
+    <div class="small text-body-secondary">
+      @if (hoveredCell(); as cell) {
+        <strong>{{ cell.dateKey | formatDate }}</strong>:
+        @if (cell.workouts > 0) {
+          {{ cell.workouts }} {{ (cell.workouts === 1 ? 'workout' : 'workouts') | translate }}
+          @if (cell.durationSeconds > 0) {
+            &middot; {{ formatDuration(cell.durationSeconds) }}
+          }
+          @if (cell.distance > 0) {
+            &middot; {{ cell.distance | formatDistance }}
+          }
+        } @else {
+          {{ 'Rest day' | translate }}
+        }
+      } @else {
+        {{ 'Hover a day to inspect activity' | translate }}
+      }
+    </div>
+
+    <div class="consistency-legend small text-body-secondary">
+      <span>{{ 'Less' | translate }}</span>
+      <span class="consistency-cell"></span>
+      <span class="consistency-cell level-1"></span>
+      <span class="consistency-cell level-2"></span>
+      <span class="consistency-cell level-3"></span>
+      <span class="consistency-cell level-4"></span>
+      <span>{{ 'More' | translate }}</span>
+    </div>
+  </div>
+</section>

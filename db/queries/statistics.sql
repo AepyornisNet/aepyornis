@@ -1,6 +1,6 @@
 -- name: GetUserWorkoutStatistics :many
 SELECT
-    to_char(w.date, sqlc.arg('date_format')::text) AS bucket,
+    to_char(date_trunc(sqlc.arg('trunc_unit')::text, w.date), 'YYYY-MM-DD')::text AS bucket,
     COALESCE(w.type, '')::text AS workout_type,
     COUNT(*)::bigint AS workouts,
     COALESCE(SUM(w.total_distance), 0)::double precision AS distance,
@@ -20,13 +20,80 @@ SELECT
         WHEN SUM(GREATEST(COALESCE(w.total_duration, 0) - COALESCE(w.pause_duration, 0), 0)) > 0
         THEN (SUM(COALESCE(w.total_distance, 0)) / (SUM(GREATEST(COALESCE(w.total_duration, 0) - COALESCE(w.pause_duration, 0), 0))::double precision / 1000000000.0))::double precision
         ELSE 0::double precision
-    END AS average_speed_no_pause
+    END AS average_speed_no_pause,
+    COALESCE(AVG(NULLIF(ws.average_heart_rate, 0)), 0)::double precision AS average_heart_rate,
+    COALESCE(AVG(NULLIF(ws.average_power, 0)), 0)::double precision AS average_power,
+    COALESCE(AVG(NULLIF(ws.average_cadence, 0)), 0)::double precision AS average_cadence
 FROM workouts w
 LEFT JOIN workout_stats ws ON ws.id = w.stats_id
 WHERE w.profile_id = sqlc.arg('profile_id')
   AND (sqlc.narg('since')::timestamptz IS NULL OR w.date >= sqlc.narg('since')::timestamptz)
+  AND (sqlc.narg('workout_type')::text IS NULL OR w.type = sqlc.narg('workout_type')::text)
 GROUP BY bucket, w.type
 ORDER BY bucket ASC, w.type ASC;
+
+-- name: GetUserPeriodSummary :one
+SELECT
+    COUNT(*)::bigint AS workouts,
+    COALESCE(SUM(w.total_distance), 0)::double precision AS distance,
+    COALESCE(SUM(w.total_duration), 0)::bigint AS duration,
+    COALESCE(SUM(COALESCE(ws.total_up, 0)), 0)::double precision AS up,
+    COUNT(DISTINCT to_char(w.date, 'YYYY-MM-DD'))::bigint AS active_days
+FROM workouts w
+LEFT JOIN workout_stats ws ON ws.id = w.stats_id
+WHERE w.profile_id = sqlc.arg('profile_id')
+  AND (sqlc.narg('start_date')::timestamptz IS NULL OR w.date >= sqlc.narg('start_date')::timestamptz)
+  AND (sqlc.narg('end_date')::timestamptz IS NULL OR w.date < sqlc.narg('end_date')::timestamptz)
+  AND (sqlc.narg('workout_type')::text IS NULL OR w.type = sqlc.narg('workout_type')::text);
+
+-- name: GetUserDailyActivity :many
+SELECT
+    to_char(w.date, 'YYYY-MM-DD')::text AS day,
+    COUNT(*)::bigint AS workouts,
+    COALESCE(SUM(w.total_distance), 0)::double precision AS distance,
+    COALESCE(SUM(w.total_duration), 0)::bigint AS duration,
+    COALESCE(SUM(COALESCE(ws.total_up, 0)), 0)::double precision AS up
+FROM workouts w
+LEFT JOIN workout_stats ws ON ws.id = w.stats_id
+WHERE w.profile_id = sqlc.arg('profile_id')
+  AND (sqlc.narg('since')::timestamptz IS NULL OR w.date >= sqlc.narg('since')::timestamptz)
+  AND (sqlc.narg('workout_type')::text IS NULL OR w.type = sqlc.narg('workout_type')::text)
+GROUP BY day
+ORDER BY day ASC;
+
+-- name: GetUserYearlyMonthlyStats :many
+SELECT
+    EXTRACT(YEAR FROM w.date)::int AS year,
+    EXTRACT(MONTH FROM w.date)::int AS month,
+    COUNT(*)::bigint AS workouts,
+    COALESCE(SUM(w.total_distance), 0)::double precision AS distance,
+    COALESCE(SUM(w.total_duration), 0)::bigint AS duration,
+    COALESCE(SUM(COALESCE(ws.total_up, 0)), 0)::double precision AS up
+FROM workouts w
+LEFT JOIN workout_stats ws ON ws.id = w.stats_id
+WHERE w.profile_id = sqlc.arg('profile_id')
+  AND EXTRACT(YEAR FROM w.date)::int >= sqlc.arg('start_year')::int
+  AND (sqlc.narg('workout_type')::text IS NULL OR w.type = sqlc.narg('workout_type')::text)
+GROUP BY year, month
+ORDER BY year ASC, month ASC;
+
+-- name: ListUserActiveEquipmentUsage :many
+SELECT
+    e.id,
+    e.name,
+    COUNT(w.id)::bigint AS workouts,
+    COALESCE(SUM(w.total_distance), 0)::double precision AS distance,
+    COALESCE(SUM(w.total_duration), 0)::bigint AS duration
+FROM equipment e
+JOIN workout_equipment we ON we.equipment_id = e.id
+JOIN workouts w ON w.id = we.workout_id
+WHERE e.profile_id = sqlc.arg('profile_id')
+  AND e.active = true
+  AND (sqlc.narg('since')::timestamptz IS NULL OR w.date >= sqlc.narg('since')::timestamptz)
+  AND (sqlc.narg('workout_type')::text IS NULL OR w.type = sqlc.narg('workout_type')::text)
+GROUP BY e.id, e.name
+ORDER BY distance DESC, duration DESC
+LIMIT 8;
 
 -- name: GetUserWorkoutTotals :many
 SELECT

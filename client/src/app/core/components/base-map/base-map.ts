@@ -2,7 +2,14 @@ import { Directive, inject, OnDestroy, signal } from '@angular/core';
 import { faMap } from '@ng-icons/font-awesome/regular';
 import { faSolidGlobe } from '@ng-icons/font-awesome/solid';
 import { _, TranslateService } from '@ngx-translate/core';
-import { IControl, LngLatBounds, Map, NavigationControl, StyleSpecification } from 'maplibre-gl';
+import {
+  FitBoundsOptions,
+  IControl,
+  LngLatBounds,
+  Map,
+  NavigationControl,
+  StyleSpecification,
+} from 'maplibre-gl';
 import { ThemeService } from '../../services/theme';
 
 export const AERIAL_STYLE: StyleSpecification = {
@@ -88,12 +95,19 @@ export abstract class BaseMapComponent implements OnDestroy {
     }
 
     if (!bounds.isEmpty()) {
-      this.map.fitBounds(bounds, {
+      const fitOptions: FitBoundsOptions = {
         padding: options?.padding ?? 40,
-        animate: options?.animate,
-        maxZoom: options?.maxZoom,
-        duration: options?.duration,
-      });
+      };
+      if (options?.animate !== undefined) {
+        fitOptions.animate = options.animate;
+      }
+      if (options?.maxZoom !== undefined) {
+        fitOptions.maxZoom = options.maxZoom;
+      }
+      if (options?.duration !== undefined) {
+        fitOptions.duration = options.duration;
+      }
+      this.map.fitBounds(bounds, fitOptions);
     }
   }
 

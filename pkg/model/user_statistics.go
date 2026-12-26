@@ -28,10 +28,16 @@ type (
 		Workouts            int           `json:"workouts"`                      // The number of workouts in the bucket
 		Distance            float64       `json:"distance,omitempty"`            // The total distance in the bucket
 		Up                  float64       `json:"up,omitempty"`                  // The total up elevation in the bucket
+		Down                float64       `json:"down,omitempty"`                // The total down elevation in the bucket
+		Repetitions         int64         `json:"repetitions,omitempty"`         // The total repetitions in the bucket
+		Weight              float64       `json:"weight,omitempty"`              // The total weight in the bucket
 		Duration            time.Duration `json:"duration,omitempty"`            // The total duration in the bucket
 		AverageSpeed        float64       `json:"averageSpeed,omitempty"`        // The average speed in the bucket
 		AverageSpeedNoPause float64       `json:"averageSpeedNoPause,omitempty"` // The average speed without pause in the bucket
 		MaxSpeed            float64       `json:"maxSpeed,omitempty"`            // The max speed in the bucket
+		AverageHeartRate    float64       `json:"averageHeartRate,omitempty"`    // The average heart rate in the bucket
+		AveragePower        float64       `json:"averagePower,omitempty"`        // The average power in the bucket
+		AverageCadence      float64       `json:"averageCadence,omitempty"`      // The average cadence in the bucket
 
 		LocalDistance            string `json:"localDistance,omitempty"`            // The total distance in the bucket, localized
 		LocalUp                  string `json:"localUp,omitempty"`                  // The total up elevation in the bucket, localized

@@ -1,0 +1,109 @@
+<div class="app-metrics-bar">
+  <div class="app-metric-item">
+    <div class="app-metric-label">
+      <app-icon name="workout" size="13" />
+      <span>{{ 'Workouts' | translate }}</span>
+    </div>
+    <div class="d-flex align-items-baseline gap-2 flex-wrap">
+      <div class="app-metric-value">{{ current().workouts }}</div>
+      @if (workoutsDelta(); as delta) {
+        <span
+          class="app-chip"
+          [class.app-chip-danger]="!delta.positive && !delta.neutral"
+          [class.app-chip-private]="delta.neutral"
+          [class.app-chip-public]="delta.positive && !delta.neutral"
+        >
+          {{ delta.text }}
+        </span>
+      }
+    </div>
+  </div>
+
+  <div class="app-metric-item">
+    <div class="app-metric-label">
+      <app-icon name="distance" size="13" />
+      <span>{{ 'Distance' | translate }}</span>
+    </div>
+    <div class="d-flex align-items-baseline gap-2 flex-wrap">
+      <div class="app-metric-value">{{ current().distance | formatDistance }}</div>
+      @if (distanceDelta(); as delta) {
+        <span
+          class="app-chip"
+          [class.app-chip-danger]="!delta.positive && !delta.neutral"
+          [class.app-chip-private]="delta.neutral"
+          [class.app-chip-public]="delta.positive && !delta.neutral"
+        >
+          {{ delta.text }}
+        </span>
+      }
+    </div>
+  </div>
+
+  <div class="app-metric-item">
+    <div class="app-metric-label">
+      <app-icon name="duration" size="13" />
+      <span>{{ 'Duration' | translate }}</span>
+    </div>
+    <div class="d-flex align-items-baseline gap-2 flex-wrap">
+      <div class="app-metric-value">{{ formatDuration(current().duration_seconds) }}</div>
+      @if (durationDelta(); as delta) {
+        <span
+          class="app-chip"
+          [class.app-chip-danger]="!delta.positive && !delta.neutral"
+          [class.app-chip-private]="delta.neutral"
+          [class.app-chip-public]="delta.positive && !delta.neutral"
+        >
+          {{ delta.text }}
+        </span>
+      }
+    </div>
+  </div>
+
+  <div class="app-metric-item">
+    <div class="app-metric-label">
+      <app-icon name="elevation" size="13" />
+      <span>{{ 'Elevation gain' | translate }}</span>
+    </div>
+    <div class="d-flex align-items-baseline gap-2 flex-wrap">
+      <div class="app-metric-value">{{ current().up | formatElevation }}</div>
+      @if (elevationDelta(); as delta) {
+        <span
+          class="app-chip"
+          [class.app-chip-danger]="!delta.positive && !delta.neutral"
+          [class.app-chip-private]="delta.neutral"
+          [class.app-chip-public]="delta.positive && !delta.neutral"
+        >
+          {{ delta.text }}
+        </span>
+      }
+    </div>
+  </div>
+
+  <div class="app-metric-item">
+    <div class="app-metric-label">
+      <app-icon name="date" size="13" />
+      <span>{{ 'Active days' | translate }}</span>
+    </div>
+    <div class="d-flex align-items-baseline gap-2 flex-wrap">
+      <div class="app-metric-value">{{ current().active_days }}</div>
+      @if (activeDaysDelta(); as delta) {
+        <span
+          class="app-chip"
+          [class.app-chip-danger]="!delta.positive && !delta.neutral"
+          [class.app-chip-private]="delta.neutral"
+          [class.app-chip-public]="delta.positive && !delta.neutral"
+        >
+          {{ delta.text }}
+        </span>
+      }
+    </div>
+    @if (longestStreak() > 0) {
+      <div class="app-metric-sub">
+        {{ 'Best streak: {{days}}d' | translate: { days: longestStreak() } }}
+        @if (currentStreak() > 0) {
+          &middot; {{ 'Current: {{days}}d' | translate: { days: currentStreak() } }}
+        }
+      </div>
+    }
+  </div>
+</div>
