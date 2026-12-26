@@ -46,6 +46,18 @@ export type GeoJsonFeatureCollection = {
 
 export type HeatmapCoordinateList = [number, number, number][];
 
+export type HeatmapTrack = {
+  id: number;
+  public_uuid?: string;
+  name: string;
+  type: string;
+  sub_type?: string;
+  date: string;
+  total_distance: number;
+  total_duration: number;
+  polyline: string;
+};
+
 export type WorkoutPopupData = {
   id: number;
   name: string;

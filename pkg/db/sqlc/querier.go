@@ -105,6 +105,7 @@ type Querier interface {
 	DeleteWorkoutImageAttachmentsByWorkoutID(ctx context.Context, workoutID int64) error
 	DeleteWorkoutLapsByWorkoutID(ctx context.Context, workoutID int64) error
 	DeleteWorkoutRecordsByWorkoutID(ctx context.Context, workoutID int64) error
+	DeleteWorkoutTrack(ctx context.Context, workoutID int64) error
 	DeleteWorkoutStatsByID(ctx context.Context, id int64) error
 	ExistsOtherUserWithHammerheadID(ctx context.Context, arg ExistsOtherUserWithHammerheadIDParams) (bool, error)
 	FindCandidateSegmentsForWorkout(ctx context.Context, arg FindCandidateSegmentsForWorkoutParams) ([]int64, error)
@@ -254,6 +255,7 @@ type Querier interface {
 	ListWorkoutCoordinatesAggregated(ctx context.Context, arg ListWorkoutCoordinatesAggregatedParams) ([]ListWorkoutCoordinatesAggregatedRow, error)
 	ListWorkoutCoordinatesRaw(ctx context.Context, arg ListWorkoutCoordinatesRawParams) ([]ListWorkoutCoordinatesRawRow, error)
 	ListWorkoutEventsByWorkoutID(ctx context.Context, workoutID int64) ([]WorkoutEvent, error)
+	ListWorkoutHeatmapTracks(ctx context.Context, arg ListWorkoutHeatmapTracksParams) ([]ListWorkoutHeatmapTracksRow, error)
 	ListWorkoutLapsByWorkoutID(ctx context.Context, workoutID int64) ([]WorkoutLap, error)
 	ListWorkoutLikesByWorkoutID(ctx context.Context, workoutID int64) ([]ApStatusLike, error)
 	ListWorkoutRecordsByWorkoutID(ctx context.Context, workoutID int64) ([]ListWorkoutRecordsByWorkoutIDRow, error)
@@ -277,6 +279,7 @@ type Querier interface {
 	ResetAllFailedDeliveries(ctx context.Context, nextRetryAt *time.Time) (int64, error)
 	ResetDeliveryForRetry(ctx context.Context, arg ResetDeliveryForRetryParams) error
 	ResolveWorkoutIDByObjectOrActivityID(ctx context.Context, objectID string) (int64, error)
+	RefreshWorkoutTrack(ctx context.Context, workoutID int64) error
 	ResolveWorkoutIDFromReplyObjectID(ctx context.Context, objectID string) (int64, error)
 	RevokeAllAuthSessions(ctx context.Context, revokedAt *time.Time) error
 	RevokeAllAuthSessionsForUser(ctx context.Context, arg RevokeAllAuthSessionsForUserParams) error

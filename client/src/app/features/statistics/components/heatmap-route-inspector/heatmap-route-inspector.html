@@ -1,0 +1,72 @@
+<aside class="inspector-card app-surface">
+  <div class="inspector-head">
+    <div class="d-inline-flex align-items-center gap-2 min-w-0">
+      <span class="app-eyebrow">
+        <app-icon name="route-segment" size="13" />
+        <span>
+          @if (tracks().length === 1) {
+            {{ '1 workout at this spot' | translate }}
+          } @else {
+            {{ '{{count}} workouts pass here' | translate: { count: tracks().length } }}
+          }
+        </span>
+      </span>
+    </div>
+    <button
+      class="app-btn app-btn-ghost app-btn-sm app-btn-icon"
+      type="button"
+      [attr.aria-label]="'Close' | translate"
+      (click)="onClose()"
+    >
+      <app-icon name="close" size="13" />
+    </button>
+  </div>
+
+  <div #listContainer class="inspector-list" (scroll)="onListScroll($event)">
+    @for (track of visibleTracks(); track track.id) {
+      <a
+        class="inspector-row"
+        [class.is-highlighted]="highlightedId() === track.id"
+        [routerLink]="['/workouts', track.public_uuid || track.id]"
+        (blur)="onHover(null)"
+        (focus)="onHover(track.id)"
+        (mouseenter)="onHover(track.id)"
+        (mouseleave)="onHover(null)"
+      >
+        <div class="inspector-row-top">
+          <span class="inspector-row-title text-truncate">
+            @if (hasIcon(track.type)) {
+              <app-icon class="inspector-sport-icon" size="14" [name]="track.type" />
+            }
+            <span class="text-truncate">{{ track.name || ('Workout' | translate) }}</span>
+          </span>
+          <span class="inspector-row-date text-body-secondary text-nowrap">
+            {{ track.date | formatDate }}
+          </span>
+        </div>
+
+        <div class="inspector-row-meta text-body-secondary">
+          <span class="inspector-meta-sport">{{ sportLabel(track.type) | translate }}</span>
+          @if (track.total_distance > 0) {
+            <span>&middot;</span>
+            <span class="app-tabular">{{ track.total_distance | formatDistance }}</span>
+          }
+          @if (track.total_duration > 0) {
+            <span>&middot;</span>
+            <span class="app-tabular">{{ track.total_duration | formatDuration }}</span>
+          }
+        </div>
+      </a>
+    }
+
+    @if (remainingCount() > 0) {
+      <button
+        class="app-btn app-btn-ghost app-btn-sm w-100 mt-1"
+        type="button"
+        (click)="loadMore()"
+      >
+        {{ 'Show more ({{count}} remaining)' | translate: { count: remainingCount() } }}
+      </button>
+    }
+  </div>
+</aside>

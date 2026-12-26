@@ -56,6 +56,7 @@ import {
 import {
   GeoJsonFeatureCollection,
   HeatmapCoordinateList,
+  HeatmapTrack,
   Statistics,
   StatisticsParams,
 } from '../types/statistics';
@@ -409,6 +410,12 @@ export class Api {
     include_indoor?: boolean;
   }): Observable<APIResponse<GeoJsonFeatureCollection>> =>
     this.statistics.getWorkoutsCenters(params);
+  public getWorkoutTracks = (params?: {
+    type?: string;
+    sub_type?: string;
+    since?: string;
+    include_indoor?: boolean;
+  }): Observable<APIResponse<HeatmapTrack[]>> => this.statistics.getWorkoutTracks(params);
 
   // Profile
   public getProfile = (): Observable<APIResponse<FullUserProfile>> => this.profile.getProfile();
