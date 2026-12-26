@@ -1,0 +1,88 @@
+.sport-breakdown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.sport-breakdown-row {
+  appearance: none;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.5rem 0.6rem;
+  text-align: left;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+  width: 100%;
+
+  &:hover {
+    background: color-mix(in srgb, var(--bs-body-color) 4%, transparent);
+    border-color: color-mix(in srgb, var(--bs-border-color) 75%, transparent);
+  }
+
+  &.is-active {
+    background: color-mix(in srgb, var(--bs-primary) 10%, transparent);
+    border-color: color-mix(in srgb, var(--bs-primary) 45%, transparent);
+  }
+}
+
+.sport-breakdown-top {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: space-between;
+}
+
+.sport-breakdown-name {
+  align-items: center;
+  display: inline-flex;
+  font-size: 0.875rem;
+  font-weight: 600;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.sport-dot {
+  border-radius: 999px;
+  flex: 0 0 8px;
+  height: 8px;
+  width: 8px;
+}
+
+.sport-breakdown-share {
+  color: var(--bs-secondary-color);
+  flex: 0 0 auto;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.sport-bar-track {
+  background: color-mix(in srgb, var(--bs-body-color) 8%, transparent);
+  border-radius: 999px;
+  height: 6px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.sport-bar-fill {
+  border-radius: 999px;
+  height: 100%;
+  min-width: 4px;
+  transition: width 220ms ease;
+}
+
+.sport-breakdown-meta {
+  color: var(--bs-secondary-color);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  gap: 0.25rem 0.65rem;
+}

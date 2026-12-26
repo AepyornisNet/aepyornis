@@ -1,0 +1,67 @@
+<section class="app-surface app-section h-100">
+  <div class="app-section-head">
+    <span class="app-eyebrow">
+      <app-icon name="workout" size="14" />
+      <span>{{ 'Sport Mix' | translate }}</span>
+    </span>
+    @if (selectedType()) {
+      <button
+        class="app-btn app-btn-ghost app-btn-sm"
+        type="button"
+        (click)="sportSelected.emit('')"
+      >
+        {{ 'All sports' | translate }}
+      </button>
+    }
+  </div>
+
+  @if (rows().length === 0) {
+    <div class="text-body-secondary small py-3">
+      {{ 'No workouts in this period.' | translate }}
+    </div>
+  } @else {
+    <div class="sport-breakdown-list">
+      @for (row of rows(); track row.workoutType) {
+        <button
+          class="sport-breakdown-row"
+          type="button"
+          [class.is-active]="selectedType() === row.workoutType"
+          [title]="'Filter by {{sport}}' | translate: { sport: (row.label | translate) }"
+          (click)="onSelectSport(row.workoutType)"
+        >
+          <div class="sport-breakdown-top">
+            <span class="sport-breakdown-name">
+              <span class="sport-dot" [style.background]="row.color"></span>
+              @if (row.hasIcon) {
+                <app-icon size="14" [name]="row.workoutType" />
+              }
+              <span class="text-truncate">{{ row.label | translate }}</span>
+            </span>
+            <span class="sport-breakdown-share">{{ row.sharePct }}%</span>
+          </div>
+
+          <div class="sport-bar-track">
+            <div
+              class="sport-bar-fill"
+              [style.background]="row.color"
+              [style.width.%]="row.sharePct"
+            ></div>
+          </div>
+
+          <div class="sport-breakdown-meta">
+            <span>
+              {{ row.workouts }}
+              {{ (row.workouts === 1 ? 'workout' : 'workouts') | translate }}
+            </span>
+            @if (row.durationSeconds > 0) {
+              <span>{{ formatDuration(row.durationSeconds) }}</span>
+            }
+            @if (row.distance > 0) {
+              <span>{{ row.distance | formatDistance }}</span>
+            }
+          </div>
+        </button>
+      }
+    </div>
+  }
+</section>

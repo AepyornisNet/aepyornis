@@ -450,8 +450,9 @@ type HeatmapCoordinatesRequest struct {
 }
 
 type StatisticsRequest struct {
-	Since string `query:"since"`
-	Per   string `query:"per" validate:"omitempty,oneof=day week month year"`
+	Since       string `query:"since"`
+	Per         string `query:"per" validate:"omitempty,oneof=day week month year"`
+	WorkoutType string `query:"workout_type"`
 }
 
 type HammerheadCallbackRequest struct {

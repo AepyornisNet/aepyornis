@@ -58,6 +58,7 @@ import {
   HeatmapCoordinateList,
   HeatmapTrack,
   Statistics,
+  StatisticsInsights,
   StatisticsParams,
 } from '../types/statistics';
 import {
@@ -391,6 +392,10 @@ export class Api {
   }): Observable<PaginatedAPIResponse<ClimbRecordEntry>> => this.statistics.getClimbRanking(params);
   public getStatistics = (params?: StatisticsParams): Observable<APIResponse<Statistics>> =>
     this.statistics.getStatistics(params);
+  public getStatisticsInsights = (params?: {
+    since?: string;
+    workout_type?: string;
+  }): Observable<APIResponse<StatisticsInsights>> => this.statistics.getStatisticsInsights(params);
   public getWorkoutsCoordinates = (params?: {
     cellSize?: number;
     minLat?: number;

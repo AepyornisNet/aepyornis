@@ -35,8 +35,65 @@ type ClimbRecordRankingRow struct {
 	EndIdx      int
 }
 
+type PeriodSummary struct {
+	Workouts        int64
+	Distance        float64
+	DurationSeconds float64
+	Up              float64
+	ActiveDays      int64
+}
+
+type DailyActivityPoint struct {
+	Date            string
+	Workouts        int64
+	Distance        float64
+	DurationSeconds float64
+	Up              float64
+}
+
+type WeekdaySummary struct {
+	Weekday         int // 0 = Monday .. 6 = Sunday
+	Workouts        int64
+	Distance        float64
+	DurationSeconds float64
+	Up              float64
+}
+
+type YearlyMonthPoint struct {
+	Month           int
+	Workouts        int64
+	Distance        float64
+	DurationSeconds float64
+	Up              float64
+}
+
+type YearlyComparisonSeries struct {
+	Year   int
+	Months []YearlyMonthPoint
+}
+
+type ActiveEquipmentUsage struct {
+	ID              uint64
+	Name            string
+	Workouts        int64
+	Distance        float64
+	DurationSeconds float64
+}
+
+type StatisticsInsights struct {
+	Current           PeriodSummary
+	Previous          *PeriodSummary
+	CurrentStreakDays int
+	LongestStreakDays int
+	DailyActivity     []DailyActivityPoint
+	WeekdayTotals     []WeekdaySummary
+	YearlyComparison  []YearlyComparisonSeries
+	ActiveEquipment   []ActiveEquipmentUsage
+}
+
 type Statistics interface {
 	GetStatistics(ctx context.Context, user *model.User, cfg model.StatConfig) (*model.Statistics, error)
+	GetInsights(ctx context.Context, user *model.User, since string, workoutType string) (*StatisticsInsights, error)
 	GetTotals(ctx context.Context, targetProfileID, viewerProfileID uint64, viewerIsAdmin bool, workoutType model.WorkoutType, startDate, endDate *time.Time) ([]model.Bucket, error)
 	GetHighestWorkoutType(ctx context.Context, profileID uint64) (model.WorkoutType, error)
 	CountVisibleWorkouts(ctx context.Context, targetProfileID, viewerProfileID uint64, viewerIsAdmin bool) (int64, error)
@@ -86,8 +143,9 @@ func (r *statisticsRepository) GetStatistics(ctx context.Context, user *model.Us
 	}
 
 	res := &model.Statistics{
-		UserID:  user.ID,
-		Buckets: make(map[model.WorkoutType]model.Buckets),
+		UserID:       user.ID,
+		BucketFormat: cfg.GetBucketString("postgres"),
+		Buckets:      make(map[model.WorkoutType]model.Buckets),
 	}
 
 	var since *time.Time
@@ -97,10 +155,17 @@ func (r *statisticsRepository) GetStatistics(ctx context.Context, user *model.Us
 		}
 	}
 
+	var wtPtr *string
+	if cfg.WorkoutType != "" && cfg.WorkoutType != "all" {
+		wt := cfg.WorkoutType
+		wtPtr = &wt
+	}
+
 	rows, err := r.queries.GetUserWorkoutStatistics(ctx, sqlc.GetUserWorkoutStatisticsParams{
-		DateFormat: cfg.GetBucketString("postgres"),
-		ProfileID:  uint64ToInt64(user.Profile.ID),
-		Since:      since,
+		TruncUnit:   cfg.GetTruncUnit(),
+		ProfileID:   uint64ToInt64(user.Profile.ID),
+		Since:       since,
+		WorkoutType: wtPtr,
 	})
 	if err != nil {
 		return nil, mapDBError(err)
@@ -116,9 +181,15 @@ func (r *statisticsRepository) GetStatistics(ctx context.Context, user *model.Us
 			Distance:            row.Distance,
 			Duration:            time.Duration(row.Duration),
 			Up:                  row.Up,
+			Down:                row.Down,
+			Repetitions:         row.Repetitions,
+			Weight:              row.Weight,
 			AverageSpeed:        row.AverageSpeed,
 			AverageSpeedNoPause: row.AverageSpeedNoPause,
 			MaxSpeed:            row.MaxSpeed,
+			AverageHeartRate:    row.AverageHeartRate,
+			AveragePower:        row.AveragePower,
+			AverageCadence:      row.AverageCadence,
 		}
 		b.Localize(units)
 
@@ -611,9 +682,272 @@ func (r *statisticsRepository) GetAllPersonalRecords(
 	return rs, nil
 }
 
+func (r *statisticsRepository) GetInsights(ctx context.Context, user *model.User, sinceStr string, workoutType string) (*StatisticsInsights, error) {
+	if user == nil || user.IsAnonymous() {
+		return nil, model.ErrAnonymousUser
+	}
+
+	now := time.Now().UTC()
+	profileID := uint64ToInt64(user.Profile.ID)
+	since := resolveInsightsSince(sinceStr, now)
+	wtPtr := resolveInsightsWorkoutType(workoutType)
+
+	current, err := r.getPeriodSummary(ctx, profileID, since, nil, wtPtr)
+	if err != nil {
+		return nil, err
+	}
+
+	insights := &StatisticsInsights{Current: current}
+
+	if prev, err := r.getPreviousPeriodSummary(ctx, profileID, since, now, wtPtr); err != nil {
+		return nil, err
+	} else if prev != nil {
+		insights.Previous = prev
+	}
+
+	dailyRows, err := r.queries.GetUserDailyActivity(ctx, sqlc.GetUserDailyActivityParams{
+		ProfileID:   profileID,
+		Since:       since,
+		WorkoutType: wtPtr,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	daily, weekdays, activeDates := buildDailyAndWeekdayActivity(dailyRows)
+	insights.DailyActivity = daily
+	insights.WeekdayTotals = weekdays
+	insights.CurrentStreakDays, insights.LongestStreakDays = computeDayStreaks(activeDates, now)
+
+	yearlyRows, err := r.queries.GetUserYearlyMonthlyStats(ctx, sqlc.GetUserYearlyMonthlyStatsParams{
+		ProfileID:   profileID,
+		StartYear:   int32(now.Year() - 2),
+		WorkoutType: wtPtr,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	insights.YearlyComparison = buildYearlyComparison(yearlyRows)
+
+	equip, err := r.getActiveEquipmentUsage(ctx, profileID, since, wtPtr)
+	if err != nil {
+		return nil, err
+	}
+	insights.ActiveEquipment = equip
+
+	return insights, nil
+}
+
+func resolveInsightsSince(sinceStr string, now time.Time) *time.Time {
+	if sinceStr == "" || sinceStr == "forever" {
+		return nil
+	}
+	return parseSinceTime(sinceStr, now)
+}
+
+func resolveInsightsWorkoutType(workoutType string) *string {
+	if workoutType == "" || workoutType == "all" {
+		return nil
+	}
+	wt := workoutType
+	return &wt
+}
+
+func (r *statisticsRepository) getPeriodSummary(
+	ctx context.Context,
+	profileID int64,
+	startDate *time.Time,
+	endDate *time.Time,
+	workoutType *string,
+) (PeriodSummary, error) {
+	row, err := r.queries.GetUserPeriodSummary(ctx, sqlc.GetUserPeriodSummaryParams{
+		ProfileID:   profileID,
+		StartDate:   startDate,
+		EndDate:     endDate,
+		WorkoutType: workoutType,
+	})
+	if err != nil {
+		return PeriodSummary{}, mapDBError(err)
+	}
+	return PeriodSummary{
+		Workouts:        row.Workouts,
+		Distance:        row.Distance,
+		DurationSeconds: time.Duration(row.Duration).Seconds(),
+		Up:              row.Up,
+		ActiveDays:      row.ActiveDays,
+	}, nil
+}
+
+func (r *statisticsRepository) getPreviousPeriodSummary(
+	ctx context.Context,
+	profileID int64,
+	since *time.Time,
+	now time.Time,
+	workoutType *string,
+) (*PeriodSummary, error) {
+	if since == nil {
+		return nil, nil
+	}
+	window := now.Sub(*since)
+	if window <= 0 {
+		return nil, nil
+	}
+	prevStart := since.Add(-window)
+	prev, err := r.getPeriodSummary(ctx, profileID, &prevStart, since, workoutType)
+	if err != nil {
+		return nil, err
+	}
+	return &prev, nil
+}
+
+func buildDailyAndWeekdayActivity(
+	dailyRows []sqlc.GetUserDailyActivityRow,
+) ([]DailyActivityPoint, []WeekdaySummary, []time.Time) {
+	weekdayTotals := make([]WeekdaySummary, 7)
+	for i := range weekdayTotals {
+		weekdayTotals[i].Weekday = i
+	}
+
+	daily := make([]DailyActivityPoint, 0, len(dailyRows))
+	activeDates := make([]time.Time, 0, len(dailyRows))
+	for _, row := range dailyRows {
+		durSec := time.Duration(row.Duration).Seconds()
+		daily = append(daily, DailyActivityPoint{
+			Date:            row.Day,
+			Workouts:        row.Workouts,
+			Distance:        row.Distance,
+			DurationSeconds: durSec,
+			Up:              row.Up,
+		})
+
+		if parsed, parseErr := time.Parse("2006-01-02", row.Day); parseErr == nil {
+			activeDates = append(activeDates, parsed)
+			// Convert Sunday=0..Saturday=6 into Monday=0..Sunday=6
+			idx := (int(parsed.Weekday()) + 6) % 7
+			weekdayTotals[idx].Workouts += row.Workouts
+			weekdayTotals[idx].Distance += row.Distance
+			weekdayTotals[idx].DurationSeconds += durSec
+			weekdayTotals[idx].Up += row.Up
+		}
+	}
+
+	return daily, weekdayTotals, activeDates
+}
+
+func (r *statisticsRepository) getActiveEquipmentUsage(
+	ctx context.Context,
+	profileID int64,
+	since *time.Time,
+	workoutType *string,
+) ([]ActiveEquipmentUsage, error) {
+	equipRows, err := r.queries.ListUserActiveEquipmentUsage(ctx, sqlc.ListUserActiveEquipmentUsageParams{
+		ProfileID:   profileID,
+		Since:       since,
+		WorkoutType: workoutType,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	equipOut := make([]ActiveEquipmentUsage, 0, len(equipRows))
+	for _, row := range equipRows {
+		equipOut = append(equipOut, ActiveEquipmentUsage{
+			ID:              int64ToUint64(row.ID),
+			Name:            row.Name,
+			Workouts:        row.Workouts,
+			Distance:        row.Distance,
+			DurationSeconds: time.Duration(row.Duration).Seconds(),
+		})
+	}
+	return equipOut, nil
+}
+
+func computeDayStreaks(sortedDates []time.Time, now time.Time) (int, int) {
+	if len(sortedDates) == 0 {
+		return 0, 0
+	}
+
+	longest := 1
+	run := 1
+	for i := 1; i < len(sortedDates); i++ {
+		diffDays := int(sortedDates[i].Sub(sortedDates[i-1]).Hours() / 24)
+		if diffDays == 1 {
+			run++
+			if run > longest {
+				longest = run
+			}
+		} else if diffDays > 1 {
+			run = 1
+		}
+	}
+
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	last := sortedDates[len(sortedDates)-1]
+	daysSinceLast := int(today.Sub(last).Hours() / 24)
+	if daysSinceLast > 1 {
+		return 0, longest
+	}
+
+	current := 1
+	for i := len(sortedDates) - 1; i > 0; i-- {
+		diffDays := int(sortedDates[i].Sub(sortedDates[i-1]).Hours() / 24)
+		if diffDays == 1 {
+			current++
+		} else if diffDays > 1 {
+			break
+		}
+	}
+
+	return current, longest
+}
+
+func buildYearlyComparison(rows []sqlc.GetUserYearlyMonthlyStatsRow) []YearlyComparisonSeries {
+	byYear := make(map[int][]YearlyMonthPoint)
+	years := make([]int, 0, 3)
+
+	for _, row := range rows {
+		y := int(row.Year)
+		m := int(row.Month)
+		if m < 1 || m > 12 {
+			continue
+		}
+		months, ok := byYear[y]
+		if !ok {
+			months = make([]YearlyMonthPoint, 12)
+			for i := 0; i < 12; i++ {
+				months[i].Month = i + 1
+			}
+			byYear[y] = months
+			years = append(years, y)
+		}
+		months[m-1] = YearlyMonthPoint{
+			Month:           m,
+			Workouts:        row.Workouts,
+			Distance:        row.Distance,
+			DurationSeconds: time.Duration(row.Duration).Seconds(),
+			Up:              row.Up,
+		}
+	}
+
+	out := make([]YearlyComparisonSeries, 0, len(years))
+	for _, y := range years {
+		out = append(out, YearlyComparisonSeries{
+			Year:   y,
+			Months: byYear[y],
+		})
+	}
+	return out
+}
+
 func parseSinceTime(since string, now time.Time) *time.Time {
 	var t time.Time
 	switch since {
+	case "7 days":
+		t = now.AddDate(0, 0, -7)
+	case "15 days":
+		t = now.AddDate(0, 0, -15)
+	case "30 days":
+		t = now.AddDate(0, 0, -30)
+	case "ytd":
+		t = time.Date(now.Year(), time.January, 1, 0, 0, 0, 0, time.UTC)
 	case "1 month", "1 month ago":
 		t = now.AddDate(0, -1, 0)
 	case "3 months", "3 months ago":

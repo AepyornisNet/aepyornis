@@ -7,6 +7,7 @@ import {
   HeatmapCoordinateList,
   HeatmapTrack,
   Statistics,
+  StatisticsInsights,
   StatisticsParams,
 } from '../../types/statistics';
 import { ClimbRecordEntry, DistanceRecordEntry, Totals, WorkoutRecord } from '../../types/workout';
@@ -81,7 +82,23 @@ export class StatisticsApi {
 
   public getStatistics(params?: StatisticsParams): Observable<APIResponse<Statistics>> {
     return this.http.get<APIResponse<Statistics>>(`${this.baseUrl}/statistics`, {
-      params: buildHttpParams({ since: params?.since, per: params?.per }),
+      params: buildHttpParams({
+        since: params?.since,
+        per: params?.per,
+        workout_type: params?.workout_type,
+      }),
+    });
+  }
+
+  public getStatisticsInsights(params?: {
+    since?: string;
+    workout_type?: string;
+  }): Observable<APIResponse<StatisticsInsights>> {
+    return this.http.get<APIResponse<StatisticsInsights>>(`${this.baseUrl}/statistics/insights`, {
+      params: buildHttpParams({
+        since: params?.since,
+        workout_type: params?.workout_type,
+      }),
     });
   }
 

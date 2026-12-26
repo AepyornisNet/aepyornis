@@ -352,9 +352,113 @@ func (q *Queries) GetPersonalRecordMetrics(ctx context.Context, arg GetPersonalR
 	return i, err
 }
 
+const getUserDailyActivity = `-- name: GetUserDailyActivity :many
+SELECT
+    to_char(w.date, 'YYYY-MM-DD')::text AS day,
+    COUNT(*)::bigint AS workouts,
+    COALESCE(SUM(w.total_distance), 0)::double precision AS distance,
+    COALESCE(SUM(w.total_duration), 0)::bigint AS duration,
+    COALESCE(SUM(COALESCE(ws.total_up, 0)), 0)::double precision AS up
+FROM workouts w
+LEFT JOIN workout_stats ws ON ws.id = w.stats_id
+WHERE w.profile_id = $1
+  AND ($2::timestamptz IS NULL OR w.date >= $2::timestamptz)
+  AND ($3::text IS NULL OR w.type = $3::text)
+GROUP BY day
+ORDER BY day ASC
+`
+
+type GetUserDailyActivityParams struct {
+	ProfileID   int64
+	Since       *time.Time
+	WorkoutType *string
+}
+
+type GetUserDailyActivityRow struct {
+	Day      string
+	Workouts int64
+	Distance float64
+	Duration int64
+	Up       float64
+}
+
+func (q *Queries) GetUserDailyActivity(ctx context.Context, arg GetUserDailyActivityParams) ([]GetUserDailyActivityRow, error) {
+	rows, err := q.db.Query(ctx, getUserDailyActivity, arg.ProfileID, arg.Since, arg.WorkoutType)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetUserDailyActivityRow{}
+	for rows.Next() {
+		var i GetUserDailyActivityRow
+		if err := rows.Scan(
+			&i.Day,
+			&i.Workouts,
+			&i.Distance,
+			&i.Duration,
+			&i.Up,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getUserPeriodSummary = `-- name: GetUserPeriodSummary :one
+SELECT
+    COUNT(*)::bigint AS workouts,
+    COALESCE(SUM(w.total_distance), 0)::double precision AS distance,
+    COALESCE(SUM(w.total_duration), 0)::bigint AS duration,
+    COALESCE(SUM(COALESCE(ws.total_up, 0)), 0)::double precision AS up,
+    COUNT(DISTINCT to_char(w.date, 'YYYY-MM-DD'))::bigint AS active_days
+FROM workouts w
+LEFT JOIN workout_stats ws ON ws.id = w.stats_id
+WHERE w.profile_id = $1
+  AND ($2::timestamptz IS NULL OR w.date >= $2::timestamptz)
+  AND ($3::timestamptz IS NULL OR w.date < $3::timestamptz)
+  AND ($4::text IS NULL OR w.type = $4::text)
+`
+
+type GetUserPeriodSummaryParams struct {
+	ProfileID   int64
+	StartDate   *time.Time
+	EndDate     *time.Time
+	WorkoutType *string
+}
+
+type GetUserPeriodSummaryRow struct {
+	Workouts   int64
+	Distance   float64
+	Duration   int64
+	Up         float64
+	ActiveDays int64
+}
+
+func (q *Queries) GetUserPeriodSummary(ctx context.Context, arg GetUserPeriodSummaryParams) (GetUserPeriodSummaryRow, error) {
+	row := q.db.QueryRow(ctx, getUserPeriodSummary,
+		arg.ProfileID,
+		arg.StartDate,
+		arg.EndDate,
+		arg.WorkoutType,
+	)
+	var i GetUserPeriodSummaryRow
+	err := row.Scan(
+		&i.Workouts,
+		&i.Distance,
+		&i.Duration,
+		&i.Up,
+		&i.ActiveDays,
+	)
+	return i, err
+}
+
 const getUserWorkoutStatistics = `-- name: GetUserWorkoutStatistics :many
 SELECT
-    to_char(w.date, $1::text) AS bucket,
+    to_char(date_trunc($1::text, w.date), 'YYYY-MM-DD')::text AS bucket,
     COALESCE(w.type, '')::text AS workout_type,
     COUNT(*)::bigint AS workouts,
     COALESCE(SUM(w.total_distance), 0)::double precision AS distance,
@@ -374,19 +478,24 @@ SELECT
         WHEN SUM(GREATEST(COALESCE(w.total_duration, 0) - COALESCE(w.pause_duration, 0), 0)) > 0
         THEN (SUM(COALESCE(w.total_distance, 0)) / (SUM(GREATEST(COALESCE(w.total_duration, 0) - COALESCE(w.pause_duration, 0), 0))::double precision / 1000000000.0))::double precision
         ELSE 0::double precision
-    END AS average_speed_no_pause
+    END AS average_speed_no_pause,
+    COALESCE(AVG(NULLIF(ws.average_heart_rate, 0)), 0)::double precision AS average_heart_rate,
+    COALESCE(AVG(NULLIF(ws.average_power, 0)), 0)::double precision AS average_power,
+    COALESCE(AVG(NULLIF(ws.average_cadence, 0)), 0)::double precision AS average_cadence
 FROM workouts w
 LEFT JOIN workout_stats ws ON ws.id = w.stats_id
 WHERE w.profile_id = $2
   AND ($3::timestamptz IS NULL OR w.date >= $3::timestamptz)
+  AND ($4::text IS NULL OR w.type = $4::text)
 GROUP BY bucket, w.type
 ORDER BY bucket ASC, w.type ASC
 `
 
 type GetUserWorkoutStatisticsParams struct {
-	DateFormat string
-	ProfileID  int64
-	Since      *time.Time
+	TruncUnit   string
+	ProfileID   int64
+	Since       *time.Time
+	WorkoutType *string
 }
 
 type GetUserWorkoutStatisticsRow struct {
@@ -403,10 +512,13 @@ type GetUserWorkoutStatisticsRow struct {
 	MaxSpeed            float64
 	AverageSpeed        float64
 	AverageSpeedNoPause float64
+	AverageHeartRate    float64
+	AveragePower        float64
+	AverageCadence      float64
 }
 
 func (q *Queries) GetUserWorkoutStatistics(ctx context.Context, arg GetUserWorkoutStatisticsParams) ([]GetUserWorkoutStatisticsRow, error) {
-	rows, err := q.db.Query(ctx, getUserWorkoutStatistics, arg.DateFormat, arg.ProfileID, arg.Since)
+	rows, err := q.db.Query(ctx, getUserWorkoutStatistics, arg.TruncUnit, arg.ProfileID, arg.Since, arg.WorkoutType)
 	if err != nil {
 		return nil, err
 	}
@@ -428,6 +540,127 @@ func (q *Queries) GetUserWorkoutStatistics(ctx context.Context, arg GetUserWorko
 			&i.MaxSpeed,
 			&i.AverageSpeed,
 			&i.AverageSpeedNoPause,
+			&i.AverageHeartRate,
+			&i.AveragePower,
+			&i.AverageCadence,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getUserYearlyMonthlyStats = `-- name: GetUserYearlyMonthlyStats :many
+SELECT
+    EXTRACT(YEAR FROM w.date)::int AS year,
+    EXTRACT(MONTH FROM w.date)::int AS month,
+    COUNT(*)::bigint AS workouts,
+    COALESCE(SUM(w.total_distance), 0)::double precision AS distance,
+    COALESCE(SUM(w.total_duration), 0)::bigint AS duration,
+    COALESCE(SUM(COALESCE(ws.total_up, 0)), 0)::double precision AS up
+FROM workouts w
+LEFT JOIN workout_stats ws ON ws.id = w.stats_id
+WHERE w.profile_id = $1
+  AND EXTRACT(YEAR FROM w.date)::int >= $2::int
+  AND ($3::text IS NULL OR w.type = $3::text)
+GROUP BY year, month
+ORDER BY year ASC, month ASC
+`
+
+type GetUserYearlyMonthlyStatsParams struct {
+	ProfileID   int64
+	StartYear   int32
+	WorkoutType *string
+}
+
+type GetUserYearlyMonthlyStatsRow struct {
+	Year     int32
+	Month    int32
+	Workouts int64
+	Distance float64
+	Duration int64
+	Up       float64
+}
+
+func (q *Queries) GetUserYearlyMonthlyStats(ctx context.Context, arg GetUserYearlyMonthlyStatsParams) ([]GetUserYearlyMonthlyStatsRow, error) {
+	rows, err := q.db.Query(ctx, getUserYearlyMonthlyStats, arg.ProfileID, arg.StartYear, arg.WorkoutType)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetUserYearlyMonthlyStatsRow{}
+	for rows.Next() {
+		var i GetUserYearlyMonthlyStatsRow
+		if err := rows.Scan(
+			&i.Year,
+			&i.Month,
+			&i.Workouts,
+			&i.Distance,
+			&i.Duration,
+			&i.Up,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserActiveEquipmentUsage = `-- name: ListUserActiveEquipmentUsage :many
+SELECT
+    e.id,
+    e.name,
+    COUNT(w.id)::bigint AS workouts,
+    COALESCE(SUM(w.total_distance), 0)::double precision AS distance,
+    COALESCE(SUM(w.total_duration), 0)::bigint AS duration
+FROM equipment e
+JOIN workout_equipment we ON we.equipment_id = e.id
+JOIN workouts w ON w.id = we.workout_id
+WHERE e.profile_id = $1
+  AND e.active = true
+  AND ($2::timestamptz IS NULL OR w.date >= $2::timestamptz)
+  AND ($3::text IS NULL OR w.type = $3::text)
+GROUP BY e.id, e.name
+ORDER BY distance DESC, duration DESC
+LIMIT 8
+`
+
+type ListUserActiveEquipmentUsageParams struct {
+	ProfileID   int64
+	Since       *time.Time
+	WorkoutType *string
+}
+
+type ListUserActiveEquipmentUsageRow struct {
+	ID       int64
+	Name     string
+	Workouts int64
+	Distance float64
+	Duration int64
+}
+
+func (q *Queries) ListUserActiveEquipmentUsage(ctx context.Context, arg ListUserActiveEquipmentUsageParams) ([]ListUserActiveEquipmentUsageRow, error) {
+	rows, err := q.db.Query(ctx, listUserActiveEquipmentUsage, arg.ProfileID, arg.Since, arg.WorkoutType)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUserActiveEquipmentUsageRow{}
+	for rows.Next() {
+		var i ListUserActiveEquipmentUsageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Workouts,
+			&i.Distance,
+			&i.Duration,
 		); err != nil {
 			return nil, err
 		}
