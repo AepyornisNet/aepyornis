@@ -317,23 +317,22 @@
                   </table>
                 </div>
 
-                <div class="form-check mb-2">
-                  <input
-                    class="form-check-input"
-                    id="workout_purge_disabled_data"
-                    name="workout_purge_disabled_data"
-                    type="checkbox"
-                    [ngModel]="purgeDisabledData()"
-                    [ngModelOptions]="{ standalone: true }"
-                    (ngModelChange)="purgeDisabledData.set($event)"
-                  />
-                  <label class="form-check-label text-danger" for="workout_purge_disabled_data">
-                    {{
-                      'Permanently purge disabled metrics & original file (if unchecked) on save'
-                        | translate
-                    }}
-                  </label>
-                </div>
+                @if (showPurgeOption()) {
+                  <div class="form-check mb-2">
+                    <input
+                      class="form-check-input"
+                      id="workout_purge_disabled_data"
+                      name="workout_purge_disabled_data"
+                      type="checkbox"
+                      [ngModel]="purgeDisabledData()"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="purgeDisabledData.set($event)"
+                    />
+                    <label class="form-check-label text-danger" for="workout_purge_disabled_data">
+                      {{ purgeLabel() }}
+                    </label>
+                  </div>
+                }
               </div>
             }
 

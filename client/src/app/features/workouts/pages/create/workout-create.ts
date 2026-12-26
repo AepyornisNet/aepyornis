@@ -70,12 +70,41 @@ export class WorkoutCreate implements OnInit {
 
   public readonly defaultVisibility = signal<'' | 'followers' | 'public'>('followers');
   public readonly metricKeys = ALL_METRIC_KEYS;
+  public readonly hasOriginalFile = signal(false);
   public readonly storeOriginalFile = signal(true);
   public readonly metricPreferences = signal<MetricPreferences>(defaultMetricPreferences());
+  private readonly initialMetricPreferences = signal<MetricPreferences>(defaultMetricPreferences());
   public readonly purgeDisabledData = signal(false);
   public readonly showOriginalFileWarning = computed(() =>
     hasUnstoredWithOriginalFile(this.storeOriginalFile(), this.metricPreferences()),
   );
+  public readonly willPurgeOriginalFile = computed(
+    () => !this.storeOriginalFile() && this.hasOriginalFile(),
+  );
+  public readonly newlyDisabledMetricKeys = computed<MetricKey[]>(() => {
+    const initial = this.initialMetricPreferences();
+    const current = this.metricPreferences();
+    return this.metricKeys.filter((key) => initial[key].store && !current[key].store);
+  });
+  public readonly showPurgeOption = computed(
+    () => this.willPurgeOriginalFile() || this.newlyDisabledMetricKeys().length > 0,
+  );
+  public readonly purgeLabel = computed<string>(() => {
+    const purgeFile = this.willPurgeOriginalFile();
+    const metrics = this.newlyDisabledMetricKeys()
+      .map((key) => this.translate.instant(this.metricLabel(key)))
+      .join(', ');
+
+    if (purgeFile && metrics) {
+      return this.translate.instant('Permanently purge {{metrics}} and original file on save', {
+        metrics,
+      });
+    }
+    if (purgeFile) {
+      return this.translate.instant('Permanently purge original file on save');
+    }
+    return this.translate.instant('Permanently purge {{metrics}} data on save', { metrics });
+  });
 
   public readonly pendingManualPhotos = signal<File[]>([]);
 
@@ -198,8 +227,11 @@ export class WorkoutCreate implements OnInit {
         const durationMinutes = Math.floor((totalSeconds % 3600) / 60);
         const durationSeconds = totalSeconds % 60;
 
+        const normalizedPrefs = normalizeMetricPreferences(workout.metric_preferences);
+        this.hasOriginalFile.set(Boolean(workout.has_file));
         this.storeOriginalFile.set(workout.store_original_file ?? true);
-        this.metricPreferences.set(normalizeMetricPreferences(workout.metric_preferences));
+        this.initialMetricPreferences.set(normalizedPrefs);
+        this.metricPreferences.set(normalizedPrefs);
         this.purgeDisabledData.set(false);
 
         this.manualWorkoutModel.set({
@@ -349,7 +381,8 @@ export class WorkoutCreate implements OnInit {
         equipment_ids: formValue.equipment_ids,
         store_original_file: this.storeOriginalFile(),
         metric_preferences: this.metricPreferences(),
-        purge_disabled_data: this.editMode() ? this.purgeDisabledData() : undefined,
+        purge_disabled_data:
+          this.editMode() && this.showPurgeOption() ? this.purgeDisabledData() : undefined,
       };
 
       if (this.showLocation()) {
