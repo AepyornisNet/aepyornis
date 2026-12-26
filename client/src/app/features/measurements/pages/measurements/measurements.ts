@@ -8,10 +8,10 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { _, TranslatePipe } from '@ngx-translate/core';
+import { _, TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
-import { Api } from '../../../../core/services/api';
+import { MeasurementsApi } from '../../../../core/services/api';
 import { Measurement } from '../../../../core/types/measurement';
 import { PaginationParams } from '../../../../core/types/api-response';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
@@ -33,8 +33,9 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Measurements extends PaginatedListView<Measurement> {
-  private api = inject(Api);
+  private api = inject(MeasurementsApi);
   private modalService = inject(NgbModal);
+  private translate = inject(TranslateService);
 
   public readonly createModalTemplate = viewChild<TemplateRef<unknown>>('createModal');
   public readonly editModalTemplate = viewChild<TemplateRef<unknown>>('editModal');
@@ -73,14 +74,10 @@ export class Measurements extends PaginatedListView<Measurement> {
       }
     } catch (err) {
       console.error('Failed to load measurements:', err);
-      this.error.set('Failed to load measurements. Please try again.');
+      this.error.set(this.translate.instant('Failed to load measurements. Please try again.'));
     } finally {
       this.loading.set(false);
     }
-  }
-
-  public formatDate(dateString: string): string {
-    return new Date(dateString).toLocaleDateString();
   }
 
   public formatDateForInput(dateString: string): string {
@@ -103,7 +100,7 @@ export class Measurements extends PaginatedListView<Measurement> {
   public async createMeasurement(formData: MeasurementFormData): Promise<void> {
     try {
       if (!formData.date) {
-        this.error.set('Date is required');
+        this.error.set(this.translate.instant('Date is required'));
         return;
       }
 
@@ -140,7 +137,7 @@ export class Measurements extends PaginatedListView<Measurement> {
       this.loadData();
     } catch (err) {
       console.error('Failed to create measurement:', err);
-      this.error.set('Failed to create measurement. Please try again.');
+      this.error.set(this.translate.instant('Failed to create measurement. Please try again.'));
     }
   }
 
@@ -198,7 +195,7 @@ export class Measurements extends PaginatedListView<Measurement> {
       this.loadData();
     } catch (err) {
       console.error('Failed to update measurement:', err);
-      this.error.set('Failed to update measurement. Please try again.');
+      this.error.set(this.translate.instant('Failed to update measurement. Please try again.'));
     }
   }
 
@@ -229,7 +226,7 @@ export class Measurements extends PaginatedListView<Measurement> {
       this.loadData();
     } catch (err) {
       console.error('Failed to delete measurement:', err);
-      this.error.set('Failed to delete measurement. Please try again.');
+      this.error.set(this.translate.instant('Failed to delete measurement. Please try again.'));
     }
   }
 }

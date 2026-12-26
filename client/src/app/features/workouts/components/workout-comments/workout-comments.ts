@@ -13,6 +13,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { WorkoutReply } from '../../../../core/types/workout';
 import { Api } from '../../../../core/services/api';
+import { formatDate } from '../../../../core/utils/formatters';
 import { User } from '../../../../core/services/user';
 import { Avatar } from '../../../../core/components/avatar/avatar';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
@@ -103,11 +104,7 @@ export class WorkoutCommentsComponent {
   }
 
   public getPublishDate(reply: WorkoutReply): string {
-    const date = reply.published_at || reply.created_at;
-    if (!date) {
-      return '';
-    }
-    return new Date(date).toLocaleDateString();
+    return formatDate(reply.published_at || reply.created_at);
   }
 
   public isRemoteComment(reply: WorkoutReply): boolean {

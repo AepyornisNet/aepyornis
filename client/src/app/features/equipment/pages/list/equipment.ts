@@ -8,11 +8,11 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { _, TranslatePipe } from '@ngx-translate/core';
+import { _, TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
-import { Api } from '../../../../core/services/api';
+import { EquipmentApi } from '../../../../core/services/api';
 import { Equipment as EquipmentModel } from '../../../../core/types/equipment';
 import { PaginationParams } from '../../../../core/types/api-response';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
@@ -28,9 +28,10 @@ import { WORKOUT_TYPES } from '../../../../core/types/workout-types';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Equipment extends PaginatedListView<EquipmentModel> {
-  private api = inject(Api);
+  private api = inject(EquipmentApi);
   private router = inject(Router);
   private modalService = inject(NgbModal);
+  private translate = inject(TranslateService);
 
   public readonly deleteModalTemplate = viewChild<TemplateRef<unknown>>('deleteModal');
   private activeModalRef?: NgbModalRef;
@@ -69,14 +70,10 @@ export class Equipment extends PaginatedListView<EquipmentModel> {
       }
     } catch (err) {
       console.error('Failed to load equipment:', err);
-      this.error.set('Failed to load equipment. Please try again.');
+      this.error.set(this.translate.instant('Failed to load equipment. Please try again.'));
     } finally {
       this.loading.set(false);
     }
-  }
-
-  public formatDate(dateString: string): string {
-    return new Date(dateString).toLocaleDateString();
   }
 
   public openCreatePage(): void {
@@ -113,7 +110,7 @@ export class Equipment extends PaginatedListView<EquipmentModel> {
       this.loadData();
     } catch (err) {
       console.error('Failed to delete equipment:', err);
-      this.error.set('Failed to delete equipment. Please try again.');
+      this.error.set(this.translate.instant('Failed to delete equipment. Please try again.'));
     }
   }
 

@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, effect, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { _, TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   email,
@@ -156,9 +165,11 @@ export class Login implements OnInit {
     });
   }
 
+  private readonly destroyRef = inject(DestroyRef);
+
   public ngOnInit(): void {
     // Check if there's an error, status, tab, or returnUrl parameter in the URL
-    this.route.queryParams.subscribe((params) => {
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       if (params['error']) {
         this.errorMessage.set(String(params['error']));
       }

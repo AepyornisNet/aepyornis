@@ -98,7 +98,11 @@ export class AdminAccounts implements OnInit {
         this.users.set(usersResponse.results);
       }
     } catch (err) {
-      this.error.set('Failed to load users: ' + (err instanceof Error ? err.message : String(err)));
+      this.error.set(
+        this.translate.instant('Failed to load users: {{message}}', {
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      );
     } finally {
       this.loading.set(false);
     }

@@ -104,7 +104,7 @@ export class Statistics implements OnInit {
       }
     } catch (err) {
       console.error('Failed to load statistics:', err);
-      this.error.set('Failed to load statistics. Please try again.');
+      this.error.set(this.translate.instant('Failed to load statistics. Please try again.'));
     } finally {
       this.loading.set(false);
     }

@@ -1,8 +1,16 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { Api } from '../../../../core/services/api';
+import { EquipmentApi } from '../../../../core/services/api';
 import { Equipment } from '../../../../core/types/equipment';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { EquipmentForm, EquipmentFormData } from '../../components/equipment-form/equipment-form';
@@ -14,10 +22,11 @@ import { EquipmentForm, EquipmentFormData } from '../../components/equipment-for
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class EquipmentEdit implements OnInit {
-  private api = inject(Api);
+  private api = inject(EquipmentApi);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private translate = inject(TranslateService);
+  private destroyRef = inject(DestroyRef);
 
   public readonly editMode = signal(false);
   public readonly equipmentId = signal<number | null>(null);
@@ -27,7 +36,7 @@ export class EquipmentEdit implements OnInit {
   public readonly error = signal<string | null>(null);
 
   public ngOnInit(): void {
-    this.route.paramMap.subscribe((params) => {
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const rawId = params.get('id');
       if (rawId) {
         const id = parseInt(rawId, 10);

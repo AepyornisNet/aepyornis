@@ -1,4 +1,5 @@
 import { computed, Directive, OnInit, signal } from '@angular/core';
+import { computeVisiblePages } from '../../utils/pagination';
 
 /**
  * Abstract base class for paginated list views
@@ -38,47 +39,9 @@ export abstract class PaginatedListView<T> implements OnInit {
    * Calculate visible page numbers for pagination UI
    * Shows max 7 page buttons with ellipsis when needed
    */
-  public readonly visiblePages = computed<number[]>(() => {
-    const current = this.currentPage();
-    const total = this.totalPages();
-    const maxVisible = 7;
-
-    if (total <= maxVisible) {
-      return Array.from({ length: total }, (_, i) => i + 1);
-    }
-
-    const pages: number[] = [];
-    pages.push(1);
-
-    let start = Math.max(2, current - 2);
-    let end = Math.min(total - 1, current + 2);
-
-    if (current <= 3) {
-      end = Math.min(total - 1, 5);
-    }
-
-    if (current >= total - 2) {
-      start = Math.max(2, total - 4);
-    }
-
-    if (start > 2) {
-      pages.push(-1); // -1 represents ellipsis
-    }
-
-    for (let i = start; i <= end; i++) {
-      pages.push(i);
-    }
-
-    if (end < total - 1) {
-      pages.push(-1);
-    }
-
-    if (total > 1) {
-      pages.push(total);
-    }
-
-    return pages;
-  });
+  public readonly visiblePages = computed<number[]>(() =>
+    computeVisiblePages(this.currentPage(), this.totalPages()),
+  );
 
   public ngOnInit(): void {
     this.loadData();

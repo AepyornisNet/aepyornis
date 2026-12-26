@@ -5,6 +5,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { Api } from '../../../../core/services/api';
 import { AppConfig } from '../../../../core/types/user';
+import { createTimedMessage } from '../../../../core/utils/feedback';
 
 @Component({
   selector: 'app-admin-application-settings',
@@ -17,10 +18,12 @@ export class AdminApplicationSettings implements OnInit {
   private api = inject(Api);
   private translate = inject(TranslateService);
 
+  private readonly successFeedback = createTimedMessage(3000);
+
   public readonly loading = signal(true);
   public readonly savingConfig = signal(false);
   public readonly error = signal<string | null>(null);
-  public readonly successMessage = signal<string | null>(null);
+  public readonly successMessage = this.successFeedback.value;
 
   public readonly configModel = signal({
     registration_disabled: false,
@@ -71,7 +74,7 @@ export class AdminApplicationSettings implements OnInit {
 
     this.savingConfig.set(true);
     this.error.set(null);
-    this.successMessage.set(null);
+    this.successFeedback.clear();
 
     try {
       const config: AppConfig = this.configModel() as AppConfig;
@@ -83,8 +86,7 @@ export class AdminApplicationSettings implements OnInit {
           fediverse_login_enabled: Boolean(response.results.fediverse_login_enabled),
           auto_activate_users: Boolean(response.results.auto_activate_users),
         });
-        this.successMessage.set(this.translate.instant('Settings saved successfully'));
-        setTimeout(() => this.successMessage.set(null), 3000);
+        this.successFeedback.show(this.translate.instant('Settings saved successfully'));
       }
     } catch (err) {
       this.error.set(

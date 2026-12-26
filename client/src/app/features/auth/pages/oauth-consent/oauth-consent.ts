@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { _, TranslatePipe } from '@ngx-translate/core';
@@ -16,6 +24,7 @@ import { PublicLayout } from '../../../../layouts/public-layout/public-layout';
 export class OAuthConsent implements OnInit {
   private route = inject(ActivatedRoute);
   private api = inject(Api);
+  private destroyRef = inject(DestroyRef);
   protected userService = inject(User);
 
   public readonly clientInfo = signal<OAuthClientInfo | null>(null);
@@ -31,7 +40,7 @@ export class OAuthConsent implements OnInit {
   public readonly codeChallengeMethod = signal('');
 
   public ngOnInit(): void {
-    this.route.queryParams.subscribe((params) => {
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const clientId = String(params['client_id'] ?? '');
       const redirectUri = String(params['redirect_uri'] ?? '');
       const scope = String(params['scope'] ?? 'read write');

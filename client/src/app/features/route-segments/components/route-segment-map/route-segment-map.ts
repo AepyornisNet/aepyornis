@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, effect, input } from '@angular/core';
 
 import { NgxMapLibreGLModule } from '@maplibre/ngx-maplibre-gl';
-import { LngLatBounds, Map, Marker } from 'maplibre-gl';
+import { Map, Marker } from 'maplibre-gl';
 import { MapPoint } from '../../../../core/types/route-segment';
 import { BaseMapComponent } from '../../../../core/components/base-map/base-map';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
@@ -40,7 +40,7 @@ export class RouteSegmentMapComponent extends BaseMapComponent {
 
   public onMapLoad(map: Map): void {
     this.onMapLoadBase(map);
-    this.refreshTrackAfterStyleChange();
+    this.refreshAfterStyleChange();
   }
 
   private renderTrack(): void {
@@ -221,41 +221,11 @@ export class RouteSegmentMapComponent extends BaseMapComponent {
   }
 
   protected refreshAfterStyleChange(): void {
-    this.refreshTrackAfterStyleChange();
-  }
-
-  private refreshTrackAfterStyleChange(): void {
-    if (!this.map) {
-      return;
-    }
-
-    const version = ++this.styleRefreshVersion;
-
-    const tryRender = (): void => {
-      if (!this.map || version !== this.styleRefreshVersion) {
-        return;
-      }
-      if (this.map.isStyleLoaded()) {
-        this.renderTrack();
-        return;
-      }
-      window.setTimeout(tryRender, 50);
-    };
-
-    window.setTimeout(tryRender, 0);
+    this.scheduleRenderAfterStyleLoad(() => this.renderTrack());
   }
 
   private fitToCoordinates(coords: [number, number][], animate = false): void {
-    if (!this.map || coords.length === 0) {
-      return;
-    }
-
-    const bounds = new LngLatBounds(coords[0], coords[0]);
-    for (const coord of coords) {
-      bounds.extend(coord);
-    }
-
-    this.map.fitBounds(bounds, {
+    this.fitBoundsToCoordinates(coords, {
       padding: 60,
       animate,
       duration: animate ? 700 : 0,

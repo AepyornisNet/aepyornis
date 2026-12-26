@@ -144,7 +144,7 @@ export class Heatmap extends BaseMapComponent {
     this.addSettingsControl();
     this.addFiltersControl();
     this.bindMarkerInteractions();
-    this.refreshHeatmapAfterStyleChange();
+    this.refreshAfterStyleChange();
     await this.loadHeatmapData();
     this.map!.on('moveend', this.onMapMoveEnd);
   }
@@ -268,7 +268,7 @@ export class Heatmap extends BaseMapComponent {
       await this.refreshCoordinatesIfNeeded(true, true);
     } catch (err) {
       console.error('Failed to filter heatmap data:', err);
-      this.error.set('Failed to load heatmap data. Please try again.');
+      this.error.set(this.translate.instant('Failed to load heatmap data. Please try again.'));
     } finally {
       this.loading.set(false);
     }
@@ -321,7 +321,7 @@ export class Heatmap extends BaseMapComponent {
       await this.refreshCoordinatesIfNeeded(true, true);
     } catch (err) {
       console.error('Failed to load heatmap data:', err);
-      this.error.set('Failed to load heatmap data. Please try again.');
+      this.error.set(this.translate.instant('Failed to load heatmap data. Please try again.'));
     } finally {
       this.loading.set(false);
     }
@@ -716,33 +716,12 @@ export class Heatmap extends BaseMapComponent {
   }
 
   protected refreshAfterStyleChange(): void {
-    this.refreshHeatmapAfterStyleChange();
+    this.scheduleRenderAfterStyleLoad(() => this.rerenderHeatMap());
   }
 
   private readonly onMapMoveEnd = (): void => {
     void this.refreshCoordinatesIfNeeded();
   };
-
-  private refreshHeatmapAfterStyleChange(): void {
-    if (!this.map) {
-      return;
-    }
-
-    const version = ++this.styleRefreshVersion;
-
-    const tryRender = (): void => {
-      if (!this.map || version !== this.styleRefreshVersion) {
-        return;
-      }
-      if (this.map.isStyleLoaded()) {
-        this.rerenderHeatMap();
-        return;
-      }
-      window.setTimeout(tryRender, 50);
-    };
-
-    window.setTimeout(tryRender, 0);
-  }
 
   private getRequestedCellSize(): number | undefined {
     if (this.onlyTrace()) {

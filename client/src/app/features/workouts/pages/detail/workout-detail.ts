@@ -2,15 +2,17 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   OnInit,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { WorkoutMapComponent } from '../../components/workout-map/workout-map';
 import { WorkoutChartComponent } from '../../components/workout-chart/workout-chart';
 import { WorkoutBreakdownComponent } from '../../components/workout-breakdown/workout-breakdown';
@@ -140,8 +142,11 @@ export class WorkoutDetailPage implements OnInit {
     });
   }
 
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = inject(TranslateService);
+
   public ngOnInit(): void {
-    this.route.paramMap.subscribe((params) => {
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const id = params.get('id');
       if (id) {
         this.coordinatorService.clearSelection();
@@ -149,7 +154,7 @@ export class WorkoutDetailPage implements OnInit {
         this.dataService.clearWorkout();
         this.dataService.loadWorkout(id);
       } else {
-        this.dataService.error.set('Invalid workout ID');
+        this.dataService.error.set(this.translate.instant('Invalid workout ID'));
         this.dataService.loading.set(false);
       }
     });

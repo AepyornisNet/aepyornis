@@ -260,7 +260,7 @@ export class Workouts extends PaginatedListView<Workout> {
       }
     } catch (err) {
       console.error('Failed to load workouts:', err);
-      this.error.set('Failed to load workouts. Please try again.');
+      this.error.set(this.translate.instant('Failed to load workouts. Please try again.'));
     } finally {
       this.loading.set(false);
     }
@@ -310,7 +310,7 @@ export class Workouts extends PaginatedListView<Workout> {
       },
       (err) => {
         console.error('Failed to delete workouts:', err);
-        this.error.set('Failed to delete some workouts. Please try again.');
+        this.error.set(this.translate.instant('Failed to delete some workouts. Please try again.'));
       },
     );
   }
@@ -327,7 +327,7 @@ export class Workouts extends PaginatedListView<Workout> {
       },
       error: (err) => {
         console.error('Failed to download ZIP:', err);
-        this.error.set('Failed to download workouts ZIP.');
+        this.error.set(this.translate.instant('Failed to download workouts ZIP.'));
       },
     });
   }
@@ -361,7 +361,7 @@ export class Workouts extends PaginatedListView<Workout> {
       },
       error: (err) => {
         console.error('Failed to add equipment to workouts:', err);
-        this.error.set('Failed to add equipment to workouts.');
+        this.error.set(this.translate.instant('Failed to add equipment to workouts.'));
       },
     });
   }

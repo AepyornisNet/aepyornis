@@ -13,16 +13,17 @@ import {
 } from '@angular/core';
 
 import { NgxMapLibreGLModule } from '@maplibre/ngx-maplibre-gl';
-import { IControl, LngLatBounds, Map, Marker, Popup } from 'maplibre-gl';
+import { IControl, Map, Marker, Popup } from 'maplibre-gl';
 import { MapCenter, MapDataDetails } from '../../../../core/types/workout';
 import { WorkoutDetailCoordinatorService } from '../../services/workout-detail-coordinator.service';
 import { User } from '../../../../core/services/user';
+import { DEFAULT_HEART_RATE_COLOR, DEFAULT_POWER_COLOR } from '../zone-colors';
 import {
-  DEFAULT_HEART_RATE_COLOR,
-  DEFAULT_POWER_COLOR,
-  FTP_ZONE_COLORS,
-  HR_ZONE_COLORS,
-} from '../zone-colors';
+  buildMetricLineFeatures,
+  hasNumericData,
+  interpolateTrackColor,
+  resolveMetricZoneColor,
+} from './workout-map-helpers';
 import { BaseMapComponent } from '../../../../core/components/base-map/base-map';
 import {
   faSolidBolt,
@@ -182,7 +183,7 @@ export class WorkoutMapComponent extends BaseMapComponent implements OnDestroy {
 
   public onMapLoad(map: Map): void {
     this.onMapLoadBase(map);
-    this.refreshTrackAfterStyleChange();
+    this.refreshAfterStyleChange();
   }
 
   public override ngOnDestroy(): void {
@@ -328,25 +329,7 @@ export class WorkoutMapComponent extends BaseMapComponent implements OnDestroy {
       return;
     }
 
-    const features = [] as GeoJSON.Feature<GeoJSON.LineString, { color: string }>[];
-
-    for (let i = 1; i < mapData.position.length; i++) {
-      const prev = mapData.position[i - 1];
-      const curr = mapData.position[i];
-      features.push({
-        type: 'Feature',
-        geometry: {
-          type: 'LineString',
-          coordinates: [
-            [prev[1], prev[0]],
-            [curr[1], curr[0]],
-          ],
-        },
-        properties: {
-          color: colorResolver(i),
-        },
-      });
-    }
+    const features = buildMetricLineFeatures(mapData.position, colorResolver);
 
     this.map.addSource(sourceId, {
       type: 'geojson',
@@ -528,28 +511,7 @@ export class WorkoutMapComponent extends BaseMapComponent implements OnDestroy {
   }
 
   protected refreshAfterStyleChange(): void {
-    this.refreshTrackAfterStyleChange();
-  }
-
-  private refreshTrackAfterStyleChange(): void {
-    if (!this.map) {
-      return;
-    }
-
-    const version = ++this.styleRefreshVersion;
-
-    const tryRender = (): void => {
-      if (!this.map || version !== this.styleRefreshVersion) {
-        return;
-      }
-      if (this.map.isStyleLoaded()) {
-        this.renderTrackLayers();
-        return;
-      }
-      window.setTimeout(tryRender, 50);
-    };
-
-    window.setTimeout(tryRender, 0);
+    this.scheduleRenderAfterStyleLoad(() => this.renderTrackLayers());
   }
 
   private calculateMinMax(mapData: MapDataDetails): void {
@@ -605,20 +567,12 @@ export class WorkoutMapComponent extends BaseMapComponent implements OnDestroy {
 
   private resetZoom(): void {
     const mapData = this.filteredMapData();
-    if (!this.map || !mapData?.position?.length) {
+    if (!mapData?.position?.length) {
       return;
     }
 
-    const bounds = new LngLatBounds(
-      [mapData.position[0][1], mapData.position[0][0]],
-      [mapData.position[0][1], mapData.position[0][0]],
-    );
-
-    for (const point of mapData.position) {
-      bounds.extend([point[1], point[0]]);
-    }
-
-    this.map.fitBounds(bounds, { padding: 60, animate: false });
+    const coords: [number, number][] = mapData.position.map((point) => [point[1], point[0]]);
+    this.fitBoundsToCoordinates(coords, { padding: 60, animate: false });
   }
 
   private getTooltipData(index: number): WorkoutMapPointPopupData | null {
@@ -653,13 +607,7 @@ export class WorkoutMapComponent extends BaseMapComponent implements OnDestroy {
   }
 
   private getColor(value: number): string {
-    const normalized = Math.max(0, Math.min(1, value));
-    const lowColor = [50, 50, 255];
-    const highColor = [50, 255, 50];
-    const color = [0, 1, 2].map((i) =>
-      Math.floor(normalized * (highColor[i] - lowColor[i]) + lowColor[i]),
-    );
-    return `rgb(${color.join(',')})`;
+    return interpolateTrackColor(value);
   }
 
   protected override addMapControls(): void {
@@ -723,35 +671,11 @@ export class WorkoutMapComponent extends BaseMapComponent implements OnDestroy {
   }
 
   private hasNumericData(values: (number | null | undefined)[] | undefined): boolean {
-    if (!values || values.length === 0) {
-      return false;
-    }
-
-    return values.some((value) => typeof value === 'number' && Number.isFinite(value));
+    return hasNumericData(values);
   }
 
   private getZoneColor(type: 'heart-rate' | 'power', value: number | null | undefined): string {
-    const palette = type === 'heart-rate' ? HR_ZONE_COLORS : FTP_ZONE_COLORS;
     const fallback = type === 'heart-rate' ? DEFAULT_HEART_RATE_COLOR : DEFAULT_POWER_COLOR;
-    if (typeof value !== 'number' || !Number.isFinite(value)) {
-      return fallback;
-    }
-
-    const zoneRanges = this.filteredMapData()?.zone_ranges?.[type];
-    if (!zoneRanges || zoneRanges.length === 0) {
-      return fallback;
-    }
-
-    for (const zone of zoneRanges) {
-      const min = zone.min;
-      const max = zone.max;
-      const meetsMin = min === null || min === undefined || value >= min;
-      const meetsMax = max === null || max === undefined || value <= max;
-      if (meetsMin && meetsMax) {
-        return palette[zone.zone] ?? fallback;
-      }
-    }
-
-    return fallback;
+    return resolveMetricZoneColor(this.filteredMapData(), type, value, fallback);
   }
 }

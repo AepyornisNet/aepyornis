@@ -19,7 +19,7 @@
         <div class="app-hero-meta">
           <span class="app-hero-meta-item">
             <app-icon name="date" size="13" />
-            <span>{{ 'Created' | translate }}: {{ formatDate(eq.created_at) }}</span>
+            <span>{{ 'Created' | translate }}: {{ eq.created_at | formatDate }}</span>
           </span>
           <div class="app-hero-chips">
             @if (eq.active) {
@@ -71,7 +71,7 @@
               <app-icon name="distance" size="13" />
               <span>{{ 'Total distance' | translate }}</span>
             </div>
-            <div class="app-metric-value">{{ formatDistance(eq.usage.distance) }} km</div>
+            <div class="app-metric-value">{{ eq.usage.distance | formatDistance }}</div>
           </div>
 
           <div class="app-metric-item">
@@ -79,7 +79,7 @@
               <app-icon name="duration" size="13" />
               <span>{{ 'Total duration' | translate }}</span>
             </div>
-            <div class="app-metric-value">{{ formatDuration(eq.usage.duration_seconds) }}</div>
+            <div class="app-metric-value">{{ eq.usage.duration_seconds | formatDuration }}</div>
           </div>
 
           @if (eq.usage.repetitions) {
@@ -98,7 +98,7 @@
                 <app-icon name="date" size="13" />
                 <span>{{ 'Last used' | translate }}</span>
               </div>
-              <div class="app-metric-value fs-5">{{ formatDate(eq.usage.last_used_at) }}</div>
+              <div class="app-metric-value fs-5">{{ eq.usage.last_used_at | formatDate }}</div>
             </div>
           }
         </div>
@@ -122,11 +122,11 @@
             </div>
             <div class="app-meta-row">
               <span class="app-meta-key">{{ 'Created' | translate }}</span>
-              <span class="app-meta-val">{{ formatDate(eq.created_at) }}</span>
+              <span class="app-meta-val">{{ eq.created_at | formatDate }}</span>
             </div>
             <div class="app-meta-row">
               <span class="app-meta-key">{{ 'Last updated' | translate }}</span>
-              <span class="app-meta-val">{{ formatDate(eq.updated_at) }}</span>
+              <span class="app-meta-val">{{ eq.updated_at | formatDate }}</span>
             </div>
             <div class="app-meta-row">
               <span class="app-meta-key">{{ 'Active' | translate }}</span>
