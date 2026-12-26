@@ -24,7 +24,7 @@
             }
           </div>
         </div>
-        <small class="text-muted text-nowrap">{{ formatDate(workout.date) }}</small>
+        <small class="text-muted text-nowrap">{{ workout.date | formatDate }}</small>
       </div>
 
       <div class="d-flex flex-wrap gap-3 fs-6 fw-semibold mb-3">
@@ -37,7 +37,7 @@
         @if (workout.total_distance) {
           <span class="d-inline-flex align-items-center gap-1">
             <app-icon name="distance" size="16" />
-            <span>{{ formatDistance(workout.total_distance) }} km</span>
+            <span>{{ workout.total_distance | formatDistance }}</span>
           </span>
         }
         @if (workout.total_duration) {
@@ -49,7 +49,7 @@
         @if (workout.total_up) {
           <span class="d-inline-flex align-items-center gap-1">
             <app-icon name="elevation" size="16" />
-            <span>{{ workout.total_up.toFixed(0) }} m</span>
+            <span>{{ workout.total_up | formatElevation }}</span>
           </span>
         }
         @if (workout.total_weight) {

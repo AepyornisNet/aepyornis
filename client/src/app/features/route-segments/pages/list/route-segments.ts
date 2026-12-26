@@ -9,7 +9,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { _, TranslatePipe } from '@ngx-translate/core';
+import { _, TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { debounceTime, distinctUntilChanged, firstValueFrom, Subject } from 'rxjs';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { BaseList, BaseListConfig } from '../../../../core/components/base-list/base-list';
@@ -58,6 +58,7 @@ export class RouteSegments extends PaginatedListView<RouteSegment> {
   private api = inject(Api);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
+  private translate = inject(TranslateService);
   private readonly searchSubject$ = new Subject<string>();
 
   // Alias for better template readability
@@ -184,7 +185,7 @@ export class RouteSegments extends PaginatedListView<RouteSegment> {
       }
     } catch (err) {
       console.error('Failed to load route segments:', err);
-      this.error.set('Failed to load route segments. Please try again.');
+      this.error.set(this.translate.instant('Failed to load route segments. Please try again.'));
     } finally {
       this.loading.set(false);
     }

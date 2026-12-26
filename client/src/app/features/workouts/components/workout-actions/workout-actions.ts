@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
-
 import { Router, RouterLink } from '@angular/router';
 import {
   NgbDropdown,
@@ -7,10 +6,11 @@ import {
   NgbDropdownMenu,
   NgbDropdownToggle,
 } from '@ng-bootstrap/ng-bootstrap';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { Api } from '../../../../core/services/api';
 import { Workout, WorkoutDetail } from '../../../../core/types/workout';
-import { TranslatePipe } from '@ngx-translate/core';
+import { createActionRunner } from '../../../../core/utils/feedback';
 import { saveHttpResponse } from '../../../../core/utils/file-saver';
 
 @Component({
@@ -37,56 +37,37 @@ export class WorkoutActions {
 
   protected api = inject(Api);
   protected router = inject(Router);
+  private translate = inject(TranslateService);
+  private readonly actions = createActionRunner();
 
   public readonly showDeleteConfirm = signal(false);
-  public readonly isProcessing = signal(false);
-  public readonly errorMessage = signal<string | null>(null);
-  public readonly successMessage = signal<string | null>(null);
+  public readonly isProcessing = this.actions.isProcessing;
+  public readonly errorMessage = this.actions.errorMessage;
+  public readonly successMessage = this.actions.successMessage;
 
   public toggleLock(): void {
-    if (this.isProcessing()) {
-      return;
-    }
-
-    this.isProcessing.set(true);
-    this.errorMessage.set(null);
-
-    this.api.toggleWorkoutLock(this.workout().id).subscribe({
-      next: (response) => {
-        this.isProcessing.set(false);
+    this.actions.run(this.api.toggleWorkoutLock(this.workout().id), {
+      onSuccess: (response) => {
         this.workoutUpdated.emit(response.results);
-        const message = response.results.locked ? 'Workout locked' : 'Workout unlocked';
-        this.successMessage.set(message);
-        setTimeout(() => this.successMessage.set(null), 3000);
+        return this.translate.instant(
+          response.results.locked ? 'Workout locked' : 'Workout unlocked',
+        );
       },
-      error: (err) => {
-        this.isProcessing.set(false);
-        this.errorMessage.set('Failed to toggle lock: ' + (err.error?.errors?.[0] || err.message));
-        setTimeout(() => this.errorMessage.set(null), 5000);
-      },
+      errorPrefix: this.translate.instant('Failed to toggle lock'),
     });
   }
 
   public download(): void {
-    if (this.isProcessing() || !this.workout().has_file) {
+    if (!this.workout().has_file) {
       return;
     }
 
-    this.isProcessing.set(true);
-    this.errorMessage.set(null);
-
-    this.api.downloadWorkout(this.workout().id).subscribe({
-      next: (response) => {
-        this.isProcessing.set(false);
+    this.actions.run(this.api.downloadWorkout(this.workout().id), {
+      onSuccess: (response) => {
         saveHttpResponse(response, 'workout.gpx');
-        this.successMessage.set('Download started');
-        setTimeout(() => this.successMessage.set(null), 3000);
+        return this.translate.instant('Download started');
       },
-      error: (err) => {
-        this.isProcessing.set(false);
-        this.errorMessage.set('Failed to download: ' + (err.error?.errors?.[0] || err.message));
-        setTimeout(() => this.errorMessage.set(null), 5000);
-      },
+      errorPrefix: this.translate.instant('Failed to download'),
     });
   }
 
@@ -95,46 +76,24 @@ export class WorkoutActions {
   }
 
   public republish(): void {
-    if (this.isProcessing() || this.workout().is_remote) {
+    if (this.workout().is_remote) {
       return;
     }
 
-    this.isProcessing.set(true);
-    this.errorMessage.set(null);
-
-    this.api.republishWorkout(this.workout().id).subscribe({
-      next: (response) => {
-        this.isProcessing.set(false);
-        this.successMessage.set(response.results.message);
-        setTimeout(() => this.successMessage.set(null), 3000);
-      },
-      error: (err) => {
-        this.isProcessing.set(false);
-        this.errorMessage.set('Failed to republish: ' + (err.error?.errors?.[0] || err.message));
-        setTimeout(() => this.errorMessage.set(null), 5000);
-      },
+    this.actions.run(this.api.republishWorkout(this.workout().id), {
+      onSuccess: (response) => response.results.message,
+      errorPrefix: this.translate.instant('Failed to republish'),
     });
   }
 
   public refresh(): void {
-    if (this.isProcessing() || !this.workout().has_file) {
+    if (!this.workout().has_file) {
       return;
     }
 
-    this.isProcessing.set(true);
-    this.errorMessage.set(null);
-
-    this.api.refreshWorkout(this.workout().id).subscribe({
-      next: (response) => {
-        this.isProcessing.set(false);
-        this.successMessage.set(response.results.message);
-        setTimeout(() => this.successMessage.set(null), 3000);
-      },
-      error: (err) => {
-        this.isProcessing.set(false);
-        this.errorMessage.set('Failed to refresh: ' + (err.error?.errors?.[0] || err.message));
-        setTimeout(() => this.errorMessage.set(null), 5000);
-      },
+    this.actions.run(this.api.refreshWorkout(this.workout().id), {
+      onSuccess: (response) => response.results.message,
+      errorPrefix: this.translate.instant('Failed to refresh'),
     });
   }
 
@@ -147,25 +106,13 @@ export class WorkoutActions {
   }
 
   public delete(): void {
-    if (this.isProcessing()) {
-      return;
-    }
-
-    this.isProcessing.set(true);
-    this.errorMessage.set(null);
-
-    this.api.deleteWorkout(this.workout().id).subscribe({
-      next: () => {
-        this.isProcessing.set(false);
+    this.actions.run(this.api.deleteWorkout(this.workout().id), {
+      onSuccess: () => {
         this.showDeleteConfirm.set(false);
         this.workoutDeleted.emit();
         this.router.navigate(['/workouts']);
       },
-      error: (err) => {
-        this.isProcessing.set(false);
-        this.errorMessage.set('Failed to delete: ' + (err.error?.errors?.[0] || err.message));
-        setTimeout(() => this.errorMessage.set(null), 5000);
-      },
+      errorPrefix: this.translate.instant('Failed to delete'),
     });
   }
 }

@@ -1,36 +1,50 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   inject,
   OnInit,
   signal,
   TemplateRef,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
-import { Api } from '../../../../core/services/api';
+import { EquipmentApi } from '../../../../core/services/api';
 import { Equipment } from '../../../../core/types/equipment';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { WORKOUT_TYPES } from '../../../../core/types/workout-types';
 import { getSportLabel } from '../../../../core/i18n/sport-labels';
 
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
+import { FormatDatePipe } from '../../../../core/pipes/format-date.pipe';
+import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
+import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe';
 import { hasIcon } from '../../../../core/types/icon-map';
 
 @Component({
   selector: 'app-equipment-detail',
-  imports: [AppIcon, RouterLink, TranslatePipe],
+  imports: [
+    AppIcon,
+    FormatDatePipe,
+    FormatDistancePipe,
+    FormatDurationPipe,
+    RouterLink,
+    TranslatePipe,
+  ],
   templateUrl: './equipment-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class EquipmentDetail implements OnInit {
-  private api = inject(Api);
+  private api = inject(EquipmentApi);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private modalService = inject(NgbModal);
+  private destroyRef = inject(DestroyRef);
+  private translate = inject(TranslateService);
 
   public readonly deleteModalTemplate = viewChild<TemplateRef<unknown>>('deleteModal');
   private activeModalRef?: NgbModalRef;
@@ -44,7 +58,7 @@ export class EquipmentDetail implements OnInit {
   public readonly hasIcon = hasIcon;
 
   public ngOnInit(): void {
-    this.route.params.subscribe((params) => {
+    this.route.params.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const id = parseInt(params['id']);
       if (id) {
         this.loadEquipment(id);
@@ -64,33 +78,10 @@ export class EquipmentDetail implements OnInit {
       }
     } catch (err) {
       console.error('Failed to load equipment:', err);
-      this.error.set('Failed to load equipment. Please try again.');
+      this.error.set(this.translate.instant('Failed to load equipment. Please try again.'));
     } finally {
       this.loading.set(false);
     }
-  }
-
-  public formatDate(dateString: string): string {
-    return new Date(dateString).toLocaleDateString();
-  }
-
-  public formatDistance(distance: number): string {
-    return (distance / 1000).toFixed(2);
-  }
-
-  public formatDuration(seconds: number): string {
-    const totalSeconds = Math.floor(seconds);
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const remainingSeconds = totalSeconds % 60;
-
-    if (hours > 0) {
-      return `${hours}:${minutes.toString().padStart(2, '0')}:${remainingSeconds
-        .toString()
-        .padStart(2, '0')}`;
-    }
-
-    return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
   }
 
   public openDeleteModal(): void {
@@ -116,7 +107,7 @@ export class EquipmentDetail implements OnInit {
       this.router.navigate(['/equipment']);
     } catch (err) {
       console.error('Failed to delete equipment:', err);
-      this.error.set('Failed to delete equipment. Please try again.');
+      this.error.set(this.translate.instant('Failed to delete equipment. Please try again.'));
       this.activeModalRef?.dismiss();
     }
   }

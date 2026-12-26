@@ -6,20 +6,14 @@ import {
   OnInit,
   signal,
 } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { form, FormField, FormRoot, max, min, required, validate } from '@angular/forms/signals';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
-import { Api } from '../../../../core/services/api';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
-import {
-  FileUploadList,
-  UploadFileItem,
-} from '../../../../core/components/file-upload-list/file-upload-list';
+import { EquipmentApi, ProfileApi, WorkoutsApi } from '../../../../core/services/api';
 import { Equipment } from '../../../../core/types/equipment';
-import { WorkoutAttachment } from '../../../../core/types/workout';
-import { WorkoutPhotosComponent } from '../../components/workout-photos/workout-photos';
 import {
   ALL_METRIC_KEYS,
   defaultMetricPreferences,
@@ -29,26 +23,15 @@ import {
   MetricVisibility,
   normalizeMetricPreferences,
 } from '../../../../core/types/user';
+import { WorkoutAttachment } from '../../../../core/types/workout';
 import {
   getWorkoutTypeConfig,
   WORKOUT_TYPES,
   WorkoutTypeConfig,
 } from '../../../../core/types/workout-types';
-import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-
-type PerFileUploadConfig = {
-  type: string;
-  visibility: '' | 'followers' | 'public';
-  notes: string;
-  photos: File[];
-};
-
-type FileUploadResultItem = {
-  filename: string;
-  status: 'success' | 'warning' | 'error';
-  message: string;
-  workoutId?: string | number;
-};
+import { extractApiError } from '../../../../core/utils/api-error';
+import { WorkoutFileUploadForm } from '../../components/workout-file-upload-form/workout-file-upload-form';
+import { WorkoutPhotosComponent } from '../../components/workout-photos/workout-photos';
 
 @Component({
   selector: 'app-workout-create',
@@ -57,19 +40,20 @@ type FileUploadResultItem = {
     FormField,
     FormRoot,
     FormsModule,
-    FileUploadList,
-    RouterLink,
-    WorkoutPhotosComponent,
     TranslatePipe,
+    WorkoutFileUploadForm,
+    WorkoutPhotosComponent,
   ],
   templateUrl: './workout-create.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class WorkoutCreate implements OnInit {
-  private api = inject(Api);
-  private router = inject(Router);
-  private route = inject(ActivatedRoute);
-  private translate = inject(TranslateService);
+  private readonly workoutsApi = inject(WorkoutsApi);
+  private readonly equipmentApi = inject(EquipmentApi);
+  private readonly profileApi = inject(ProfileApi);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly translate = inject(TranslateService);
 
   // Edit mode
   public readonly editMode = signal(false);
@@ -93,25 +77,7 @@ export class WorkoutCreate implements OnInit {
     hasUnstoredWithOriginalFile(this.storeOriginalFile(), this.metricPreferences()),
   );
 
-  // File upload form
-  public readonly uploadFiles = signal<UploadFileItem[]>([]);
-  public readonly pendingFilePhotos = signal<File[]>([]);
-  public readonly perFileConfigs = signal<Map<File, PerFileUploadConfig>>(new Map());
-  public readonly uploadResults = signal<FileUploadResultItem[]>([]);
   public readonly pendingManualPhotos = signal<File[]>([]);
-  public readonly fileUploadModel = signal({
-    type: 'auto',
-    visibility: 'followers' as '' | 'followers' | 'public',
-    notes: '',
-  });
-
-  public readonly fileUploadSignalForm = form(this.fileUploadModel, {
-    submission: {
-      action: async () => {
-        this.submitFileUpload();
-      },
-    },
-  });
 
   // Manual form
   private readonly _manualWorkoutType = signal<string>('');
@@ -182,14 +148,13 @@ export class WorkoutCreate implements OnInit {
     {
       submission: {
         action: async () => {
-          this.submitManualWorkout();
+          await this.submitManualWorkout();
         },
       },
     },
   );
 
   public ngOnInit(): void {
-    // Check if we're in edit mode
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
       this.editMode.set(true);
@@ -203,12 +168,11 @@ export class WorkoutCreate implements OnInit {
 
   private async loadDefaultWorkoutVisibility(): Promise<void> {
     try {
-      const profileResponse = await firstValueFrom(this.api.getProfile());
+      const profileResponse = await firstValueFrom(this.profileApi.getProfile());
       const defaultVisibility = (profileResponse?.results?.profile?.default_workout_visibility ??
         'followers') as '' | 'followers' | 'public';
       this.defaultVisibility.set(defaultVisibility);
       this.manualWorkoutModel.update((m) => ({ ...m, visibility: defaultVisibility }));
-      this.fileUploadModel.update((m) => ({ ...m, visibility: defaultVisibility }));
     } catch (err) {
       console.error('Failed to load default workout visibility:', err);
     }
@@ -219,25 +183,16 @@ export class WorkoutCreate implements OnInit {
     this.error.set(null);
 
     try {
-      const response = await firstValueFrom(this.api.getWorkout(id));
+      const response = await firstValueFrom(this.workoutsApi.getWorkout(id));
 
       if (response && response.results) {
         const workout = response.results;
         this.attachments.set(workout.attachments || []);
-
-        // Set manual workout type
         this._manualWorkoutType.set(workout.type);
 
-        // Parse date to local datetime format
         const date = new Date(workout.date);
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        const hours = String(date.getHours()).padStart(2, '0');
-        const minutes = String(date.getMinutes()).padStart(2, '0');
-        const formattedDate = `${year}-${month}-${day}T${hours}:${minutes}`;
+        const formattedDate = this.formatDateTimeLocal(date);
 
-        // Calculate duration components from total_duration (in seconds)
         const totalSeconds = workout.total_duration || 0;
         const durationHours = Math.floor(totalSeconds / 3600);
         const durationMinutes = Math.floor((totalSeconds % 3600) / 60);
@@ -247,7 +202,6 @@ export class WorkoutCreate implements OnInit {
         this.metricPreferences.set(normalizeMetricPreferences(workout.metric_preferences));
         this.purgeDisabledData.set(false);
 
-        // Update form with workout data
         this.manualWorkoutModel.set({
           name: workout.name || '',
           date: formattedDate,
@@ -256,7 +210,7 @@ export class WorkoutCreate implements OnInit {
           duration_hours: durationHours,
           duration_minutes: durationMinutes,
           duration_seconds: durationSeconds,
-          distance: workout.total_distance ? workout.total_distance / 1000 : 0, // Convert meters to km
+          distance: workout.total_distance ? workout.total_distance / 1000 : 0,
           repetitions: workout.total_repetitions || 0,
           weight: workout.total_weight || 0,
           notes: workout.notes || '',
@@ -273,12 +227,15 @@ export class WorkoutCreate implements OnInit {
   }
 
   private getDefaultDateTime(): string {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    const hours = String(now.getHours()).padStart(2, '0');
-    const minutes = String(now.getMinutes()).padStart(2, '0');
+    return this.formatDateTimeLocal(new Date());
+  }
+
+  private formatDateTimeLocal(date: Date): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const hours = String(date.getHours()).padStart(2, '0');
+    const minutes = String(date.getMinutes()).padStart(2, '0');
     return `${year}-${month}-${day}T${hours}:${minutes}`;
   }
 
@@ -292,7 +249,9 @@ export class WorkoutCreate implements OnInit {
 
   public async loadEquipment(): Promise<void> {
     try {
-      const response = await firstValueFrom(this.api.getEquipment({ page: 1, per_page: 100 }));
+      const response = await firstValueFrom(
+        this.equipmentApi.getEquipment({ page: 1, per_page: 100 }),
+      );
       if (response) {
         this.equipment.set(response.results);
       }
@@ -301,234 +260,22 @@ export class WorkoutCreate implements OnInit {
     }
   }
 
-  public getFileConfig(file: File): PerFileUploadConfig {
-    return (
-      this.perFileConfigs().get(file) ?? {
-        type: 'auto',
-        visibility: this.defaultVisibility(),
-        notes: '',
-        photos: [],
-      }
-    );
-  }
-
-  public updateFileConfig(file: File, patch: Partial<PerFileUploadConfig>): void {
-    this.perFileConfigs.update((prev) => {
-      const next = new Map(prev);
-      const current = next.get(file) ?? {
-        type: 'auto',
-        visibility: this.defaultVisibility(),
-        notes: '',
-        photos: [],
-      };
-      next.set(file, { ...current, ...patch });
-      return next;
-    });
-  }
-
-  public async submitFileUpload(): Promise<void> {
-    if (this.loading()) {
-      return;
-    }
-    const files = this.uploadFiles();
-    if (files.length === 0) {
-      this.error.set(this.translate.instant('Please select at least one file'));
-      return;
-    }
-
-    this.loading.set(true);
-    this.error.set(null);
-    this.success.set(null);
-    this.uploadResults.set([]);
-
-    try {
-      const createdWorkouts: { id: number; public_uuid?: string; name: string }[] = [];
-      const results: FileUploadResultItem[] = [];
-      const succeededFiles = new Set<File>();
-      let hasWarnings = false;
-      let hasErrors = false;
-
-      const uploadEntries =
-        files.length === 1
-          ? [
-              {
-                item: files[0],
-                type: this.fileUploadModel().type,
-                visibility: this.fileUploadModel().visibility,
-                notes: this.fileUploadModel().notes,
-                photos: this.pendingFilePhotos(),
-              },
-            ]
-          : files.map((item) => {
-              const cfg = this.getFileConfig(item.file);
-              return {
-                item,
-                type: cfg.type,
-                visibility: cfg.visibility,
-                notes: cfg.notes,
-                photos: cfg.photos,
-              };
-            });
-
-      for (const entry of uploadEntries) {
-        const displayName = entry.item.name.trim() || entry.item.file.name;
-        const formData = new FormData();
-        formData.append('file', entry.item.file);
-        formData.append('name', entry.item.name.trim());
-        formData.append('type', entry.type === 'auto' ? '' : entry.type);
-        formData.append('visibility', entry.visibility);
-        formData.append('notes', entry.notes);
-
-        try {
-          const response = await firstValueFrom(this.api.createWorkoutFromFile(formData));
-          const created = response?.results ?? [];
-          createdWorkouts.push(...created);
-          succeededFiles.add(entry.item.file);
-
-          let photoFailed = false;
-          if (entry.photos.length > 0 && created.length > 0) {
-            for (const workout of created) {
-              try {
-                await firstValueFrom(this.api.uploadWorkoutAttachments(workout.id, entry.photos));
-              } catch (uploadErr) {
-                console.error('Failed to upload workout photos:', uploadErr);
-                photoFailed = true;
-              }
-            }
-          }
-
-          if (photoFailed) {
-            hasWarnings = true;
-            results.push({
-              filename: displayName,
-              status: 'warning',
-              message: this.translate.instant(
-                'Workout created, but uploading some photos failed. You can retry on the edit page.',
-              ),
-              workoutId: created.length === 1 ? created[0].public_uuid || created[0].id : undefined,
-            });
-          } else {
-            results.push({
-              filename: displayName,
-              status: 'success',
-              message: this.translate.instant('Uploaded successfully'),
-              workoutId: created.length === 1 ? created[0].public_uuid || created[0].id : undefined,
-            });
-          }
-        } catch (fileErr) {
-          console.error('Failed to upload workout file:', entry.item.file.name, fileErr);
-          hasErrors = true;
-          results.push({
-            filename: displayName,
-            status: 'error',
-            message:
-              this.extractApiError(fileErr) ||
-              this.translate.instant('Failed to upload workouts. Please try again.'),
-          });
+  private extractWorkoutApiError(err: unknown): string | null {
+    return extractApiError(err, {
+      codeMapper: (code) => {
+        if (code === 'workout_already_exists') {
+          return this.translate.instant('A workout with the same start time already exists.');
         }
-      }
-
-      this.uploadResults.set(results);
-
-      if (createdWorkouts.length > 0) {
-        this.success.set(
-          this.translate.instant('Successfully created {{count}} workout(s)', {
-            count: createdWorkouts.length,
-          }),
-        );
-      }
-
-      if (hasErrors) {
-        const failedCount = results.filter((r) => r.status === 'error').length;
-        this.error.set(
-          files.length === 1
-            ? results[0].message
-            : this.translate.instant('{{count}} file(s) failed to upload. See details below.', {
-                count: failedCount,
-              }),
-        );
-      } else if (hasWarnings) {
-        this.error.set(
-          this.translate.instant(
-            'Workout created, but uploading some photos failed. You can retry on the edit page.',
-          ),
-        );
-      }
-
-      if (succeededFiles.size > 0) {
-        this.uploadFiles.update((prev) => prev.filter((item) => !succeededFiles.has(item.file)));
-        this.perFileConfigs.update((prev) => {
-          const next = new Map(prev);
-          for (const f of succeededFiles) {
-            next.delete(f);
-          }
-          return next;
-        });
-      }
-
-      if (!hasErrors && !hasWarnings) {
-        this.pendingFilePhotos.set([]);
-        this.fileUploadModel.set({
-          type: 'auto',
-          visibility: this.defaultVisibility(),
-          notes: '',
-        });
-        const target =
-          createdWorkouts.length === 1
-            ? ['/workouts', createdWorkouts[0].public_uuid || createdWorkouts[0].id]
-            : ['/workouts'];
-        setTimeout(() => {
-          this.router.navigate(target);
-        }, 1500);
-      }
-    } finally {
-      this.loading.set(false);
-    }
-  }
-
-  private extractApiError(err: unknown): string | null {
-    if (err instanceof HttpErrorResponse) {
-      const apiErrorCodes = err.error?.error_codes;
-      if (Array.isArray(apiErrorCodes) && apiErrorCodes.length > 0) {
-        const mapped = this.mapApiErrorCode(apiErrorCodes[0]);
-        if (mapped) {
-          return mapped;
-        }
-      }
-
-      const apiErrors = err.error?.errors;
-      if (Array.isArray(apiErrors) && apiErrors.length > 0) {
-        return apiErrors[0];
-      }
-
-      if (typeof err.error === 'string' && err.error.length > 0) {
-        return err.error;
-      }
-
-      if (typeof err.message === 'string' && err.message.length > 0) {
-        return err.message;
-      }
-    }
-
-    return null;
-  }
-
-  private mapApiErrorCode(code: string): string | null {
-    switch (code) {
-      case 'workout_already_exists':
-        return this.translate.instant('A workout with the same start time already exists.');
-      default:
         return null;
-    }
+      },
+    });
   }
 
   // Manual form handlers
   public updateManualWorkoutType(value: string): void {
     this._manualWorkoutType.set(value);
-    // Pre-fill name with workout type and timestamp
     if (value) {
-      const now = new Date();
-      const timestamp = now.toISOString();
+      const timestamp = new Date().toISOString();
       const displayName = value.replace(/-/g, ' ');
       this.manualWorkoutModel.update((m) => ({ ...m, name: `${displayName} - ${timestamp}` }));
     }
@@ -631,20 +378,18 @@ export class WorkoutCreate implements OnInit {
         workoutData.custom_type = formValue.custom_type;
       }
 
-      let response;
-      if (this.editMode()) {
-        // Update existing workout
-        response = await firstValueFrom(this.api.updateWorkout(this.workoutId()!, workoutData));
-      } else {
-        // Create new workout
-        response = await firstValueFrom(this.api.createWorkoutManual(workoutData));
-      }
+      const response = this.editMode()
+        ? await firstValueFrom(this.workoutsApi.updateWorkout(this.workoutId()!, workoutData))
+        : await firstValueFrom(this.workoutsApi.createWorkoutManual(workoutData));
 
       if (response) {
         if (!this.editMode() && this.pendingManualPhotos().length > 0) {
           try {
             await firstValueFrom(
-              this.api.uploadWorkoutAttachments(response.results.id, this.pendingManualPhotos()),
+              this.workoutsApi.uploadWorkoutAttachments(
+                response.results.id,
+                this.pendingManualPhotos(),
+              ),
             );
             this.pendingManualPhotos.set([]);
           } catch (uploadErr) {
@@ -662,14 +407,13 @@ export class WorkoutCreate implements OnInit {
             ? this.translate.instant('Workout updated successfully')
             : this.translate.instant('Workout created successfully'),
         );
-        // Navigate to workout detail after a short delay
         setTimeout(() => {
           this.router.navigate(['/workouts', response.results.public_uuid || response.results.id]);
         }, 1500);
       }
     } catch (err) {
       console.error(`Failed to ${this.editMode() ? 'update' : 'create'} workout:`, err);
-      const apiError = this.extractApiError(err);
+      const apiError = this.extractWorkoutApiError(err);
       const fallbackError = this.editMode()
         ? this.translate.instant('Failed to update workout. Please try again.')
         : this.translate.instant('Failed to create workout. Please try again.');

@@ -2,11 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   OnInit,
   signal,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { form, FormField, FormRoot, max, min, required } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
@@ -236,10 +238,12 @@ export class CreateWorkoutRouteSegmentPage implements OnInit {
     return { startIndex: startIdx, endIndex: endIdx };
   });
 
+  private readonly destroyRef = inject(DestroyRef);
+
   public ngOnInit(): void {
     this.loadFilterOptions();
 
-    this.route.params.subscribe((params) => {
+    this.route.params.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const id = parseInt(params['id'], 10);
       if (id) {
         this.loadWorkout(id);

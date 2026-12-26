@@ -1,4 +1,5 @@
 import { Injectable, Pipe, PipeTransform } from '@angular/core';
+import { formatDate } from '../utils/formatters';
 
 @Injectable({
   providedIn: 'root',
@@ -8,9 +9,6 @@ import { Injectable, Pipe, PipeTransform } from '@angular/core';
 })
 export class FormatDatePipe implements PipeTransform {
   public transform(value: string | undefined | null): string {
-    if (!value) {
-      return '';
-    }
-    return new Date(value).toLocaleDateString();
+    return formatDate(value);
   }
 }

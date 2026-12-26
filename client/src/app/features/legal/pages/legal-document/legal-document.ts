@@ -2,11 +2,13 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   OnInit,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
@@ -28,6 +30,7 @@ export class LegalDocumentPage implements OnInit {
   private appConfig = inject(AppConfig);
   private translate = inject(TranslateService);
   private sanitizer = inject(DomSanitizer);
+  private destroyRef = inject(DestroyRef);
 
   public readonly docType = signal<'legal-notice' | 'privacy'>('legal-notice');
   public readonly htmlContent = signal<string>('');
@@ -45,7 +48,7 @@ export class LegalDocumentPage implements OnInit {
   }
 
   public ngOnInit(): void {
-    this.route.data.subscribe((data) => {
+    this.route.data.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((data) => {
       const type = data['type'] || 'legal-notice';
       this.docType.set(type);
     });

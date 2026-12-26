@@ -1,12 +1,14 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   inject,
   OnInit,
   signal,
   TemplateRef,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -20,7 +22,7 @@ import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { Avatar } from '../../../../core/components/avatar/avatar';
 import { LikesList } from '../../../../core/components/likes-list/likes-list';
 import { RouteSegmentActionsComponent } from '../../../route-segments/components/route-segment-actions/route-segment-actions';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { RouteSegmentMapComponent } from '../../components/route-segment-map/route-segment-map';
 import { getSportLabel } from '../../../../core/i18n/sport-labels';
 import { getMetricDef } from '../../../../core/config/metrics';
@@ -93,8 +95,11 @@ export class RouteSegmentDetailPage implements OnInit {
     return this.user.isAuthenticated();
   }
 
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = inject(TranslateService);
+
   public ngOnInit(): void {
-    this.route.params.subscribe((params) => {
+    this.route.params.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const id = params['id'];
       if (id) {
         this.loadRouteSegment(id);
@@ -172,7 +177,7 @@ export class RouteSegmentDetailPage implements OnInit {
       }
     } catch (err) {
       console.error('Failed to load route segment:', err);
-      this.error.set('Failed to load route segment. Please try again.');
+      this.error.set(this.translate.instant('Failed to load route segment. Please try again.'));
     } finally {
       this.loading.set(false);
     }

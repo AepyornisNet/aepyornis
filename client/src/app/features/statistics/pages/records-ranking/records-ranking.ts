@@ -14,8 +14,16 @@ import { DistanceRecordEntry } from '../../../../core/types/workout';
 import { UserPreferredUnits } from '../../../../core/types/user';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { Pagination } from '../../../../core/components/pagination/pagination';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { getSportLabel } from '../../../../core/i18n/sport-labels';
+import {
+  formatCompactDuration,
+  formatDate,
+  formatDistance,
+  formatElevation,
+  formatSpeed,
+} from '../../../../core/utils/formatters';
+import { computeVisiblePages } from '../../../../core/utils/pagination';
 
 @Component({
   selector: 'app-records-ranking',
@@ -28,9 +36,7 @@ import { getSportLabel } from '../../../../core/i18n/sport-labels';
 export class RecordsRankingPage implements OnInit {
   private api = inject(Api);
   private route = inject(ActivatedRoute);
-
-  private readonly metersToMiles = 0.000621371;
-  private readonly metersToFeet = 3.28084;
+  private translate = inject(TranslateService);
 
   public readonly loading = signal(true);
   public readonly error = signal<string | null>(null);
@@ -51,45 +57,9 @@ export class RecordsRankingPage implements OnInit {
     return lbl.endsWith(' s') || lbl.endsWith(' min') || lbl.endsWith(' hour');
   });
 
-  private readonly visiblePages = computed(() => {
-    const current = this.page();
-    const total = this.totalPages();
-    const maxVisible = 7;
-
-    if (total <= maxVisible) {
-      return Array.from({ length: total }, (_, i) => i + 1);
-    }
-
-    const pages: number[] = [1];
-    let start = Math.max(2, current - 2);
-    let end = Math.min(total - 1, current + 2);
-
-    if (current <= 3) {
-      end = Math.min(total - 1, 5);
-    }
-
-    if (current >= total - 2) {
-      start = Math.max(2, total - 4);
-    }
-
-    if (start > 2) {
-      pages.push(-1);
-    }
-
-    for (let i = start; i <= end; i++) {
-      pages.push(i);
-    }
-
-    if (end < total - 1) {
-      pages.push(-1);
-    }
-
-    if (total > 1) {
-      pages.push(total);
-    }
-
-    return pages;
-  });
+  private readonly visiblePages = computed(() =>
+    computeVisiblePages(this.page(), this.totalPages()),
+  );
 
   public workoutType = '';
   public label = '';
@@ -132,7 +102,7 @@ export class RecordsRankingPage implements OnInit {
       this.totalCount.set(ranking.total_count ?? 0);
     } catch (err) {
       console.error('Failed to load distance ranking', err);
-      this.error.set('Failed to load ranking. Please try again.');
+      this.error.set(this.translate.instant('Failed to load ranking. Please try again.'));
     } finally {
       this.loading.set(false);
     }
@@ -180,72 +150,22 @@ export class RecordsRankingPage implements OnInit {
   }
 
   public formatDistance(meters: number | undefined): string {
-    if (meters === undefined || meters === null) {
-      return '—';
-    }
-
-    const units = this.preferredUnits();
-    if (!units || units.distance === 'km') {
-      return `${(meters / 1000).toFixed(2)} km`;
-    }
-
-    return `${(meters * this.metersToMiles).toFixed(2)} mi`;
+    return formatDistance(meters, this.preferredUnits()?.distance ?? 'km');
   }
 
   public formatElevation(meters: number | undefined): string {
-    if (meters === undefined || meters === null) {
-      return '—';
-    }
-
-    const units = this.preferredUnits();
-    if (!units || units.elevation === 'm') {
-      return `${meters.toFixed(0)} m`;
-    }
-
-    return `${(meters * this.metersToFeet).toFixed(0)} ft`;
+    return formatElevation(meters, this.preferredUnits()?.elevation ?? 'm', '—');
   }
 
   public formatSpeed(metersPerSecond: number | undefined): string {
-    if (!metersPerSecond && metersPerSecond !== 0) {
-      return '—';
-    }
-
-    const units = this.preferredUnits();
-    if (!units || units.speed === 'km/h') {
-      return `${(metersPerSecond * 3.6).toFixed(2)} km/h`;
-    }
-
-    return `${(metersPerSecond * 2.23694).toFixed(2)} mph`;
+    return formatSpeed(metersPerSecond, this.preferredUnits()?.speed ?? 'km/h', undefined, '—');
   }
 
   public formatDuration(seconds: number | undefined): string {
-    if (seconds === undefined || seconds === null) {
-      return '—';
-    }
-
-    const rounded = Math.round(seconds);
-    const hours = Math.floor(rounded / 3600);
-    const minutes = Math.floor((rounded % 3600) / 60);
-    const secs = rounded % 60;
-
-    const parts: string[] = [];
-    if (hours > 0) {
-      parts.push(`${hours}h`);
-    }
-    if (minutes > 0) {
-      parts.push(`${minutes}m`);
-    }
-    if (hours === 0 && minutes === 0) {
-      parts.push(`${secs}s`);
-    }
-
-    return parts.join(' ');
+    return formatCompactDuration(seconds, { showSecondsWhenShort: true });
   }
 
   public formatDate(date: string | undefined): string {
-    if (!date) {
-      return '';
-    }
-    return new Date(date).toLocaleDateString();
+    return formatDate(date);
   }
 }

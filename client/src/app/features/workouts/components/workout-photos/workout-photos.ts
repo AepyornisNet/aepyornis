@@ -10,10 +10,10 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Api } from '../../../../core/services/api';
+import { extractApiErrorMessage } from '../../../../core/utils/api-error';
 import { WorkoutAttachment } from '../../../../core/types/workout';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import {
@@ -300,14 +300,9 @@ export class WorkoutPhotosComponent implements OnDestroy {
   }
 
   private extractError(err: unknown): string {
-    if (err instanceof HttpErrorResponse) {
-      if (Array.isArray(err.error?.errors) && err.error.errors.length > 0) {
-        return err.error.errors[0];
-      }
-      if (typeof err.error === 'string' && err.error.length > 0) {
-        return err.error;
-      }
-    }
-    return this.translate.instant('Failed to update workout photos. Please try again.');
+    return extractApiErrorMessage(
+      err,
+      this.translate.instant('Failed to update workout photos. Please try again.'),
+    );
   }
 }

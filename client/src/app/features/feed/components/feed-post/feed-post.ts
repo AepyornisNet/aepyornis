@@ -27,7 +27,11 @@ import { UserSummary } from '../../../../core/types/user';
 import { Workout, WorkoutReply } from '../../../../core/types/workout';
 
 import { LikesList } from '../../../../core/components/likes-list/likes-list';
+import { FormatDatePipe } from '../../../../core/pipes/format-date.pipe';
+import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
+import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
 import { Like } from '../../../../core/types/like';
+import { formatCompactDuration, formatDate, formatWeight } from '../../../../core/utils/formatters';
 
 @Component({
   selector: 'app-feed-post',
@@ -37,6 +41,9 @@ import { Like } from '../../../../core/types/like';
     RouterLink,
     AppIcon,
     Avatar,
+    FormatDatePipe,
+    FormatDistancePipe,
+    FormatElevationPipe,
     ImageLightbox,
     TranslatePipe,
     LikesList,
@@ -111,26 +118,8 @@ export class FeedPost {
     this.lightboxIndex.set(null);
   }
 
-  public formatDate(dateString: string): string {
-    return new Date(dateString).toLocaleDateString();
-  }
-
-  public formatDistance(distance: number): string {
-    return (distance / 1000).toFixed(2);
-  }
-
-  public formatDuration(seconds: number): string {
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    if (hours > 0) {
-      return `${hours}h ${minutes}m`;
-    }
-    return `${minutes}m`;
-  }
-
-  public formatWeight(weight: number): string {
-    return weight.toFixed(1);
-  }
+  public readonly formatDuration = formatCompactDuration;
+  public readonly formatWeight = formatWeight;
 
   public getWorkoutAuthorName(workout: Workout): string {
     const name = workout.user?.name?.trim();
@@ -201,11 +190,7 @@ export class FeedPost {
   }
 
   public getPublishDate(reply: WorkoutReply): string {
-    const date = reply.published_at || reply.created_at;
-    if (!date) {
-      return '';
-    }
-    return new Date(date).toLocaleDateString();
+    return formatDate(reply.published_at || reply.created_at);
   }
 
   public canSubmitReply(): boolean {

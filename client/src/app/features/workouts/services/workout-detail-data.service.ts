@@ -1,4 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { Api } from '../../../core/services/api';
 import {
@@ -17,6 +18,7 @@ import { Like } from '../../../core/types/like';
 })
 export class WorkoutDetailDataService {
   private api = inject(Api);
+  private translate = inject(TranslateService);
 
   public readonly workout = signal<WorkoutDetail | null>(null);
   public readonly likes = signal<Like[]>([]);
@@ -141,7 +143,7 @@ export class WorkoutDetailDataService {
       }
     } catch (err) {
       console.error('Failed to load workout:', err);
-      this.error.set('Failed to load workout. Please try again.');
+      this.error.set(this.translate.instant('Failed to load workout. Please try again.'));
     } finally {
       this.loading.set(false);
     }

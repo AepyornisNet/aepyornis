@@ -1,7 +1,7 @@
 import { effect, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { form, maxLength, minLength, required, validate } from '@angular/forms/signals';
-import { Api } from '../../../core/services/api';
+import { ProfileApi } from '../../../core/services/api';
 import { AppConfig } from '../../../core/services/app-config';
 import {
   defaultMetricPreferences,
@@ -17,20 +17,32 @@ import {
 } from '../../../core/types/user';
 import { TranslateService } from '@ngx-translate/core';
 import { ThemeService } from '../../../core/services/theme';
+import { extractApiError } from '../../../core/utils/api-error';
+import { createTimedMessage } from '../../../core/utils/feedback';
 
 @Injectable()
 export class ProfileStore {
-  private api = inject(Api);
+  private api = inject(ProfileApi);
   public readonly appConfig = inject(AppConfig);
   private translate = inject(TranslateService);
   private themeService = inject(ThemeService);
+
+  private readonly successFeedback = createTimedMessage(3000);
 
   public readonly profile = signal<FullUserProfile | null>(null);
   public readonly loading = signal(true);
   public readonly saving = signal(false);
   public readonly uploadingAvatar = signal(false);
   public readonly error = signal<string | null>(null);
-  public readonly successMessage = signal<string | null>(null);
+  public readonly successMessage = this.successFeedback.value;
+
+  public showSuccess(message: string, durationMs = 3000): void {
+    this.successFeedback.show(message, durationMs);
+  }
+
+  public clearSuccess(): void {
+    this.successFeedback.clear();
+  }
   public readonly changingPassword = signal(false);
   public readonly apiKeyVisible = signal(false);
   public readonly followRequests = signal<FollowRequest[]>([]);
@@ -295,8 +307,7 @@ export class ProfileStore {
           this.translate.use(browserLang);
         }
 
-        this.successMessage.set(this.translate.instant('Profile updated successfully'));
-        setTimeout(() => this.successMessage.set(null), 3000);
+        this.showSuccess(this.translate.instant('Profile updated successfully'));
       }
     } catch (err) {
       this.error.set(
@@ -332,10 +343,10 @@ export class ProfileStore {
       await this.saveProfile();
       const res = await firstValueFrom(this.api.applyMetricPreferences(purgeDisabledData));
       const count = res?.results?.updated_workouts ?? 0;
-      this.successMessage.set(
+      this.showSuccess(
         this.translate.instant('Updated {{count}} existing workouts', { count }),
+        4000,
       );
-      setTimeout(() => this.successMessage.set(null), 4000);
     } catch (err) {
       this.error.set(
         this.translate.instant('Failed to update existing workouts: {{message}}', {
@@ -513,11 +524,10 @@ export class ProfileStore {
 
     try {
       const response = await firstValueFrom(this.api.disconnectHammerhead());
-      this.successMessage.set(
+      this.showSuccess(
         response?.results?.message ?? this.translate.instant('Hammerhead disconnected'),
       );
       this.hammerheadConnection.set({ connected: false });
-      setTimeout(() => this.successMessage.set(null), 3000);
     } catch (err) {
       this.error.set(
         this.translate.instant('Failed to disconnect Hammerhead: {{message}}', {
@@ -544,9 +554,8 @@ export class ProfileStore {
         }),
       );
       if (response?.results) {
-        this.successMessage.set(this.translate.instant('ActivityPub settings saved'));
+        this.showSuccess(this.translate.instant('ActivityPub settings saved'));
         await this.loadProfile();
-        setTimeout(() => this.successMessage.set(null), 3000);
       }
     } catch (err) {
       this.error.set(
@@ -581,8 +590,7 @@ export class ProfileStore {
     try {
       await firstValueFrom(this.api.removeFollower(follower.id));
       this.followers.update((value) => value.filter((item) => item.id !== follower.id));
-      this.successMessage.set(this.translate.instant('Follower removed'));
-      setTimeout(() => this.successMessage.set(null), 3000);
+      this.showSuccess(this.translate.instant('Follower removed'));
     } catch (err) {
       this.error.set(
         this.translate.instant('Failed to remove follower: {{message}}', {
@@ -619,8 +627,7 @@ export class ProfileStore {
     try {
       await firstValueFrom(this.api.unfollowUserByHandle(handle));
       this.following.update((value) => value.filter((item) => item.id !== entry.id));
-      this.successMessage.set(this.translate.instant('Unfollowed user'));
-      setTimeout(() => this.successMessage.set(null), 3000);
+      this.showSuccess(this.translate.instant('Unfollowed user'));
     } catch (err) {
       this.error.set(
         this.translate.instant('Failed to unfollow user: {{message}}', {
@@ -656,8 +663,7 @@ export class ProfileStore {
     try {
       await firstValueFrom(this.api.createBlock(payload));
       await Promise.all([this.loadBlocks(), this.loadFollowers(), this.loadFollowing()]);
-      this.successMessage.set(this.translate.instant('Moderation rule added'));
-      setTimeout(() => this.successMessage.set(null), 3000);
+      this.showSuccess(this.translate.instant('Moderation rule added'));
     } catch (err) {
       this.error.set(
         this.translate.instant('Failed to update moderation rule: {{message}}', {
@@ -674,8 +680,7 @@ export class ProfileStore {
     try {
       await firstValueFrom(this.api.deleteBlock(block.id));
       this.blocks.update((value) => value.filter((item) => item.id !== block.id));
-      this.successMessage.set(this.translate.instant('Moderation rule removed'));
-      setTimeout(() => this.successMessage.set(null), 3000);
+      this.showSuccess(this.translate.instant('Moderation rule removed'));
     } catch (err) {
       this.error.set(
         this.translate.instant('Failed to remove moderation rule: {{message}}', {
@@ -693,8 +698,7 @@ export class ProfileStore {
     try {
       await firstValueFrom(this.api.rejectFollowRequest(request.id));
       this.followRequests.update((value) => value.filter((item) => item.id !== request.id));
-      this.successMessage.set(this.translate.instant('Follow request rejected'));
-      setTimeout(() => this.successMessage.set(null), 3000);
+      this.showSuccess(this.translate.instant('Follow request rejected'));
     } catch (err) {
       this.error.set(
         this.translate.instant('Failed to reject follow request: {{message}}', {
@@ -712,8 +716,7 @@ export class ProfileStore {
     try {
       await firstValueFrom(this.api.acceptFollowRequest(request.id));
       this.followRequests.update((value) => value.filter((item) => item.id !== request.id));
-      this.successMessage.set(this.translate.instant('Follow request accepted'));
-      setTimeout(() => this.successMessage.set(null), 3000);
+      this.showSuccess(this.translate.instant('Follow request accepted'));
     } catch (err) {
       this.error.set(
         this.translate.instant('Failed to accept follow request: {{message}}', {
@@ -733,8 +736,7 @@ export class ProfileStore {
     navigator.clipboard
       .writeText(text)
       .then(() => {
-        this.successMessage.set(this.translate.instant('Copied to clipboard'));
-        setTimeout(() => this.successMessage.set(null), 2000);
+        this.showSuccess(this.translate.instant('Copied to clipboard'), 2000);
       })
       .catch(() => {
         this.error.set(this.translate.instant('Failed to copy to clipboard'));
@@ -742,6 +744,6 @@ export class ProfileStore {
   }
 
   private errorMessage(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
+    return extractApiError(err) ?? String(err);
   }
 }

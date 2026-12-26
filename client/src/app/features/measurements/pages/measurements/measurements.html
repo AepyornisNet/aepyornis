@@ -22,7 +22,7 @@
 
       <ng-template #tableRow let-measurement>
         <td>
-          <strong>{{ formatDate(measurement.date) }}</strong>
+          <strong>{{ measurement.date | formatDate }}</strong>
         </td>
         <td class="text-end">
           @if (measurement.weight) {
@@ -95,7 +95,7 @@
               <div class="app-hero-emblem" style="width: 2rem; height: 2rem; border-radius: 0.6rem">
                 <app-icon name="date" size="14" />
               </div>
-              <span class="fw-bold text-body">{{ formatDate(measurement.date) }}</span>
+              <span class="fw-bold text-body">{{ measurement.date | formatDate }}</span>
             </div>
 
             <div class="app-actions-bar">

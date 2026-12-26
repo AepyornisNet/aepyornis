@@ -6,7 +6,7 @@ import { Api } from '../../../../core/services/api';
 import { WorkoutRecord } from '../../../../core/types/workout';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { StatisticsNav } from '../../components/statistics-nav/statistics-nav';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { getSportLabel } from '../../../../core/i18n/sport-labels';
 import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
 import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe';
@@ -35,6 +35,7 @@ import { FormatDatePipe } from '../../../../core/pipes/format-date.pipe';
 })
 export class StatisticsRecords implements OnInit {
   private api = inject(Api);
+  private translate = inject(TranslateService);
 
   public readonly records = signal<WorkoutRecord[]>([]);
   public readonly loading = signal(true);
@@ -57,7 +58,7 @@ export class StatisticsRecords implements OnInit {
       }
     } catch (err) {
       console.error('Failed to load statistics records:', err);
-      this.error.set('Failed to load records. Please try again.');
+      this.error.set(this.translate.instant('Failed to load records. Please try again.'));
     } finally {
       this.loading.set(false);
     }

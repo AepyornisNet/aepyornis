@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 
 import { firstValueFrom } from 'rxjs';
@@ -45,6 +53,7 @@ export class UserProfile implements OnInit {
   private user = inject(User);
   private translate = inject(TranslateService);
   private route = inject(ActivatedRoute);
+  private destroyRef = inject(DestroyRef);
 
   public readonly totals = signal<Totals[]>([]);
   public readonly records = signal<WorkoutRecord[]>([]);
@@ -80,7 +89,7 @@ export class UserProfile implements OnInit {
   }
 
   public ngOnInit(): void {
-    this.route.paramMap.subscribe((params) => {
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const handle = params.get('handle');
       if (!handle) {
         this.currentHandle.set(this.user.getUserInfo()()?.username ?? null);

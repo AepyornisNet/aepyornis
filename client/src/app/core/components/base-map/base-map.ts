@@ -2,7 +2,7 @@ import { Directive, inject, OnDestroy, signal } from '@angular/core';
 import { faMap } from '@ng-icons/font-awesome/regular';
 import { faSolidGlobe } from '@ng-icons/font-awesome/solid';
 import { _, TranslateService } from '@ngx-translate/core';
-import { IControl, Map, NavigationControl, StyleSpecification } from 'maplibre-gl';
+import { IControl, LngLatBounds, Map, NavigationControl, StyleSpecification } from 'maplibre-gl';
 import { ThemeService } from '../../services/theme';
 
 export const AERIAL_STYLE: StyleSpecification = {
@@ -32,14 +32,69 @@ export abstract class BaseMapComponent implements OnDestroy {
     {};
   protected themeObserver?: MutationObserver;
   protected styleRefreshVersion = 0;
+  private styleRefreshTimer?: ReturnType<typeof setTimeout>;
 
   public readonly mapStyle = signal<string | StyleSpecification>(this.getStreetStyleUrl());
   public readonly baseLayer = signal<'streets' | 'aerial'>('streets');
 
   public ngOnDestroy(): void {
+    this.clearStyleRefreshTimer();
     this.themeObserver?.disconnect();
     this.map?.off('style.load', this.onMapStyleLoad);
     this.onDestroy();
+  }
+
+  private clearStyleRefreshTimer(): void {
+    if (this.styleRefreshTimer !== undefined) {
+      clearTimeout(this.styleRefreshTimer);
+      this.styleRefreshTimer = undefined;
+    }
+  }
+
+  protected scheduleRenderAfterStyleLoad(renderFn: () => void): void {
+    if (!this.map) {
+      return;
+    }
+
+    this.clearStyleRefreshTimer();
+    const version = ++this.styleRefreshVersion;
+
+    const tryRender = (): void => {
+      if (!this.map || version !== this.styleRefreshVersion) {
+        return;
+      }
+      if (this.map.isStyleLoaded()) {
+        this.styleRefreshTimer = undefined;
+        renderFn();
+        return;
+      }
+      this.styleRefreshTimer = setTimeout(tryRender, 50);
+    };
+
+    this.styleRefreshTimer = setTimeout(tryRender, 0);
+  }
+
+  protected fitBoundsToCoordinates(
+    coords: [number, number][],
+    options?: { padding?: number; animate?: boolean; maxZoom?: number; duration?: number },
+  ): void {
+    if (!this.map || coords.length === 0) {
+      return;
+    }
+
+    const bounds = new LngLatBounds(coords[0], coords[0]);
+    for (const coord of coords) {
+      bounds.extend(coord);
+    }
+
+    if (!bounds.isEmpty()) {
+      this.map.fitBounds(bounds, {
+        padding: options?.padding ?? 40,
+        animate: options?.animate,
+        maxZoom: options?.maxZoom,
+        duration: options?.duration,
+      });
+    }
   }
 
   protected onDestroy(): void {

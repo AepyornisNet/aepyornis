@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { form, FormField, FormRoot } from '@angular/forms/signals';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { SwPush } from '@angular/service-worker';
@@ -96,11 +104,12 @@ export class ProfileNotificationsPage implements OnInit {
     },
   ];
 
+  private readonly destroyRef = inject(DestroyRef);
   public ngOnInit(): void {
     void this.loadNotificationSettings();
     void this.loadWebpushSubscriptions();
     if (this.swPush.isEnabled) {
-      this.swPush.subscription.subscribe((sub) => {
+      this.swPush.subscription.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((sub) => {
         this.isSubscribed.set(Boolean(sub));
       });
     }
@@ -136,8 +145,7 @@ export class ProfileNotificationsPage implements OnInit {
           return firstValueFrom(this.api.updateNotificationSettings(provider.key, payload));
         }),
       );
-      this.store.successMessage.set(this.translate.instant('Notification settings updated'));
-      setTimeout(() => this.store.successMessage.set(null), 3000);
+      this.store.showSuccess(this.translate.instant('Notification settings updated'));
     } catch (err) {
       this.store.error.set(
         this.translate.instant('Failed to save notification settings: {{message}}', {
@@ -182,8 +190,7 @@ export class ProfileNotificationsPage implements OnInit {
           await this.payload('webpush', JSON.stringify(subscription)),
         ),
       );
-      this.store.successMessage.set(this.translate.instant('Push notifications enabled'));
-      setTimeout(() => this.store.successMessage.set(null), 3000);
+      this.store.showSuccess(this.translate.instant('Push notifications enabled'));
       await this.loadWebpushSubscriptions();
     } catch (err) {
       this.store.error.set(
@@ -221,8 +228,7 @@ export class ProfileNotificationsPage implements OnInit {
         }
         this.isSubscribed.set(false);
       }
-      this.store.successMessage.set(this.translate.instant('Push notification endpoint removed'));
-      setTimeout(() => this.store.successMessage.set(null), 3000);
+      this.store.showSuccess(this.translate.instant('Push notification endpoint removed'));
       await this.loadWebpushSubscriptions();
     } catch (err) {
       this.store.error.set(

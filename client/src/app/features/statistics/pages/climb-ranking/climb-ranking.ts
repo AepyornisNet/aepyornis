@@ -7,7 +7,7 @@ import {
   signal,
 } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
@@ -16,9 +16,13 @@ import { Api } from '../../../../core/services/api';
 import { UserPreferredUnits } from '../../../../core/types/user';
 import { ClimbRecordEntry } from '../../../../core/types/workout';
 import { getSportLabel } from '../../../../core/i18n/sport-labels';
-
-const METERS_TO_MILES = 0.000621371;
-const METERS_TO_FEET = 3.28084;
+import {
+  formatDate,
+  formatDistance,
+  formatElevation,
+  formatSlope,
+} from '../../../../core/utils/formatters';
+import { computeVisiblePages } from '../../../../core/utils/pagination';
 
 @Component({
   selector: 'app-climb-ranking',
@@ -31,6 +35,7 @@ const METERS_TO_FEET = 3.28084;
 export class ClimbRankingPage implements OnInit {
   private api = inject(Api);
   private route = inject(ActivatedRoute);
+  private translate = inject(TranslateService);
 
   public readonly loading = signal(true);
   public readonly error = signal<string | null>(null);
@@ -44,45 +49,9 @@ export class ClimbRankingPage implements OnInit {
 
   public workoutType = '';
 
-  private readonly visiblePages = computed(() => {
-    const current = this.page();
-    const total = this.totalPages();
-    const maxVisible = 7;
-
-    if (total <= maxVisible) {
-      return Array.from({ length: total }, (_, i) => i + 1);
-    }
-
-    const pages: number[] = [1];
-    let start = Math.max(2, current - 2);
-    let end = Math.min(total - 1, current + 2);
-
-    if (current <= 3) {
-      end = Math.min(total - 1, 5);
-    }
-
-    if (current >= total - 2) {
-      start = Math.max(2, total - 4);
-    }
-
-    if (start > 2) {
-      pages.push(-1);
-    }
-
-    for (let i = start; i <= end; i++) {
-      pages.push(i);
-    }
-
-    if (end < total - 1) {
-      pages.push(-1);
-    }
-
-    if (total > 1) {
-      pages.push(total);
-    }
-
-    return pages;
-  });
+  private readonly visiblePages = computed(() =>
+    computeVisiblePages(this.page(), this.totalPages()),
+  );
 
   public async ngOnInit(): Promise<void> {
     this.workoutType = this.route.snapshot.paramMap.get('workoutType') ?? '';
@@ -116,7 +85,7 @@ export class ClimbRankingPage implements OnInit {
       this.totalCount.set(ranking.total_count ?? 0);
     } catch (err) {
       console.error('Failed to load climb ranking', err);
-      this.error.set('Failed to load ranking. Please try again.');
+      this.error.set(this.translate.instant('Failed to load ranking. Please try again.'));
     } finally {
       this.loading.set(false);
     }
@@ -164,43 +133,18 @@ export class ClimbRankingPage implements OnInit {
   }
 
   public formatElevation(meters?: number | null): string {
-    if (meters === undefined || meters === null) {
-      return '—';
-    }
-
-    const units = this.preferredUnits();
-    if (!units || units.elevation === 'm') {
-      return `${meters.toFixed(0)} m`;
-    }
-
-    return `${(meters * METERS_TO_FEET).toFixed(0)} ft`;
+    return formatElevation(meters, this.preferredUnits()?.elevation ?? 'm', '—');
   }
 
   public formatDistance(meters?: number | null): string {
-    if (meters === undefined || meters === null) {
-      return '—';
-    }
-
-    const units = this.preferredUnits();
-    if (!units || units.distance === 'km') {
-      return `${(meters / 1000).toFixed(2)} km`;
-    }
-
-    return `${(meters * METERS_TO_MILES).toFixed(2)} mi`;
+    return formatDistance(meters, this.preferredUnits()?.distance ?? 'km');
   }
 
   public formatSlope(slope?: number | null): string {
-    if (slope === undefined || slope === null) {
-      return '—';
-    }
-
-    return `${(slope * 100).toFixed(1)}%`;
+    return formatSlope(slope);
   }
 
   public formatDate(date: string | undefined): string {
-    if (!date) {
-      return '';
-    }
-    return new Date(date).toLocaleDateString();
+    return formatDate(date);
   }
 }
