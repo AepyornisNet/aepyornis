@@ -1,6 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { Api } from './api';
 import { AppInfo, NotificationProvider } from '../../core/types/user';
+import { PwaUpdateService } from './pwa-update';
 import { catchError, map, Observable, of, tap } from 'rxjs';
 
 @Injectable({
@@ -8,6 +9,7 @@ import { catchError, map, Observable, of, tap } from 'rxjs';
 })
 export class AppConfig {
   private api = inject(Api);
+  private pwaUpdate = inject(PwaUpdateService);
 
   private readonly appInfo = signal<AppInfo | null>(null);
   private readonly loading = signal<boolean>(false);
@@ -31,6 +33,7 @@ export class AppConfig {
         this.loading.set(false);
         if (response && response.results) {
           this.appInfo.set(response.results);
+          this.pwaUpdate.onServerVersion(response.results.version_sha);
         }
       }),
       map((response) => (response ? response.results : null)),

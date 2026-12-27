@@ -1,0 +1,18 @@
+.pwa-update-banner {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1080;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 1rem;
+  max-width: calc(100vw - 2rem);
+  backdrop-filter: blur(10px);
+}
+
+.btn-close-sm {
+  font-size: 0.75rem;
+}

@@ -1,3 +1,30 @@
 <div class="d-flex flex-column min-vh-100">
   <router-outlet />
 </div>
+
+@if (pwaUpdate.showBanner()) {
+  <div aria-live="polite" class="pwa-update-banner app-surface" role="status">
+    <span class="small fw-medium">
+      @if (pwaUpdate.unrecoverable()) {
+        {{ 'A newer version is required. Reload to continue.' | translate }}
+      } @else {
+        {{ 'A new version is available.' | translate }}
+      }
+    </span>
+    <div class="d-flex align-items-center gap-2">
+      <button
+        class="btn btn-primary btn-sm"
+        type="button"
+        (click)="pwaUpdate.activateAndReload()"
+      >
+        {{ 'Reload' | translate }}
+      </button>
+      <button
+        class="btn-close btn-close-sm"
+        type="button"
+        [attr.aria-label]="'Dismiss' | translate"
+        (click)="pwaUpdate.dismiss()"
+      ></button>
+    </div>
+  </div>
+}
