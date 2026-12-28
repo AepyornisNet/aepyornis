@@ -1,26 +1,22 @@
 <ul class="list-unstyled mb-0">
-  @if (formattedTime()) {
-    <li><strong>Time</strong>: {{ formattedTime() }}</li>
+  @if (data().time) {
+    <li><strong>Time</strong>: {{ data().time | formatDate }}</li>
   }
 
-  @if (formattedDistance() !== null) {
-    <li>
-      <strong>Distance</strong>: {{ formattedDistance()!.toFixed(2) }} {{ data().distanceUnit }}
-    </li>
+  @if (data().distance !== null) {
+    <li><strong>Distance</strong>: {{ data().distance | formatDistance }}</li>
   }
 
-  @if (formattedDuration()) {
-    <li><strong>Duration</strong>: {{ formattedDuration() }}</li>
+  @if (data().duration) {
+    <li><strong>Duration</strong>: {{ data().duration | formatDuration }}</li>
   }
 
-  @if (formattedSpeed() !== null) {
-    <li><strong>Speed</strong>: {{ formattedSpeed()!.toFixed(2) }} {{ data().speedUnit }}</li>
+  @if (data().speed !== null) {
+    <li><strong>Speed</strong>: {{ data().speed | formatSpeed: workoutType() }}</li>
   }
 
-  @if (formattedElevation() !== null) {
-    <li>
-      <strong>Elevation</strong>: {{ formattedElevation()!.toFixed(1) }} {{ data().elevationUnit }}
-    </li>
+  @if (data().elevation !== null) {
+    <li><strong>Elevation</strong>: {{ data().elevation | formatElevation }}</li>
   }
 
   @if (data().slope !== undefined && data().slope !== null) {
