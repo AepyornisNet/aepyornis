@@ -50,6 +50,7 @@ type MetricLayer = 'none' | 'elevation' | 'power' | 'speed' | 'heartrate';
 export class WorkoutMapComponent extends BaseMapComponent implements OnDestroy {
   public readonly mapData = input<MapDataDetails | undefined>();
   public readonly center = input<MapCenter | undefined>();
+  public readonly workoutType = input<string | null | undefined>(undefined);
 
   private readonly coordinatorService = inject(WorkoutDetailCoordinatorService);
   private readonly userService = inject(User);
@@ -292,6 +293,7 @@ export class WorkoutMapComponent extends BaseMapComponent implements OnDestroy {
         environmentInjector: this.environmentInjector,
       });
       componentRef.setInput('data', popupData);
+      componentRef.setInput('workoutType', this.workoutType());
       this.applicationRef.attachView(componentRef.hostView);
       this.destroyHoverPopupComponent();
       this.hoverPopupComponentRef = componentRef;
