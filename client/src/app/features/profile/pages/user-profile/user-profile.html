@@ -213,15 +213,15 @@
 
     @if (activeTab() === 'activity') {
       <div class="row g-4">
-        <div [class]="profileSummary()?.is_external ? 'col-12' : 'col-12 col-xl-8'">
-          <app-recent-activity [handle]="currentHandle()" />
-        </div>
-
         @if (!profileSummary()?.is_external) {
-          <aside class="col-12 col-xl-4 app-rail">
+          <aside class="col-12 col-xl-4 app-rail order-xl-2">
             <app-records [records]="records()" />
           </aside>
         }
+
+        <div [class]="profileSummary()?.is_external ? 'col-12' : 'col-12 col-xl-8 order-xl-1'">
+          <app-recent-activity [handle]="currentHandle()" />
+        </div>
       </div>
     }
 
