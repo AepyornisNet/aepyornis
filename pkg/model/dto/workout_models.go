@@ -234,7 +234,7 @@ type MapCenterResponse struct {
 type MapDataDetailsResponse struct {
 	Position     [][]float64                    `json:"position"` // [[lat, lng], ...]
 	Time         []time.Time                    `json:"time"`
-	Distance     []float64                      `json:"distance"` // in km
+	Distance     []float64                      `json:"distance"` // in meters
 	Duration     []float64                      `json:"duration"` // in seconds
 	Speed        []float64                      `json:"speed"`    // in m/s
 	Slope        []float64                      `json:"slope"`
@@ -875,7 +875,7 @@ func workoutResponseRecords(w *model.Workout, zm UserZoneMetrics) *WorkoutRecord
 	for i, point := range points {
 		series.Details.Position[i] = []float64{point.Lat(), point.Lng()}
 		series.Details.Time[i] = point.Time
-		series.Details.Distance[i] = point.TotalDistance / 1000 // Convert to km
+		series.Details.Distance[i] = point.TotalDistance
 		series.Details.Duration[i] = point.TotalDuration.Seconds()
 		series.Details.Slope[i] = point.SlopeGrade
 		series.Details.Elevation[i] = point.Elevation

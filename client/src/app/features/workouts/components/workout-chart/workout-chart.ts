@@ -593,7 +593,8 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
             callback: (val: string | number): string => {
               if (this.viewMode() === 'distance') {
                 const numVal = val as number;
-                return `${numVal % 1 ? numVal.toFixed(1) : numVal} km`;
+                const km = numVal / 1000;
+                return `${km % 1 ? km.toFixed(1) : km} km`;
               }
               return new Date(val as number).toTimeString().substr(0, 5);
             },
@@ -632,7 +633,7 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
               }
               const x = items[0].parsed.x as number;
               if (this.viewMode() === 'distance') {
-                return `${x.toFixed(2)} km`;
+                return `${(x / 1000).toFixed(2)} km`;
               }
               return new Date(x).toTimeString().substr(0, 5);
             },

@@ -32,20 +32,22 @@ export type IntervalData = {
 export class WorkoutDetailIntervalService {
   /**
    * Calculate available interval distances based on total workout distance.
+   * @returns interval lengths in kilometers.
    */
   public calculateAvailableIntervals(mapData: MapDataDetails): number[] {
     if (!mapData || mapData.distance.length === 0) {
       return [1];
     }
 
-    const totalDistanceKm = mapData.distance[mapData.distance.length - 1];
-    const intervals = [1, 2, 5, 10, 25].filter((d) => d < totalDistanceKm);
+    const totalDistanceMeters = mapData.distance[mapData.distance.length - 1];
+    const intervals = [1, 2, 5, 10, 25].filter((km) => km * 1000 < totalDistanceMeters);
 
     return intervals.length > 0 ? intervals : [1];
   }
 
   /**
    * Calculate intervals for a given distance.
+   * @param intervalDistanceKm interval length in kilometers.
    */
   public calculateIntervals(
     mapData: MapDataDetails,
@@ -65,7 +67,10 @@ export class WorkoutDetailIntervalService {
       const distance = mapData.distance[i];
 
       // Check if we've reached the next interval boundary or end
-      if (distance >= intervalDistanceKm * intervalNumber || i === mapData.distance.length - 1) {
+      if (
+        distance >= intervalDistanceKm * 1000 * intervalNumber ||
+        i === mapData.distance.length - 1
+      ) {
         const interval = this.calculateIntervalData(
           mapData,
           intervalNumber,

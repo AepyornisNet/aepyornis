@@ -159,7 +159,7 @@ export class CreateWorkoutRouteSegmentPage implements OnInit {
       return 0;
     }
 
-    return Math.abs(pts[endIdx].distance - pts[startIdx].distance) * 1000;
+    return Math.abs(pts[endIdx].distance - pts[startIdx].distance);
   });
 
   public readonly selectedElevationGain = computed(() => {
@@ -200,7 +200,7 @@ export class CreateWorkoutRouteSegmentPage implements OnInit {
     }
     const pt = pts[sel.startIndex];
     return {
-      distance: pt.distance * 1000,
+      distance: pt.distance,
       elevation: pt.elevation,
       index: sel.startIndex + 1,
     };
@@ -214,7 +214,7 @@ export class CreateWorkoutRouteSegmentPage implements OnInit {
     }
     const pt = pts[sel.endIndex];
     return {
-      distance: pt.distance * 1000,
+      distance: pt.distance,
       elevation: pt.elevation,
       index: sel.endIndex + 1,
     };
