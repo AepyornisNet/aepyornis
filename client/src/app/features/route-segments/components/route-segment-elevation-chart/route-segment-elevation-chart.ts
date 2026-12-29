@@ -36,7 +36,7 @@ Chart.register(
 );
 
 export type ElevationPoint = {
-  distance: number; // in km
+  distance: number; // in meters
   elevation: number; // in meters
 };
 
@@ -88,11 +88,11 @@ export class RouteSegmentElevationChartComponent implements AfterViewInit, OnDes
     }
   }
 
-  private convertDistance(km: number): number {
+  private convertDistance(meters: number): number {
     if (this.distanceUnit === 'mi') {
-      return km * 1000 * metersToMiles;
+      return meters * metersToMiles;
     }
-    return km;
+    return meters / 1000;
   }
 
   private convertElevation(meters: number): number {

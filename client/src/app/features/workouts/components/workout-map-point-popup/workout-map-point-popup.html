@@ -1,6 +1,6 @@
 <ul class="list-unstyled mb-0">
   @if (data().time) {
-    <li><strong>Time</strong>: {{ data().time | formatDate }}</li>
+    <li><strong>Time</strong>: {{ data().time | formatDate }} {{ data().time | formatTime }}</li>
   }
 
   @if (data().distance !== null) {

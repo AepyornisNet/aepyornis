@@ -4523,7 +4523,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "distance": {
-                    "description": "in km",
+                    "description": "in meters",
                     "type": "array",
                     "items": {
                         "type": "number"

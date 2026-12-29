@@ -208,7 +208,7 @@ definitions:
   dto.MapDataDetailsResponse:
     properties:
       distance:
-        description: in km
+        description: in meters
         items:
           type: number
         type: array

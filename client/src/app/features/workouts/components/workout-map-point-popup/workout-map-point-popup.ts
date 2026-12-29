@@ -4,6 +4,7 @@ import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe'
 import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
 import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
 import { FormatDatePipe } from '../../../../core/pipes/format-date.pipe';
+import { FormatTimePipe } from '../../../../core/pipes/format-time.pipe';
 
 export type WorkoutMapPointPopupData = {
   time?: string;
@@ -27,7 +28,8 @@ export type WorkoutMapPointPopupData = {
     FormatDurationPipe,
     FormatDistancePipe,
     FormatElevationPipe,
-    FormatDatePipe
+    FormatDatePipe,
+    FormatTimePipe
   ],
   styles: [
     `

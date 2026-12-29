@@ -155,7 +155,7 @@ export type MapCenter = {
 export type MapDataDetails = {
   position: [number, number][]; // [[lat, lng], ...]
   time: string[];
-  distance: number[]; // in km
+  distance: number[]; // in meters
   duration: number[]; // in seconds
   speed: number[]; // in m/s
   slope: number[];
