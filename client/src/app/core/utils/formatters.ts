@@ -15,6 +15,13 @@ export function formatDate(value: string | Date | undefined | null): string {
   return date.toLocaleDateString();
 }
 
+export function formatTime(value: string | Date | undefined | null): string {
+  if (!value) {
+    return '';
+  }
+  return new Date(value).toTimeString().substring(0, 8);
+}
+
 export function convertDistance(meters: number | null | undefined, unit = 'km'): number | null {
   if (meters === undefined || meters === null || Number.isNaN(meters)) {
     return null;
