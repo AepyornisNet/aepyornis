@@ -9,7 +9,11 @@ describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideZonelessChangeDetection(), provideRouter(routes), provideTranslateService()],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter(routes),
+        provideTranslateService(),
+      ],
     }).compileComponents();
   });
 

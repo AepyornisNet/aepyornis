@@ -29,7 +29,7 @@ export type WorkoutMapPointPopupData = {
     FormatDistancePipe,
     FormatElevationPipe,
     FormatDatePipe,
-    FormatTimePipe
+    FormatTimePipe,
   ],
   styles: [
     `

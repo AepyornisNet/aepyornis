@@ -8,12 +8,8 @@ class FakeSwUpdate {
   public isEnabled = true;
   public readonly versionUpdates = new Subject<VersionEvent>();
   public readonly unrecoverable = new Subject<UnrecoverableStateEvent>();
-  public readonly checkForUpdate = jasmine
-    .createSpy('checkForUpdate')
-    .and.resolveTo(false);
-  public readonly activateUpdate = jasmine
-    .createSpy('activateUpdate')
-    .and.resolveTo(true);
+  public readonly checkForUpdate = jasmine.createSpy('checkForUpdate').and.resolveTo(false);
+  public readonly activateUpdate = jasmine.createSpy('activateUpdate').and.resolveTo(true);
 }
 
 describe('PwaUpdateService', () => {

@@ -34,24 +34,20 @@ export class PwaUpdateService {
       return;
     }
 
-    this.swUpdate.versionUpdates
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((event) => {
-        if (event.type === 'VERSION_READY') {
-          this.clearFeedbackTimer();
-          this.updateAvailable.set(true);
-          this.dismissed.set(false);
-          this.checkResult.set('update-available');
-        }
-      });
-
-    this.swUpdate.unrecoverable
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
+    this.swUpdate.versionUpdates.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
+      if (event.type === 'VERSION_READY') {
         this.clearFeedbackTimer();
-        this.unrecoverable.set(true);
+        this.updateAvailable.set(true);
         this.dismissed.set(false);
-      });
+        this.checkResult.set('update-available');
+      }
+    });
+
+    this.swUpdate.unrecoverable.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.clearFeedbackTimer();
+      this.unrecoverable.set(true);
+      this.dismissed.set(false);
+    });
   }
 
   public onServerVersion(versionSha: string): void {
