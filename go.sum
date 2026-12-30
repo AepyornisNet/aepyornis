@@ -59,8 +59,8 @@ github.com/client9/misspell v0.3.4/go.mod h1:qj6jICC3Q7zFZvVWo7KLAzC3yx5G7kyvSDk
 github.com/clipperhouse/uax29/v2 v2.2.0 h1:ChwIKnQN3kcZteTXMgb1wztSgaU+ZemkgWdohwgs8tY=
 github.com/clipperhouse/uax29/v2 v2.2.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
 github.com/cncf/udpa/go v0.0.0-20191209042840-269d4d468f6f/go.mod h1:M8M6+tZqaGXZJjfX53e64911xZQV5JYwmTeXPW+k8Sc=
-github.com/codingsince1985/geo-golang v1.9.0 h1:nY5ish5pJJXU033IkiF0yvpjM8mD/qcweizCDgDE6hk=
-github.com/codingsince1985/geo-golang v1.9.0/go.mod h1:SYo6Fv1HgVkst4eYim5aEhnVsRUTTK0ah4LN6l0l9rs=
+github.com/codingsince1985/geo-golang v1.10.0 h1:iuyzyDh4hLzq72/FvpGPtLQuzRUiqPfGxEZdtCZZ8yg=
+github.com/codingsince1985/geo-golang v1.10.0/go.mod h1:QK/zluxn5k2K6HfOyskHF/OquvT8bFRHzccIC0uUHI8=
 github.com/cpuguy83/go-md2man/v2 v2.0.6/go.mod h1:oOW0eioCTA6cOiMLiUPZOpcVxMig6NIQQ7OS05n1F4g=
 github.com/dadrus/httpsig v0.12.0 h1:XRTIjYgs8k2tkM+EAuH81w8ereSfdO9y13fBdL2q+Z4=
 github.com/dadrus/httpsig v0.12.0/go.mod h1:ROHcLJOc1aYyQEF7/kkxHvSEAFmrDwOuaOTOHzpy+LA=
