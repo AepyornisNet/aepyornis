@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  model,
+  output,
+  signal,
+} from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { AppIcon } from '../app-icon/app-icon';
 
@@ -66,6 +74,16 @@ export class FileUploadList {
   public readonly namePlaceholder = input<string | null>(null);
 
   /**
+   * Optional index of the currently active/previewed item.
+   */
+  public readonly selectedIndex = model<number | null>(null);
+
+  /**
+   * Emitted when a file item row is clicked.
+   */
+  public readonly itemSelected = output<number>();
+
+  /**
    * Emitted whenever the list of items or their names change.
    */
   public readonly filesChanged = output<UploadFileItem[]>();
@@ -74,6 +92,8 @@ export class FileUploadList {
    * Emitted when a file item is removed.
    */
   public readonly fileRemoved = output<{ item: UploadFileItem; index: number }>();
+
+  public readonly isDragOver = signal(false);
 
   public readonly effectivePlaceholder = computed(() => {
     const custom = this.namePlaceholder();
@@ -90,7 +110,49 @@ export class FileUploadList {
       return;
     }
 
-    const newFiles = Array.from(inputEl.files);
+    this.addFiles(Array.from(inputEl.files));
+
+    // Reset file input value so re-selecting same file works
+    inputEl.value = '';
+  }
+
+  public onDragOver(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!this.disabled()) {
+      this.isDragOver.set(true);
+    }
+  }
+
+  public onDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isDragOver.set(false);
+  }
+
+  public onDrop(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.isDragOver.set(false);
+
+    if (this.disabled()) {
+      return;
+    }
+
+    const droppedFiles = event.dataTransfer?.files;
+    if (!droppedFiles || droppedFiles.length === 0) {
+      return;
+    }
+
+    this.addFiles(Array.from(droppedFiles));
+  }
+
+  public selectItem(index: number): void {
+    this.selectedIndex.set(index);
+    this.itemSelected.emit(index);
+  }
+
+  private addFiles(newFiles: File[]): void {
     const newItems: UploadFileItem[] = newFiles.map((file) => {
       let defaultName = '';
       if (!this.optionalName()) {
@@ -99,12 +161,14 @@ export class FileUploadList {
       return { file, name: defaultName };
     });
 
-    const updated = this.multiple() ? [...this.items(), ...newItems] : newItems;
+    const updated = this.multiple() ? [...this.items(), ...newItems] : newItems.slice(0, 1);
     this.items.set(updated);
+    if (updated.length > 0 && newItems.length > 0) {
+      const nextIndex = this.multiple() ? updated.length - newItems.length : 0;
+      this.selectedIndex.set(nextIndex);
+      this.itemSelected.emit(nextIndex);
+    }
     this.filesChanged.emit(updated);
-
-    // Reset file input value so re-selecting same file works
-    inputEl.value = '';
   }
 
   public updateItemName(index: number, name: string): void {

@@ -1,0 +1,106 @@
+:host {
+  display: block;
+}
+
+.preview-panel {
+  position: sticky;
+  top: 1.25rem;
+  overflow: hidden;
+}
+
+.preview-map-wrap {
+  height: 360px;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  border: 1px solid var(--bs-border-color);
+
+  mgl-map {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.preview-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 280px;
+  padding: 1.5rem;
+  border-radius: 0.75rem;
+  border: 1px dashed var(--bs-border-color);
+  background-color: var(--bs-tertiary-bg);
+}
+
+.preview-state-compact {
+  min-height: 140px;
+}
+
+.preview-state-error {
+  border-color: rgba(var(--bs-danger-rgb), 0.4);
+  background-color: rgba(var(--bs-danger-rgb), 0.05);
+}
+
+.preview-track-list {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+
+.preview-track-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+  max-width: 240px;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--bs-border-color);
+  background-color: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+
+  &.is-duplicate {
+    border-color: rgba(var(--bs-warning-rgb), 0.6);
+  }
+
+  &.active {
+    border-color: var(--bs-primary);
+    background-color: rgba(var(--bs-primary-rgb), 0.1);
+    color: var(--bs-primary);
+  }
+}
+
+.preview-secondary-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  padding: 0.7rem 1.35rem;
+  border-top: 1px solid var(--app-divider, var(--bs-border-color-translucent));
+  background: var(--bs-body-bg);
+  font-size: 0.82rem;
+}
+
+.preview-secondary-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+@media (max-width: 1199.98px) {
+  .preview-panel {
+    position: static;
+  }
+
+  .preview-map-wrap {
+    height: 300px;
+  }
+}
