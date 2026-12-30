@@ -28,9 +28,6 @@ github.com/aymerick/douceur/parser
 # github.com/biter777/countries v1.7.5
 ## explicit; go 1.13
 github.com/biter777/countries
-# github.com/cat-dealer/go-rand/v2 v2.0.0
-## explicit; go 1.14
-github.com/cat-dealer/go-rand/v2
 # github.com/cespare/xxhash/v2 v2.3.0
 ## explicit; go 1.11
 github.com/cespare/xxhash/v2
@@ -350,7 +347,7 @@ github.com/skratchdot/open-golang/open
 github.com/spf13/afero
 github.com/spf13/afero/internal/common
 github.com/spf13/afero/mem
-# github.com/spf13/cast v1.10.0
+# github.com/spf13/cast v1.11.0
 ## explicit; go 1.21.0
 github.com/spf13/cast
 github.com/spf13/cast/internal
