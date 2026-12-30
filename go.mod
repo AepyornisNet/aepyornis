@@ -11,7 +11,6 @@ require (
 	github.com/anyappinc/fitbit v0.0.3
 	github.com/aquasecurity/table v1.11.0
 	github.com/biter777/countries v1.7.5
-	github.com/cat-dealer/go-rand/v2 v2.0.0
 	github.com/codingsince1985/geo-golang v1.9.0
 	github.com/dadrus/httpsig v0.12.0
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
@@ -35,7 +34,7 @@ require (
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/muktihari/fit v0.28.8
 	github.com/nikoksr/notify v1.6.0
-	github.com/paulmach/orb v0.14.0
+	github.com/paulmach/orb v0.15.0
 	github.com/peterldowns/pgtestdb v0.1.1
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/ringsaturn/tzf v1.2.1
