@@ -55,7 +55,7 @@
     "bootstrap": "^5.3.9",
     "chart.js": "^4.6.3",
     "chartjs-adapter-date-fns": "^3.0.0",
-    "chartjs-plugin-zoom": "^2.2.0",
+    "chartjs-plugin-zoom": "^3.0.2",
     "date-fns": "^4.4.0",
     "maplibre-gl": "^6.23.0",
     "maplibre-theme": "^1.0.0",
