@@ -1,10 +1,10 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { TranslateLoader } from '@ngx-translate/core';
 import { mergeMap, Observable } from 'rxjs';
 import PO from 'pofile';
 
-@Injectable({ providedIn: 'root' })
+@Service()
 export class PoTranslateLoader implements TranslateLoader {
   private http = inject(HttpClient);
 

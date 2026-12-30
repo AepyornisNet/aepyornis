@@ -58,15 +58,15 @@
           @for (cr of records(); track $index; let idx = $index) {
             <tr>
               <td class="fw-semibold">#{{ rankNumber(idx) }}</td>
-              <td class="fw-semibold">{{ formatElevation(cr.elevation_gain) }}</td>
-              <td>{{ formatDistance(cr.distance) }}</td>
+              <td class="fw-semibold">{{ cr.elevation_gain | formatElevation }}</td>
+              <td>{{ cr.distance | formatDistance }}</td>
               <td>{{ formatSlope(cr.average_slope) }}</td>
               <td class="text-end">
                 <a
                   class="text-decoration-none fw-semibold"
                   [routerLink]="['/workouts', cr.workout_id]"
                 >
-                  {{ formatDate(cr.date) }}
+                  {{ cr.date | formatDate }}
                 </a>
               </td>
             </tr>

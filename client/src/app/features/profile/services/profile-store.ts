@@ -1,4 +1,4 @@
-import { effect, inject, Injectable, signal } from '@angular/core';
+import { effect, inject, Service, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { form, maxLength, minLength, required, validate } from '@angular/forms/signals';
 import { ProfileApi } from '../../../core/services/api';
@@ -20,7 +20,7 @@ import { ThemeService } from '../../../core/services/theme';
 import { extractApiError } from '../../../core/utils/api-error';
 import { createTimedMessage } from '../../../core/utils/feedback';
 
-@Injectable()
+@Service({ autoProvided: false })
 export class ProfileStore {
   private api = inject(ProfileApi);
   public readonly appConfig = inject(AppConfig);

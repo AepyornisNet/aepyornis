@@ -14,6 +14,7 @@ import { WorkoutBreakdown } from '../../../../core/types/workout';
 import { User } from '../../../../core/services/user';
 import { WorkoutDetailCoordinatorService } from '../../services/workout-detail-coordinator.service';
 import { WorkoutDetailDataService } from '../../services/workout-detail-data.service';
+import { FormatCadencePipe } from '../../../../core/pipes/format-cadence.pipe';
 import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
 import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe';
 import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
@@ -24,6 +25,7 @@ import { getSpeedLabel } from '../../../../core/i18n/statistics-labels';
   selector: 'app-workout-breakdown',
   imports: [
     TranslatePipe,
+    FormatCadencePipe,
     FormatDistancePipe,
     FormatDurationPipe,
     FormatElevationPipe,
@@ -53,16 +55,6 @@ export class WorkoutBreakdownComponent {
   public readonly distanceUnit = computed<string>(() => {
     const info = this.userService.getUserInfo()();
     return info?.profile?.profile?.preferred_units?.distance ?? 'km';
-  });
-
-  public readonly speedUnit = computed<string>(() => {
-    const info = this.userService.getUserInfo()();
-    return info?.profile?.profile?.preferred_units?.speed ?? 'km/h';
-  });
-
-  public readonly elevationUnit = computed<string>(() => {
-    const info = this.userService.getUserInfo()();
-    return info?.profile?.profile?.preferred_units?.elevation ?? 'm';
   });
 
   public selectedIntervalIndex: number | null = null;

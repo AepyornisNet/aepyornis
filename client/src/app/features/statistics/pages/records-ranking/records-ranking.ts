@@ -16,19 +16,25 @@ import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { Pagination } from '../../../../core/components/pagination/pagination';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { getSportLabel } from '../../../../core/i18n/sport-labels';
-import {
-  formatCompactDuration,
-  formatDate,
-  formatDistance,
-  formatElevation,
-  formatSpeed,
-} from '../../../../core/utils/formatters';
+import { formatCompactDuration } from '../../../../core/utils/formatters';
+import { FormatDatePipe } from '../../../../core/pipes/format-date.pipe';
+import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
+import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
 import { computeVisiblePages } from '../../../../core/utils/pagination';
 
 @Component({
   selector: 'app-records-ranking',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, AppIcon, Pagination, TranslatePipe],
+  imports: [
+    DecimalPipe,
+    RouterLink,
+    AppIcon,
+    Pagination,
+    TranslatePipe,
+    FormatDatePipe,
+    FormatDistancePipe,
+    FormatSpeedPipe,
+  ],
   templateUrl: './records-ranking.html',
   styleUrl: './records-ranking.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -149,23 +155,7 @@ export class RecordsRankingPage implements OnInit {
     await this.loadData(page);
   }
 
-  public formatDistance(meters: number | undefined): string {
-    return formatDistance(meters, this.preferredUnits()?.distance ?? 'km');
-  }
-
-  public formatElevation(meters: number | undefined): string {
-    return formatElevation(meters, this.preferredUnits()?.elevation ?? 'm', '—');
-  }
-
-  public formatSpeed(metersPerSecond: number | undefined): string {
-    return formatSpeed(metersPerSecond, this.preferredUnits()?.speed ?? 'km/h', undefined, '—');
-  }
-
   public formatDuration(seconds: number | undefined): string {
     return formatCompactDuration(seconds, { showSecondsWhenShort: true });
-  }
-
-  public formatDate(date: string | undefined): string {
-    return formatDate(date);
   }
 }

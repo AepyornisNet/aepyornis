@@ -69,19 +69,19 @@
               @if (isPowerRanking()) {
                 <td class="fw-semibold">{{ rec.average_power | number: '1.0-0' }} W</td>
                 <td>{{ formatDuration(rec.duration_seconds) }}</td>
-                <td>{{ formatDistance(rec.distance) }}</td>
-                <td>{{ formatSpeed(rec.average_speed) }}</td>
+                <td>{{ rec.distance | formatDistance }}</td>
+                <td>{{ rec.average_speed | formatSpeed: workoutType }}</td>
               } @else {
-                <td>{{ formatDistance(rec.distance) }}</td>
+                <td>{{ rec.distance | formatDistance }}</td>
                 <td>{{ formatDuration(rec.duration_seconds) }}</td>
-                <td>{{ formatSpeed(rec.average_speed) }}</td>
+                <td>{{ rec.average_speed | formatSpeed: workoutType }}</td>
               }
               <td class="text-end">
                 <a
                   class="text-decoration-none fw-semibold"
                   [routerLink]="['/workouts', rec.workout_id]"
                 >
-                  {{ formatDate(rec.date) }}
+                  {{ rec.date | formatDate }}
                 </a>
               </td>
             </tr>

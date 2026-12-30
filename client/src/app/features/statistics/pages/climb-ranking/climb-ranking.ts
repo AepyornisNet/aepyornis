@@ -16,18 +16,24 @@ import { Api } from '../../../../core/services/api';
 import { UserPreferredUnits } from '../../../../core/types/user';
 import { ClimbRecordEntry } from '../../../../core/types/workout';
 import { getSportLabel } from '../../../../core/i18n/sport-labels';
-import {
-  formatDate,
-  formatDistance,
-  formatElevation,
-  formatSlope,
-} from '../../../../core/utils/formatters';
+import { formatSlope } from '../../../../core/utils/formatters';
+import { FormatDatePipe } from '../../../../core/pipes/format-date.pipe';
+import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
+import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
 import { computeVisiblePages } from '../../../../core/utils/pagination';
 
 @Component({
   selector: 'app-climb-ranking',
   standalone: true,
-  imports: [RouterLink, AppIcon, Pagination, TranslatePipe],
+  imports: [
+    RouterLink,
+    AppIcon,
+    Pagination,
+    TranslatePipe,
+    FormatDatePipe,
+    FormatDistancePipe,
+    FormatElevationPipe,
+  ],
   templateUrl: './climb-ranking.html',
   styleUrl: './climb-ranking.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -132,19 +138,7 @@ export class ClimbRankingPage implements OnInit {
     await this.loadData(page);
   }
 
-  public formatElevation(meters?: number | null): string {
-    return formatElevation(meters, this.preferredUnits()?.elevation ?? 'm', '—');
-  }
-
-  public formatDistance(meters?: number | null): string {
-    return formatDistance(meters, this.preferredUnits()?.distance ?? 'km');
-  }
-
   public formatSlope(slope?: number | null): string {
     return formatSlope(slope);
-  }
-
-  public formatDate(date: string | undefined): string {
-    return formatDate(date);
   }
 }

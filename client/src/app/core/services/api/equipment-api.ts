@@ -1,13 +1,11 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { APIResponse, PaginatedAPIResponse, PaginationParams } from '../../types/api-response';
 import { Equipment } from '../../types/equipment';
 import { API_BASE_URL, buildHttpParams } from './api-http';
 
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class EquipmentApi {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = API_BASE_URL;

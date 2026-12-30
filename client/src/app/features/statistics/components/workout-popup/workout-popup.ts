@@ -3,6 +3,10 @@ import { WorkoutPopupData } from '../../../../core/types/statistics';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
 import { RouterLink } from '@angular/router';
 import { User } from '../../../../core/services/user';
+import { FormatDatePipe } from '../../../../core/pipes/format-date.pipe';
+import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
+import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe';
+import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
 
 /**
  * WorkoutPopup Component
@@ -12,7 +16,14 @@ import { User } from '../../../../core/services/user';
  */
 @Component({
   selector: 'app-workout-popup',
-  imports: [AppIcon, RouterLink],
+  imports: [
+    AppIcon,
+    RouterLink,
+    FormatDatePipe,
+    FormatDistancePipe,
+    FormatDurationPipe,
+    FormatSpeedPipe,
+  ],
   templateUrl: './workout-popup.html',
   styles: [
     `
@@ -46,49 +57,6 @@ export class WorkoutPopup {
   });
 
   /**
-   * Format duration in seconds to human-readable format (Xh Ym Zs)
-   */
-  public readonly formatDuration = computed(() => {
-    const seconds = this.data().total_duration;
-    if (seconds === undefined || seconds === null) {
-      return '';
-    }
-
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    const secs = Math.floor(seconds % 60);
-
-    if (hours > 0) {
-      return `${hours}h ${minutes}m ${secs}s`;
-    } else if (minutes > 0) {
-      return `${minutes}m ${secs}s`;
-    } else {
-      return `${secs}s`;
-    }
-  });
-
-  /**
-   * Format distance in meters to km or mi
-   */
-  public readonly formatDistance = computed(() => {
-    const meters = this.data().total_distance;
-    if (meters === undefined || meters === null) {
-      return '';
-    }
-
-    const unit = this.distanceUnit();
-    if (unit === 'mi') {
-      // Convert meters to miles
-      const miles = meters * 0.000621371;
-      return miles.toFixed(2);
-    } else {
-      // Convert meters to kilometers
-      const km = meters / 1000;
-      return km.toFixed(2);
-    }
-  });
-
-  /**
    * Format weight in kg to kg or lbs
    */
   public readonly formatWeight = computed(() => {
@@ -108,47 +76,10 @@ export class WorkoutPopup {
   });
 
   /**
-   * Format speed in m/s to km/h or mph
-   */
-  public readonly formatSpeed = computed(() => {
-    const mps = this.data().average_speed;
-    if (mps === undefined || mps === null) {
-      return '';
-    }
-
-    const unit = this.speedUnit();
-    if (unit === 'mph') {
-      // Convert m/s to mph
-      const mph = mps * 2.23694;
-      return mph.toFixed(1);
-    } else {
-      // Convert m/s to km/h
-      const kmh = mps * 3.6;
-      return kmh.toFixed(1);
-    }
-  });
-
-  /**
-   * Get distance unit from user profile
-   */
-  public readonly distanceUnit = computed(() => {
-    const userInfo = this.userService.getUserInfo()();
-    return userInfo?.profile?.profile?.preferred_units?.distance || 'km';
-  });
-
-  /**
    * Get weight unit from user profile
    */
   public readonly weightUnit = computed(() => {
     const userInfo = this.userService.getUserInfo()();
     return userInfo?.profile?.profile?.preferred_units?.weight || 'kg';
-  });
-
-  /**
-   * Get speed unit from user profile
-   */
-  public readonly speedUnit = computed(() => {
-    const userInfo = this.userService.getUserInfo()();
-    return userInfo?.profile?.profile?.preferred_units?.speed || 'km/h';
   });
 }

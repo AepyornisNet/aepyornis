@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Service, signal } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { Api } from '../../../core/services/api';
@@ -13,9 +13,7 @@ import { Like } from '../../../core/types/like';
 /**
  * Service responsible for managing workout data and providing common formatting utilities.
  */
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class WorkoutDetailDataService {
   private api = inject(Api);
   private translate = inject(TranslateService);

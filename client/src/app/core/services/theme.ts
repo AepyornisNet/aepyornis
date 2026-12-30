@@ -1,11 +1,9 @@
-import { Injectable, signal } from '@angular/core';
+import { Service, signal } from '@angular/core';
 
 export type ThemeOption = 'light' | 'dark' | 'browser';
 export const OPENFREEMAP_STYLE_BASE_URL = 'https://tiles.openfreemap.org/styles';
 
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class ThemeService {
   private readonly currentThemeSetting = signal<ThemeOption>('browser');
   private readonly activeTheme = signal<'light' | 'dark'>('light');

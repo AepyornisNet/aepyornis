@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { APIResponse, PaginatedAPIResponse, PaginationParams } from '../../types/api-response';
@@ -55,9 +55,7 @@ export type WorkoutUpdatePayload = {
   equipment_ids?: number[];
 };
 
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class WorkoutsApi {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = API_BASE_URL;

@@ -1,4 +1,4 @@
-import { inject, Injectable, Injector, signal } from '@angular/core';
+import { inject, Injector, Service, signal } from '@angular/core';
 import { Api } from './api';
 import { UserProfile } from '../../core/types/user';
 import { catchError, map, Observable, of, take, tap } from 'rxjs';
@@ -13,9 +13,7 @@ export type UserInfo = {
   profile?: UserProfile;
 };
 
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class User {
   private api = inject(Api);
   private injector = inject(Injector);

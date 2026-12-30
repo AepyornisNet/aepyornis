@@ -1,6 +1,7 @@
 import {
   convertDistance,
   convertElevation,
+  formatCadence,
   formatCompactDuration,
   formatDate,
   formatDistance,
@@ -9,6 +10,7 @@ import {
   formatSlope,
   formatSpeed,
   formatWeight,
+  getCadenceUnit,
 } from './formatters';
 
 describe('formatters', () => {
@@ -81,6 +83,23 @@ describe('formatters', () => {
       expect(formatWeight(null)).toBe('—');
       expect(formatSlope(0.075)).toBe('7.5%');
       expect(formatSlope(undefined)).toBe('—');
+    });
+  });
+
+  describe('cadence formatting', () => {
+    it('uses rpm for cycling sports and spm for running and others', () => {
+      expect(getCadenceUnit('cycling')).toBe('rpm');
+      expect(getCadenceUnit('e_biking')).toBe('rpm');
+      expect(getCadenceUnit('running')).toBe('spm');
+      expect(getCadenceUnit('walking')).toBe('spm');
+      expect(getCadenceUnit(undefined)).toBe('spm');
+    });
+
+    it('formats cadence values with appropriate units', () => {
+      expect(formatCadence(90.4, 'cycling')).toBe('90 rpm');
+      expect(formatCadence(178.6, 'running')).toBe('179 spm');
+      expect(formatCadence(null, 'running')).toBe('-');
+      expect(formatCadence(undefined, 'cycling', '—')).toBe('—');
     });
   });
 });

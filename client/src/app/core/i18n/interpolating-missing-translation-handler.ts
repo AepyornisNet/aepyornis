@@ -1,9 +1,7 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 import { MissingTranslationHandler, MissingTranslationHandlerParams } from '@ngx-translate/core';
 
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class InterpolatingMissingTranslationHandler implements MissingTranslationHandler {
   private readonly templateMatcher = /{{\s?([^{}\s]*)\s?}}/g;
 
