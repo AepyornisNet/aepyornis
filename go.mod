@@ -1,6 +1,6 @@
 module github.com/AepyornisNet/aepyornis
 
-go 1.26.9
+go 1.27.5
 
 replace github.com/anyappinc/fitbit v0.0.3 => github.com/jovandeginste/fitbit v0.0.4-0.20250213164811-b0b3b27c3a84
 
