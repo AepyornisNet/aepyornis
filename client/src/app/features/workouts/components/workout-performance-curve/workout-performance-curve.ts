@@ -25,6 +25,7 @@ import {
   Tooltip,
 } from 'chart.js';
 import { MapDataDetails } from '../../../../core/types/workout';
+import { formatCompactDuration } from '../../../../core/utils/formatters';
 import { DEFAULT_POWER_COLOR } from '../zone-colors';
 
 Chart.register(
@@ -263,20 +264,7 @@ export class WorkoutPerformanceCurveComponent implements AfterViewInit, OnDestro
   }
 
   private formatDuration(seconds: number): string {
-    const rounded = Math.max(1, Math.round(seconds));
-    const hours = Math.floor(rounded / 3600);
-    const minutes = Math.floor((rounded % 3600) / 60);
-    const secs = rounded % 60;
-
-    if (hours > 0) {
-      return `${hours}h ${minutes}m`;
-    }
-
-    if (minutes > 0) {
-      return `${minutes}m ${secs}s`;
-    }
-
-    return `${secs}s`;
+    return formatCompactDuration(Math.max(1, Math.round(seconds)), { showSecondsWhenShort: true });
   }
 
   private chartOptions(): ChartOptions<'line'> {

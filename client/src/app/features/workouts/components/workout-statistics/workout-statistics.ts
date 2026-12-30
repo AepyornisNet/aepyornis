@@ -23,6 +23,7 @@ import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe'
 import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
 import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
 import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
+import { getCadenceUnit } from '../../../../core/utils/formatters';
 
 type NumericRangeStatKey = {
   [K in keyof WorkoutRangeStats]: WorkoutRangeStats[K] extends number | undefined ? K : never;
@@ -56,7 +57,7 @@ const RANGE_CONFIGS: RangeStatConfig[] = [
   {
     key: 'cadence',
     labelKey: _('Cadence'),
-    unit: 'rpm',
+    unit: 'cadence',
     decimals: 0,
     averageField: 'average_cadence',
     minField: 'min_cadence',
@@ -175,7 +176,7 @@ export class WorkoutStatisticsComponent {
     }
 
     RANGE_CONFIGS.forEach((config) => {
-      const rangeCard = this.buildRangeCard(stats, config, availableMetrics);
+      const rangeCard = this.buildRangeCard(stats, config, availableMetrics, workout.type);
       if (rangeCard) {
         cards.push(rangeCard);
       }
@@ -341,7 +342,7 @@ export class WorkoutStatisticsComponent {
     if (stats.max_speed) {
       rows.push({
         labelKey: _('Maximum'),
-        value: this.formatSpeedPipe.transform(stats.max_speed),
+        value: this.formatSpeedPipe.transform(stats.max_speed, workoutType),
       });
     }
 
@@ -395,11 +396,13 @@ export class WorkoutStatisticsComponent {
     stats: WorkoutRangeStats,
     config: RangeStatConfig,
     availableMetrics: string[],
+    workoutType?: string,
   ): WorkoutStatCard | null {
     if (config.metricKey && !availableMetrics.includes(config.metricKey)) {
       return null;
     }
 
+    const unit = config.unit === 'cadence' ? getCadenceUnit(workoutType) : config.unit;
     const rows: WorkoutStatRow[] = [];
     const average = this.resolveValue(stats, config.averageField, config.ignoreZero !== false);
     const moving = this.resolveValue(stats, config.movingField, config.ignoreZero !== false);
@@ -409,28 +412,28 @@ export class WorkoutStatisticsComponent {
     if (average !== undefined) {
       rows.push({
         labelKey: _('Average'),
-        value: this.formatRangeValue(average, config.unit, config.decimals),
+        value: this.formatRangeValue(average, unit, config.decimals),
       });
     }
 
     if (moving !== undefined && config.movingField) {
       rows.push({
         labelKey: _('Average (no pause)'),
-        value: this.formatRangeValue(moving, config.unit, config.decimals),
+        value: this.formatRangeValue(moving, unit, config.decimals),
       });
     }
 
     if (min !== undefined) {
       rows.push({
         labelKey: _('Minimum'),
-        value: this.formatRangeValue(min, config.unit, config.decimals),
+        value: this.formatRangeValue(min, unit, config.decimals),
       });
     }
 
     if (max !== undefined) {
       rows.push({
         labelKey: _('Maximum'),
-        value: this.formatRangeValue(max, config.unit, config.decimals),
+        value: this.formatRangeValue(max, unit, config.decimals),
       });
     }
 

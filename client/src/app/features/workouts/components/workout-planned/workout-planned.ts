@@ -9,6 +9,7 @@ import { WorkoutDetailCoordinatorService } from '../../services/workout-detail-c
 import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
 import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe';
 import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
+import { getCadenceUnit } from '../../../../core/utils/formatters';
 
 @Component({
   selector: 'app-workout-planned',
@@ -243,8 +244,14 @@ export class WorkoutPlannedComponent {
     if (unit === 'percent_max_hr') {
       return '% HR';
     }
-    if (unit === 'rpm' || type === 'cadence') {
+    if (unit === 'rpm') {
       return 'rpm';
+    }
+    if (unit === 'spm') {
+      return 'spm';
+    }
+    if (type === 'cadence') {
+      return getCadenceUnit(this.workoutType());
     }
     return unit ?? '';
   }

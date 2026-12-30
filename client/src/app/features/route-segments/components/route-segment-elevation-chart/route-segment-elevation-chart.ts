@@ -23,7 +23,8 @@ import {
   Tooltip,
 } from 'chart.js';
 import { User } from '../../../../core/services/user';
-import { metersToMiles } from '../../../../core/config/units';
+import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
+import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
 
 Chart.register(
   CategoryScale,
@@ -49,6 +50,8 @@ export type ElevationPoint = {
 export class RouteSegmentElevationChartComponent implements AfterViewInit, OnDestroy {
   private readonly chartCanvas = viewChild<ElementRef<HTMLCanvasElement>>('chartCanvas');
   private readonly user = inject(User);
+  private readonly formatDistancePipe = inject(FormatDistancePipe);
+  private readonly formatElevationPipe = inject(FormatElevationPipe);
 
   public readonly points = input<ElevationPoint[]>([]);
   public readonly selection = input<{ startIndex: number; endIndex: number } | null>(null);
@@ -89,17 +92,11 @@ export class RouteSegmentElevationChartComponent implements AfterViewInit, OnDes
   }
 
   private convertDistance(meters: number): number {
-    if (this.distanceUnit === 'mi') {
-      return meters * metersToMiles;
-    }
-    return meters / 1000;
+    return this.formatDistancePipe.convert(meters) ?? 0;
   }
 
   private convertElevation(meters: number): number {
-    if (this.elevationUnit === 'ft') {
-      return meters * 3.28084;
-    }
-    return meters;
+    return this.formatElevationPipe.convert(meters);
   }
 
   private calculateBounds(

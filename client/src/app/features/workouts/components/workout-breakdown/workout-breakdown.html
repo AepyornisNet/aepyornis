@@ -109,7 +109,7 @@
                 @if (hasExtraMetric('cadence')) {
                   <td class="text-end font-monospace d-none d-xl-table-cell">
                     @if (item.average_cadence) {
-                      {{ item.average_cadence.toFixed(0) }}
+                      {{ item.average_cadence | formatCadence: workout.type }}
                     } @else {
                       -
                     }

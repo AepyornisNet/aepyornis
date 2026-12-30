@@ -35,6 +35,7 @@ import {
   convertDistance,
   convertElevation,
   convertSpeed,
+  formatCadence,
   formatCompactDuration,
 } from '../../../../core/utils/formatters';
 
@@ -372,7 +373,7 @@ export class StatisticChartComponent implements AfterViewInit, OnDestroy {
       case 'watts':
         return `${Math.round(value)} W`;
       case 'cadence':
-        return `${Math.round(value)} spm`;
+        return formatCadence(value, this.type());
       case 'weight':
         return `${value.toFixed(1)} ${units?.weight ?? 'kg'}`;
       default:

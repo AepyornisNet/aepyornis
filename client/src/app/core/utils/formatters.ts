@@ -182,3 +182,23 @@ export function formatSlope(slope: number | undefined | null, emptyPlaceholder =
   }
   return `${(slope * 100).toFixed(1)}%`;
 }
+
+const RPM_CADENCE_WORKOUT_TYPES = new Set(['cycling', 'e_biking', 'grinding']);
+
+export function getCadenceUnit(workoutType?: string | null): string {
+  if (workoutType && RPM_CADENCE_WORKOUT_TYPES.has(workoutType)) {
+    return 'rpm';
+  }
+  return 'spm';
+}
+
+export function formatCadence(
+  value: number | null | undefined,
+  workoutType?: string | null,
+  emptyPlaceholder = '-',
+): string {
+  if (value === undefined || value === null || Number.isNaN(value)) {
+    return emptyPlaceholder;
+  }
+  return `${Math.round(value)} ${getCadenceUnit(workoutType)}`;
+}

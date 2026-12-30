@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { MapDataDetails } from '../../../core/types/workout';
+import { formatSpeed } from '../../../core/utils/formatters';
 
 /**
  * Data structure for a calculated interval.
@@ -192,11 +193,7 @@ export class WorkoutDetailIntervalService {
       return '-';
     }
 
-    const paceSecondsPerKm = 1000 / speedMps;
-    const minutes = Math.floor(paceSecondsPerKm / 60);
-    const seconds = Math.round(paceSecondsPerKm % 60);
-
-    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+    return formatSpeed(speedMps, 'km/h', 'running', '-').replace(' /km', '');
   }
 
   /**

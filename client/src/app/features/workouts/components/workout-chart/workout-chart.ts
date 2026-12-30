@@ -41,8 +41,11 @@ import { FTP_ZONE_COLORS, HR_ZONE_COLORS } from '../zone-colors';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { getMetricDef } from '../../../../core/config/metrics';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
-import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
+import { FormatCadencePipe } from '../../../../core/pipes/format-cadence.pipe';
+import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
 import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
+import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
+import { FormatTimePipe } from '../../../../core/pipes/format-time.pipe';
 import {
   createPlannedTargetBandPlugin,
   hasMeaningfulSeries,
@@ -124,8 +127,11 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
   }
 
   private translate = inject(TranslateService);
-  private formatSpeedPipe = inject(FormatSpeedPipe);
+  private formatCadencePipe = inject(FormatCadencePipe);
+  private formatDistancePipe = inject(FormatDistancePipe);
   private formatElevationPipe = inject(FormatElevationPipe);
+  private formatSpeedPipe = inject(FormatSpeedPipe);
+  private formatTimePipe = inject(FormatTimePipe);
   private coordinatorService = inject(WorkoutDetailCoordinatorService);
   private userService = inject(User);
   private chart?: Chart;
@@ -592,11 +598,11 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
           ticks: {
             callback: (val: string | number): string => {
               if (this.viewMode() === 'distance') {
-                const numVal = val as number;
-                const km = numVal / 1000;
-                return `${km % 1 ? km.toFixed(1) : km} km`;
+                return this.formatDistancePipe.transform(val as number);
               }
-              return new Date(val as number).toTimeString().substr(0, 5);
+              return this.formatTimePipe
+                .transform(new Date(val as number).toISOString())
+                .slice(0, 5);
             },
           },
         },
@@ -633,9 +639,9 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
               }
               const x = items[0].parsed.x as number;
               if (this.viewMode() === 'distance') {
-                return `${(x / 1000).toFixed(2)} km`;
+                return this.formatDistancePipe.transform(x);
               }
-              return new Date(x).toTimeString().substr(0, 5);
+              return this.formatTimePipe.transform(new Date(x).toISOString()).slice(0, 5);
             },
             label: (tooltipItem: unknown): string => {
               type TooltipItem = {
@@ -730,8 +736,8 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
         yaxis: {},
       },
       cadence: {
-        formatter: (val: number) => `${val ?? '-'}`,
-        labelFormatter: (val: number) => `${val}`,
+        formatter: (val: number) => `${this.formatCadencePipe.transform(val, workout?.type)}`,
+        labelFormatter: (val: number) => `${this.formatCadencePipe.transform(val, workout?.type)}`,
         formatterYaxis: true,
         hiddenByDefault: true,
         yaxis: { min: 0 },
