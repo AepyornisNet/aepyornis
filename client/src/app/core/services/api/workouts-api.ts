@@ -11,6 +11,7 @@ import {
   WorkoutBreakdown,
   WorkoutDetail,
   WorkoutListParams,
+  WorkoutPreview,
   WorkoutRangeStats,
   WorkoutReply,
 } from '../../types/workout';
@@ -127,6 +128,13 @@ export class WorkoutsApi {
 
   public createWorkoutFromFile(formData: FormData): Observable<APIResponse<Workout[]>> {
     return this.http.post<APIResponse<Workout[]>>(`${this.baseUrl}/workouts`, formData);
+  }
+
+  public previewWorkoutFiles(formData: FormData): Observable<APIResponse<WorkoutPreview[]>> {
+    return this.http.post<APIResponse<WorkoutPreview[]>>(
+      `${this.baseUrl}/workouts/preview`,
+      formData,
+    );
   }
 
   public createWorkoutManual(

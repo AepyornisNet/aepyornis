@@ -55,6 +55,7 @@ type Workout interface {
 	GetByPublicUUIDForRead(ctx context.Context, publicUUID uuid.UUID, withRouteSegmentMatches bool) (*model.Workout, error)
 	GetDetailsByID(ctx context.Context, id uint64) (*model.Workout, error)
 	GetByRemoteAPStatusID(ctx context.Context, apStatusID uint64) (*model.Workout, error)
+	GetByProfileAndDate(ctx context.Context, profileID uint64, date time.Time) (*model.Workout, error)
 	DeleteRemoteByAPStatusID(ctx context.Context, apStatusID uint64) error
 	ListByIDsForProfile(ctx context.Context, profileID uint64, ids []uint64, withFile bool) ([]*model.Workout, error)
 	ListCalendar(ctx context.Context, targetProfileID, viewerProfileID uint64, viewerIsAdmin bool, start, end time.Time) ([]*model.Workout, error)
@@ -222,6 +223,20 @@ func (r *workoutRepository) GetByRemoteAPStatusID(ctx context.Context, apStatusI
 	w := mapWorkoutFromSQLC(row)
 	r.hydrateWorkoutDetails(ctx, w, false, false)
 	return w, nil
+}
+
+func (r *workoutRepository) GetByProfileAndDate(ctx context.Context, profileID uint64, date time.Time) (*model.Workout, error) {
+	if profileID == 0 || date.IsZero() {
+		return nil, ErrInvalidInput
+	}
+	row, err := r.queries.GetWorkoutByProfileAndDate(ctx, sqlc.GetWorkoutByProfileAndDateParams{
+		ProfileID: uint64ToInt64(profileID),
+		Date:      date,
+	})
+	if err != nil {
+		return nil, mapDBError(err)
+	}
+	return mapWorkoutFromSQLC(row), nil
 }
 
 func (r *workoutRepository) DeleteRemoteByAPStatusID(ctx context.Context, apStatusID uint64) error {

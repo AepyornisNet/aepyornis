@@ -46,6 +46,7 @@ type WorkoutController interface {
 	GetWorkoutRangeStats(c *echo.Context) error
 	GetWorkoutCalendar(c *echo.Context) error
 	CreateWorkout(c *echo.Context) error
+	PreviewWorkout(c *echo.Context) error
 	GetRecentWorkouts(c *echo.Context) error
 	DeleteWorkout(c *echo.Context) error
 	UpdateWorkout(c *echo.Context) error
@@ -1182,6 +1183,113 @@ func (wc *workoutController) CreateWorkout(c *echo.Context) error {
 	}
 
 	return wc.createWorkoutManual(c, user)
+}
+
+// PreviewWorkout godoc
+// @Summary      Preview workout file(s)
+// @Description  Parses uploaded workout file(s) in memory and returns metadata, stats, and downsampled route coordinates without persisting anything.
+// @Tags         workouts
+// @Accept       multipart/form-data
+// @Produce      json
+// @Param        file  formData  file   true  "Workout file(s)"
+// @Param        type  formData  string false "Workout type override"
+// @Success      200   {object}  dto.Response[[]dto.WorkoutPreviewResponse]
+// @Failure      400   {object}  dto.Response[string]
+// @Router       /workouts/preview [post]
+func (wc *workoutController) PreviewWorkout(c *echo.Context) error {
+	user := currentUser(c)
+	form, err := c.MultipartForm()
+	if err != nil {
+		return renderApiError(c, http.StatusBadRequest, err)
+	}
+
+	files := form.File["file"]
+	if len(files) == 0 {
+		return renderApiError(c, http.StatusBadRequest, errors.New("no file uploaded"))
+	}
+
+	workoutType := model.WorkoutType(multipartFormValue(form, c, "type"))
+	if workoutType == "" {
+		workoutType = model.WorkoutTypeAutoDetect
+	}
+
+	user.Profile.User = user
+	previews := make([]dto.WorkoutPreviewResponse, 0, len(files))
+	seenDates := make(map[int64]dto.WorkoutPreviewResponse, len(files))
+	errList := []error{}
+
+	for _, file := range files {
+		content, parseErr := uploadedFile(file)
+		if parseErr != nil {
+			errList = append(errList, parseErr)
+			continue
+		}
+
+		ws, parseErr := model.NewWorkout(&user.Profile, workoutType, "", file.Filename, content)
+		if parseErr != nil {
+			errList = append(errList, parseErr)
+			continue
+		}
+
+		for _, w := range ws {
+			if w == nil {
+				continue
+			}
+			preview := dto.NewWorkoutPreviewResponse(w, file.Filename)
+			wc.markPreviewDuplicate(c.Request().Context(), user.Profile.ID, w.Date, &preview, seenDates)
+			previews = append(previews, preview)
+		}
+	}
+
+	resp := dto.Response[[]dto.WorkoutPreviewResponse]{
+		Results: previews,
+	}
+	if len(errList) > 0 {
+		resp.AddContextError(c.Request().Context(), errList...)
+	}
+
+	if len(previews) == 0 && len(errList) > 0 {
+		return c.JSON(http.StatusBadRequest, resp)
+	}
+
+	return c.JSON(http.StatusOK, resp)
+}
+
+func (wc *workoutController) markPreviewDuplicate(
+	ctx context.Context,
+	profileID uint64,
+	date time.Time,
+	preview *dto.WorkoutPreviewResponse,
+	seenDates map[int64]dto.WorkoutPreviewResponse,
+) {
+	if date.IsZero() {
+		return
+	}
+
+	existing, dbErr := wc.workoutRepo.GetByProfileAndDate(ctx, profileID, date)
+	if dbErr == nil && existing != nil {
+		preview.IsDuplicate = true
+		preview.ExistingWorkoutID = existing.ID
+		if existing.PublicUUID != uuid.Nil {
+			preview.ExistingWorkoutUUID = existing.PublicUUID.String()
+		}
+		preview.ExistingWorkoutName = existing.Name
+		return
+	}
+
+	if dbErr != nil && !errors.Is(dbErr, repository.ErrNotFound) {
+		wc.logger.Warn("Failed to check duplicate workout during preview", "profile_id", profileID, "date", date, "error", dbErr)
+		return
+	}
+
+	dateKey := date.UTC().UnixNano()
+	if first, seen := seenDates[dateKey]; seen {
+		preview.IsDuplicate = true
+		preview.ExistingWorkoutName = first.Name
+		return
+	}
+
+	seenDates[dateKey] = *preview
 }
 
 func (wc *workoutController) createWorkoutFromFile(c *echo.Context, user *model.User) error { //nolint:gocyclo

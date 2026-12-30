@@ -31,354 +31,388 @@
     </div>
   }
 
-  <div class="row g-4">
-    <!-- File Upload Form (only in create mode) -->
-    @if (!editMode()) {
-      <div class="col-12 col-lg-6">
-        <app-workout-file-upload-form [defaultVisibility]="defaultVisibility()" />
+  <!-- Segmented mode switcher (only in create mode) -->
+  @if (!editMode()) {
+    <div class="d-flex justify-content-start mb-4">
+      <div class="app-segmented-nav" role="tablist">
+        <button
+          class="app-seg-item"
+          role="tab"
+          type="button"
+          [attr.aria-selected]="createMode() === 'upload'"
+          [class.active]="createMode() === 'upload'"
+          (click)="createMode.set('upload')"
+        >
+          <app-icon name="upload" size="15" />
+          <span>{{ 'Upload file' | translate }}</span>
+        </button>
+        <button
+          class="app-seg-item"
+          role="tab"
+          type="button"
+          [attr.aria-selected]="createMode() === 'manual'"
+          [class.active]="createMode() === 'manual'"
+          (click)="createMode.set('manual')"
+        >
+          <app-icon name="edit" size="15" />
+          <span>{{ 'Manual entry' | translate }}</span>
+        </button>
       </div>
-    }
+    </div>
+  }
 
-    <!-- Manual Workout / Edit Form -->
-    <div class="col-12" [class.col-lg-6]="!editMode()" [class.col-lg-7]="editMode()">
-      <section class="app-surface app-section">
-        <div class="app-section-head">
-          <span class="app-eyebrow">
-            <app-icon size="14" [name]="editMode() ? 'info' : 'edit'" />
-            <span>{{ editMode() ? ('Details' | translate) : ('Manual' | translate) }}</span>
-          </span>
-        </div>
-
-        <form [formRoot]="manualSignalForm">
-          <div class="mb-3">
-            <label class="form-label" for="workout-type">{{ 'Workout type' | translate }}</label>
-            <select
-              class="form-select"
-              id="workout-type"
-              name="workout-type"
-              required
-              [disabled]="loading()"
-              [value]="manualWorkoutType()"
-              (change)="updateManualWorkoutType($any($event.target).value)"
-            >
-              <option value="">{{ 'Select...' | translate }}</option>
-              @for (wt of workoutTypes; track wt.value) {
-                <option [value]="wt.value">{{ wt.name }}</option>
-              }
-            </select>
+  @if (!editMode() && createMode() === 'upload') {
+    <app-workout-file-upload-form [defaultVisibility]="defaultVisibility()" />
+  } @else {
+    <div class="row g-4">
+      <!-- Manual Workout / Edit Form -->
+      <div
+        class="col-12"
+        [class.col-lg-7]="editMode()"
+        [class.col-lg-8]="!editMode()"
+        [class.mx-auto]="!editMode()"
+      >
+        <section class="app-surface app-section">
+          <div class="app-section-head">
+            <span class="app-eyebrow">
+              <app-icon size="14" [name]="editMode() ? 'info' : 'edit'" />
+              <span>{{ editMode() ? ('Details' | translate) : ('Manual' | translate) }}</span>
+            </span>
           </div>
 
-          @if (manualFormVisible()) {
-            @if (showCustomType()) {
-              <div class="mb-3">
-                <label class="form-label" for="custom-type">{{ 'Type' | translate }}</label>
-                <input
-                  class="form-control"
-                  id="custom-type"
-                  type="text"
-                  [formField]="manualSignalForm.custom_type"
-                />
-              </div>
-            }
-
+          <form [formRoot]="manualSignalForm">
             <div class="mb-3">
-              <label class="form-label" for="name">{{ 'Name' | translate }}</label>
-              <input
-                class="form-control"
-                id="name"
-                type="text"
-                [formField]="manualSignalForm.name"
-              />
+              <label class="form-label" for="workout-type">{{ 'Workout type' | translate }}</label>
+              <select
+                class="form-select"
+                id="workout-type"
+                name="workout-type"
+                required
+                [disabled]="loading()"
+                [value]="manualWorkoutType()"
+                (change)="updateManualWorkoutType($any($event.target).value)"
+              >
+                <option value="">{{ 'Select...' | translate }}</option>
+                @for (wt of workoutTypes; track wt.value) {
+                  <option [value]="wt.value">{{ wt.name }}</option>
+                }
+              </select>
             </div>
 
-            <div class="row">
-              <div class="col-md-6 mb-3">
-                <label class="form-label" for="date">{{ 'Date' | translate }}</label>
-                <input
-                  class="form-control"
-                  id="date"
-                  type="datetime-local"
-                  [formField]="manualSignalForm.date"
-                />
-              </div>
-
-              <div class="col-md-6 mb-3">
-                <label class="form-label" for="visibility">{{ 'Visibility' | translate }}</label>
-                <select
-                  class="form-select"
-                  id="visibility"
-                  [formField]="manualSignalForm.visibility"
-                >
-                  <option value="">{{ 'Private' | translate }}</option>
-                  <option value="followers">{{ 'Followers' | translate }}</option>
-                  <option value="public">{{ 'Public' | translate }}</option>
-                </select>
-              </div>
-            </div>
-
-            @if (showLocation()) {
-              <div class="mb-3">
-                <label class="form-label" for="location">{{ 'Location' | translate }}</label>
-                <input
-                  class="form-control"
-                  id="location"
-                  type="text"
-                  [formField]="manualSignalForm.location"
-                />
-              </div>
-            }
-
-            @if (showDuration()) {
-              <div class="mb-3">
-                <label class="form-label" for="duration-hours">{{ 'Duration' | translate }}</label>
-                <div class="d-flex align-items-center gap-2 flex-wrap">
+            @if (manualFormVisible()) {
+              @if (showCustomType()) {
+                <div class="mb-3">
+                  <label class="form-label" for="custom-type">{{ 'Type' | translate }}</label>
                   <input
                     class="form-control"
-                    id="duration-hours"
-                    placeholder="HH"
-                    style="width: 5rem"
-                    type="number"
-                    [formField]="manualSignalForm.duration_hours"
+                    id="custom-type"
+                    type="text"
+                    [formField]="manualSignalForm.custom_type"
                   />
-                  <span>:</span>
-                  <input
-                    class="form-control"
-                    id="duration-minutes"
-                    placeholder="MM"
-                    style="width: 5rem"
-                    type="number"
-                    [formField]="manualSignalForm.duration_minutes"
-                  />
-                  <span>:</span>
-                  <input
-                    class="form-control"
-                    id="duration-seconds"
-                    placeholder="SS"
-                    style="width: 5rem"
-                    type="number"
-                    [formField]="manualSignalForm.duration_seconds"
-                  />
-                  <span class="text-body-secondary small">{{ '(hh:mm:ss)' | translate }}</span>
-                </div>
-              </div>
-            }
-
-            <div class="row">
-              @if (showDistance()) {
-                <div class="col-md-6 mb-3">
-                  <label class="form-label" for="distance">{{ 'Distance' | translate }}</label>
-                  <div class="input-group">
-                    <input
-                      class="form-control"
-                      id="distance"
-                      step="0.01"
-                      type="number"
-                      [formField]="manualSignalForm.distance"
-                    />
-                    <span class="input-group-text">{{ 'km' | translate }}</span>
-                  </div>
                 </div>
               }
 
-              @if (showRepetitions()) {
+              <div class="mb-3">
+                <label class="form-label" for="name">{{ 'Name' | translate }}</label>
+                <input
+                  class="form-control"
+                  id="name"
+                  type="text"
+                  [formField]="manualSignalForm.name"
+                />
+              </div>
+
+              <div class="row">
                 <div class="col-md-6 mb-3">
-                  <label class="form-label" for="repetitions">{{
-                    'Repetitions' | translate
+                  <label class="form-label" for="date">{{ 'Date' | translate }}</label>
+                  <input
+                    class="form-control"
+                    id="date"
+                    type="datetime-local"
+                    [formField]="manualSignalForm.date"
+                  />
+                </div>
+
+                <div class="col-md-6 mb-3">
+                  <label class="form-label" for="visibility">{{ 'Visibility' | translate }}</label>
+                  <select
+                    class="form-select"
+                    id="visibility"
+                    [formField]="manualSignalForm.visibility"
+                  >
+                    <option value="">{{ 'Private' | translate }}</option>
+                    <option value="followers">{{ 'Followers' | translate }}</option>
+                    <option value="public">{{ 'Public' | translate }}</option>
+                  </select>
+                </div>
+              </div>
+
+              @if (showLocation()) {
+                <div class="mb-3">
+                  <label class="form-label" for="location">{{ 'Location' | translate }}</label>
+                  <input
+                    class="form-control"
+                    id="location"
+                    type="text"
+                    [formField]="manualSignalForm.location"
+                  />
+                </div>
+              }
+
+              @if (showDuration()) {
+                <div class="mb-3">
+                  <label class="form-label" for="duration-hours">{{
+                    'Duration' | translate
                   }}</label>
-                  <input
-                    class="form-control"
-                    id="repetitions"
-                    type="number"
-                    [formField]="manualSignalForm.repetitions"
-                  />
-                </div>
-              }
-
-              @if (showWeight()) {
-                <div class="col-md-6 mb-3">
-                  <label class="form-label" for="weight">{{ 'Weight' | translate }}</label>
-                  <div class="input-group">
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
                     <input
                       class="form-control"
-                      id="weight"
-                      step="0.1"
+                      id="duration-hours"
+                      placeholder="HH"
+                      style="width: 5rem"
                       type="number"
-                      [formField]="manualSignalForm.weight"
+                      [formField]="manualSignalForm.duration_hours"
                     />
-                    <span class="input-group-text">{{ 'kg' | translate }}</span>
+                    <span>:</span>
+                    <input
+                      class="form-control"
+                      id="duration-minutes"
+                      placeholder="MM"
+                      style="width: 5rem"
+                      type="number"
+                      [formField]="manualSignalForm.duration_minutes"
+                    />
+                    <span>:</span>
+                    <input
+                      class="form-control"
+                      id="duration-seconds"
+                      placeholder="SS"
+                      style="width: 5rem"
+                      type="number"
+                      [formField]="manualSignalForm.duration_seconds"
+                    />
+                    <span class="text-body-secondary small">{{ '(hh:mm:ss)' | translate }}</span>
                   </div>
                 </div>
               }
-            </div>
 
-            <div class="mb-3">
-              <label class="form-label" for="manual-notes">{{ 'Notes' | translate }}</label>
-              <textarea
-                class="form-control"
-                id="manual-notes"
-                rows="6"
-                [formField]="manualSignalForm.notes"
-              ></textarea>
-            </div>
-
-            @if (equipment().length > 0) {
-              <div class="mb-3">
-                <div class="form-label">{{ 'Equipment' | translate }}</div>
-                <div class="d-flex flex-wrap gap-2">
-                  @for (eq of equipment(); track eq.id) {
-                    <label
-                      class="app-btn app-btn-secondary app-btn-sm mb-0"
-                      [class.active]="isEquipmentSelected(eq.id)"
-                      [for]="'equipment-' + eq.id"
-                    >
+              <div class="row">
+                @if (showDistance()) {
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label" for="distance">{{ 'Distance' | translate }}</label>
+                    <div class="input-group">
                       <input
-                        class="d-none"
-                        type="checkbox"
-                        [checked]="isEquipmentSelected(eq.id)"
-                        [disabled]="loading()"
-                        [id]="'equipment-' + eq.id"
-                        (change)="toggleEquipment(eq.id)"
+                        class="form-control"
+                        id="distance"
+                        step="0.01"
+                        type="number"
+                        [formField]="manualSignalForm.distance"
                       />
-                      <app-icon name="equipment" size="13" />
-                      <span>{{ eq.name }}</span>
-                    </label>
-                  }
-                </div>
-              </div>
-            }
-
-            @if (editMode()) {
-              <div class="mb-4 pt-3 border-top">
-                <div class="app-eyebrow mb-3">
-                  <app-icon name="settings" size="13" />
-                  <span>{{ 'Metric Storage & Visibility' | translate }}</span>
-                </div>
-
-                <div class="form-check mb-2">
-                  <input
-                    class="form-check-input"
-                    id="workout_store_original_file"
-                    name="workout_store_original_file"
-                    type="checkbox"
-                    [ngModel]="storeOriginalFile()"
-                    [ngModelOptions]="{ standalone: true }"
-                    (ngModelChange)="storeOriginalFile.set($event)"
-                  />
-                  <label class="form-check-label" for="workout_store_original_file">
-                    {{ 'Store original uploaded workout file' | translate }}
-                  </label>
-                </div>
-
-                @if (showOriginalFileWarning()) {
-                  <div class="alert alert-warning py-2 small" role="alert">
-                    {{
-                      'Original file storage is enabled while one or more metrics are disabled. The raw uploaded file still contains all original sensor streams.'
-                        | translate
-                    }}
+                      <span class="input-group-text">{{ 'km' | translate }}</span>
+                    </div>
                   </div>
                 }
 
-                <div class="app-table-wrap mb-3">
-                  <table class="app-table">
-                    <thead>
-                      <tr>
-                        <th>{{ 'Metric' | translate }}</th>
-                        <th>{{ 'Store' | translate }}</th>
-                        <th>{{ 'Visibility' | translate }}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (key of metricKeys; track key) {
-                        <tr>
-                          <td>{{ metricLabel(key) | translate }}</td>
-                          <td>
-                            <input
-                              class="form-check-input"
-                              type="checkbox"
-                              [checked]="metricPreferences()[key].store"
-                              (change)="setMetricStore(key, $any($event.target).checked)"
-                            />
-                          </td>
-                          <td>
-                            <select
-                              class="form-select form-select-sm"
-                              [ngModel]="metricPreferences()[key].visibility"
-                              [ngModelOptions]="{ standalone: true }"
-                              (ngModelChange)="setMetricVisibility(key, $event)"
-                            >
-                              <option value="">{{ 'Private' | translate }}</option>
-                              <option value="followers">{{ 'Followers' | translate }}</option>
-                              <option value="public">{{ 'Public' | translate }}</option>
-                            </select>
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
+                @if (showRepetitions()) {
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label" for="repetitions">{{
+                      'Repetitions' | translate
+                    }}</label>
+                    <input
+                      class="form-control"
+                      id="repetitions"
+                      type="number"
+                      [formField]="manualSignalForm.repetitions"
+                    />
+                  </div>
+                }
 
-                @if (showPurgeOption()) {
+                @if (showWeight()) {
+                  <div class="col-md-6 mb-3">
+                    <label class="form-label" for="weight">{{ 'Weight' | translate }}</label>
+                    <div class="input-group">
+                      <input
+                        class="form-control"
+                        id="weight"
+                        step="0.1"
+                        type="number"
+                        [formField]="manualSignalForm.weight"
+                      />
+                      <span class="input-group-text">{{ 'kg' | translate }}</span>
+                    </div>
+                  </div>
+                }
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label" for="manual-notes">{{ 'Notes' | translate }}</label>
+                <textarea
+                  class="form-control"
+                  id="manual-notes"
+                  rows="6"
+                  [formField]="manualSignalForm.notes"
+                ></textarea>
+              </div>
+
+              @if (equipment().length > 0) {
+                <div class="mb-3">
+                  <div class="form-label">{{ 'Equipment' | translate }}</div>
+                  <div class="d-flex flex-wrap gap-2">
+                    @for (eq of equipment(); track eq.id) {
+                      <label
+                        class="app-btn app-btn-secondary app-btn-sm mb-0"
+                        [class.active]="isEquipmentSelected(eq.id)"
+                        [for]="'equipment-' + eq.id"
+                      >
+                        <input
+                          class="d-none"
+                          type="checkbox"
+                          [checked]="isEquipmentSelected(eq.id)"
+                          [disabled]="loading()"
+                          [id]="'equipment-' + eq.id"
+                          (change)="toggleEquipment(eq.id)"
+                        />
+                        <app-icon name="equipment" size="13" />
+                        <span>{{ eq.name }}</span>
+                      </label>
+                    }
+                  </div>
+                </div>
+              }
+
+              @if (editMode()) {
+                <div class="mb-4 pt-3 border-top">
+                  <div class="app-eyebrow mb-3">
+                    <app-icon name="settings" size="13" />
+                    <span>{{ 'Metric Storage & Visibility' | translate }}</span>
+                  </div>
+
                   <div class="form-check mb-2">
                     <input
                       class="form-check-input"
-                      id="workout_purge_disabled_data"
-                      name="workout_purge_disabled_data"
+                      id="workout_store_original_file"
+                      name="workout_store_original_file"
                       type="checkbox"
-                      [ngModel]="purgeDisabledData()"
+                      [ngModel]="storeOriginalFile()"
                       [ngModelOptions]="{ standalone: true }"
-                      (ngModelChange)="purgeDisabledData.set($event)"
+                      (ngModelChange)="storeOriginalFile.set($event)"
                     />
-                    <label class="form-check-label text-danger" for="workout_purge_disabled_data">
-                      {{ purgeLabel() }}
+                    <label class="form-check-label" for="workout_store_original_file">
+                      {{ 'Store original uploaded workout file' | translate }}
                     </label>
                   </div>
-                }
-              </div>
-            }
 
-            @if (!editMode()) {
-              <div class="mb-4">
-                <app-workout-photos
-                  [canManage]="true"
-                  [disabled]="loading()"
-                  [embedded]="true"
-                  [workoutName]="manualWorkoutModel().name"
-                  [(pendingFiles)]="pendingManualPhotos"
-                />
-              </div>
-            }
+                  @if (showOriginalFileWarning()) {
+                    <div class="alert alert-warning py-2 small" role="alert">
+                      {{
+                        'Original file storage is enabled while one or more metrics are disabled. The raw uploaded file still contains all original sensor streams.'
+                          | translate
+                      }}
+                    </div>
+                  }
 
-            <button
-              class="app-btn app-btn-primary app-btn-lg w-100"
-              type="submit"
-              [disabled]="loading() || !manualWorkoutType() || manualSignalForm().invalid()"
-            >
-              @if (loading()) {
-                <span
-                  aria-hidden="true"
-                  class="spinner-border spinner-border-sm"
-                  role="status"
-                ></span>
+                  <div class="app-table-wrap mb-3">
+                    <table class="app-table">
+                      <thead>
+                        <tr>
+                          <th>{{ 'Metric' | translate }}</th>
+                          <th>{{ 'Store' | translate }}</th>
+                          <th>{{ 'Visibility' | translate }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (key of metricKeys; track key) {
+                          <tr>
+                            <td>{{ metricLabel(key) | translate }}</td>
+                            <td>
+                              <input
+                                class="form-check-input"
+                                type="checkbox"
+                                [checked]="metricPreferences()[key].store"
+                                (change)="setMetricStore(key, $any($event.target).checked)"
+                              />
+                            </td>
+                            <td>
+                              <select
+                                class="form-select form-select-sm"
+                                [ngModel]="metricPreferences()[key].visibility"
+                                [ngModelOptions]="{ standalone: true }"
+                                (ngModelChange)="setMetricVisibility(key, $event)"
+                              >
+                                <option value="">{{ 'Private' | translate }}</option>
+                                <option value="followers">{{ 'Followers' | translate }}</option>
+                                <option value="public">{{ 'Public' | translate }}</option>
+                              </select>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+
+                  @if (showPurgeOption()) {
+                    <div class="form-check mb-2">
+                      <input
+                        class="form-check-input"
+                        id="workout_purge_disabled_data"
+                        name="workout_purge_disabled_data"
+                        type="checkbox"
+                        [ngModel]="purgeDisabledData()"
+                        [ngModelOptions]="{ standalone: true }"
+                        (ngModelChange)="purgeDisabledData.set($event)"
+                      />
+                      <label class="form-check-label text-danger" for="workout_purge_disabled_data">
+                        {{ purgeLabel() }}
+                      </label>
+                    </div>
+                  }
+                </div>
               }
-              <span>{{
-                editMode() ? ('Update Workout' | translate) : ('Add workout' | translate)
-              }}</span>
-            </button>
-          }
-        </form>
-      </section>
-    </div>
 
-    @if (editMode() && workoutId()) {
-      <div class="col-12 col-lg-5">
-        <app-workout-photos
-          [attachments]="attachments()"
-          [canManage]="true"
-          [workoutId]="workoutId()!"
-          [workoutName]="manualWorkoutModel().name"
-          (attachmentsChanged)="onAttachmentsChanged($event)"
-        />
+              @if (!editMode()) {
+                <div class="mb-4">
+                  <app-workout-photos
+                    [canManage]="true"
+                    [disabled]="loading()"
+                    [embedded]="true"
+                    [workoutName]="manualWorkoutModel().name"
+                    [(pendingFiles)]="pendingManualPhotos"
+                  />
+                </div>
+              }
+
+              <button
+                class="app-btn app-btn-primary app-btn-lg w-100"
+                type="submit"
+                [disabled]="loading() || !manualWorkoutType() || manualSignalForm().invalid()"
+              >
+                @if (loading()) {
+                  <span
+                    aria-hidden="true"
+                    class="spinner-border spinner-border-sm"
+                    role="status"
+                  ></span>
+                }
+                <span>{{
+                  editMode() ? ('Update Workout' | translate) : ('Add workout' | translate)
+                }}</span>
+              </button>
+            }
+          </form>
+        </section>
       </div>
-    }
-  </div>
+
+      @if (editMode() && workoutId()) {
+        <div class="col-12 col-lg-5">
+          <app-workout-photos
+            [attachments]="attachments()"
+            [canManage]="true"
+            [workoutId]="workoutId()!"
+            [workoutName]="manualWorkoutModel().name"
+            (attachmentsChanged)="onAttachmentsChanged($event)"
+          />
+        </div>
+      }
+    </div>
+  }
 </div>

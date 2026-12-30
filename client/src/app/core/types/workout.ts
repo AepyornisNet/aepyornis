@@ -59,6 +59,37 @@ export type Workout = {
   max_power?: number;
 };
 
+export type WorkoutPreview = {
+  filename: string;
+  name: string;
+  type: string;
+  date: string;
+  total_distance: number;
+  total_duration: number;
+  pause_duration?: number;
+  total_up: number;
+  total_down: number;
+  min_elevation?: number;
+  max_elevation?: number;
+  average_speed: number;
+  average_speed_no_pause?: number;
+  max_speed?: number;
+  average_heart_rate?: number;
+  max_heart_rate?: number;
+  average_power?: number;
+  max_power?: number;
+  average_cadence?: number;
+  total_repetitions?: number;
+  total_weight?: number;
+  coordinates: [number, number][];
+  has_gps: boolean;
+  record_count: number;
+  is_duplicate: boolean;
+  existing_workout_id?: number;
+  existing_workout_uuid?: string;
+  existing_workout_name?: string;
+};
+
 export type WorkoutAttachment = {
   id: number;
   kind: string;

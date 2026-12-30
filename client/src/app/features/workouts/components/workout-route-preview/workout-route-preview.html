@@ -1,0 +1,313 @@
+<section class="app-surface preview-panel">
+  <div class="app-section">
+    <div class="app-section-head">
+      <span class="app-eyebrow">
+        <app-icon name="route-segment" size="14" />
+        <span>{{ 'Route preview' | translate }}</span>
+      </span>
+      @if (activePreview(); as preview) {
+        <div class="d-flex align-items-center gap-2">
+          @if (preview.is_duplicate) {
+            <span class="app-chip app-chip-warn">
+              <app-icon name="attention" size="12" />
+              <span>{{ 'Duplicate' | translate }}</span>
+            </span>
+          }
+          <span class="app-chip">
+            {{ sportLabel(preview.type) | translate }}
+          </span>
+        </div>
+      }
+    </div>
+
+    @if (previews().length > 1) {
+      <div class="preview-track-list mb-3" role="tablist">
+        @for (item of previews(); track item.filename + '-' + $index; let idx = $index) {
+          <button
+            class="preview-track-chip"
+            role="tab"
+            type="button"
+            [attr.aria-selected]="selectedIndex() === idx"
+            [class.active]="selectedIndex() === idx"
+            [class.is-duplicate]="item.is_duplicate"
+            (click)="selectPreview(idx)"
+          >
+            @if (item.is_duplicate) {
+              <app-icon class="text-warning flex-shrink-0" name="attention" size="12" />
+            }
+            <span class="text-truncate">{{ item.name || item.filename }}</span>
+          </button>
+        }
+      </div>
+    }
+
+    @if (loading()) {
+      <div class="preview-state">
+        <div class="spinner-border text-primary" role="status">
+          <span class="visually-hidden">{{ 'Loading' | translate }}</span>
+        </div>
+        <div class="small text-body-secondary mt-2">
+          {{ 'Parsing workout file...' | translate }}
+        </div>
+      </div>
+    } @else if (error()) {
+      <div class="preview-state preview-state-error">
+        <app-icon class="text-danger" name="attention" size="24" />
+        <div class="small text-danger mt-2">{{ error() }}</div>
+      </div>
+    } @else if (activePreview(); as preview) {
+      @if (preview.is_duplicate) {
+        <div
+          class="alert alert-warning d-flex align-items-center justify-content-between gap-3 flex-wrap py-2 px-3 mb-3 small"
+          role="alert"
+        >
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <app-icon class="flex-shrink-0" name="attention" size="16" />
+            <span class="text-truncate">
+              @if (preview.existing_workout_name) {
+                {{
+                  'A workout with the same start time already exists: {{name}}'
+                    | translate: { name: preview.existing_workout_name }
+                }}
+              } @else {
+                {{ 'A workout with the same start time already exists.' | translate }}
+              }
+            </span>
+          </div>
+          @if (preview.existing_workout_uuid || preview.existing_workout_id) {
+            <a
+              class="app-btn app-btn-secondary app-btn-sm flex-shrink-0"
+              rel="noopener noreferrer"
+              target="_blank"
+              [routerLink]="[
+                '/workouts',
+                preview.existing_workout_uuid || preview.existing_workout_id,
+              ]"
+            >
+              {{ 'View existing workout' | translate }}
+            </a>
+          }
+        </div>
+      }
+
+      @if (preview.has_gps) {
+        <div class="preview-map-wrap mb-3">
+          <mgl-map
+            [center]="preview.coordinates[0]"
+            [mapStyle]="mapStyle()"
+            [zoom]="12"
+            (mapLoad)="onMapLoad($event)"
+          />
+        </div>
+      } @else {
+        <div class="preview-state preview-state-compact mb-3">
+          <app-icon class="text-body-secondary" name="route-segment" size="24" />
+          <div class="small text-body-secondary mt-2">
+            {{ 'No GPS track found in this file.' | translate }}
+          </div>
+        </div>
+      }
+
+      <div class="preview-meta">
+        <div class="fw-semibold text-truncate">{{ preview.name || preview.filename }}</div>
+        @if (preview.date) {
+          <div class="small text-body-secondary">
+            {{ preview.date | formatDate }} &middot; {{ preview.date | formatTime }}
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="preview-state">
+        <app-icon class="text-body-secondary" name="route-segment" size="28" />
+        <div class="fw-medium mt-2">{{ 'No file selected' | translate }}</div>
+        <div class="small text-body-secondary mt-1">
+          {{ 'Select or drop a workout file to preview the route and stats.' | translate }}
+        </div>
+      </div>
+    }
+  </div>
+
+  @if (!loading() && !error() && activePreview(); as preview) {
+    <div class="app-metrics-bar">
+      @if (preview.total_distance > 0) {
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon
+              size="14"
+              [class]="getMetricDef('distance').colorClass"
+              [name]="getMetricDef('distance').icon"
+            />
+            <span>{{ 'Distance' | translate }}</span>
+          </div>
+          <div class="app-metric-value">{{ preview.total_distance | formatDistance }}</div>
+        </div>
+      }
+
+      @if (preview.total_duration > 0) {
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon
+              size="14"
+              [class]="getMetricDef('duration').colorClass"
+              [name]="getMetricDef('duration').icon"
+            />
+            <span>{{ 'Duration' | translate }}</span>
+          </div>
+          <div class="app-metric-value">{{ preview.total_duration | formatDuration }}</div>
+        </div>
+      }
+
+      @if ((preview.average_speed_no_pause || preview.average_speed) > 0) {
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon
+              size="14"
+              [class]="getMetricDef('speed').colorClass"
+              [name]="getMetricDef('speed').icon"
+            />
+            <span>{{ averageSpeedLabel(preview.type) | translate }}</span>
+          </div>
+          <div class="app-metric-value">
+            {{
+              preview.average_speed_no_pause || preview.average_speed | formatSpeed: preview.type
+            }}
+          </div>
+        </div>
+      }
+
+      @if (preview.total_up > 0) {
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon
+              size="14"
+              [class]="getMetricDef('elevation').colorClass"
+              [name]="getMetricDef('elevation').icon"
+            />
+            <span>{{ 'Elevation gain' | translate }}</span>
+          </div>
+          <div class="app-metric-value">{{ preview.total_up | formatElevation }}</div>
+        </div>
+      }
+
+      @if (preview.average_heart_rate) {
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon
+              size="14"
+              [class]="getMetricDef('heart-rate').colorClass"
+              [name]="getMetricDef('heart-rate').icon"
+            />
+            <span>{{ 'Avg heart rate' | translate }}</span>
+          </div>
+          <div class="app-metric-value">{{ preview.average_heart_rate.toFixed(0) }} bpm</div>
+        </div>
+      }
+
+      @if (preview.average_power) {
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon
+              size="14"
+              [class]="getMetricDef('power').colorClass"
+              [name]="getMetricDef('power').icon"
+            />
+            <span>{{ 'Avg power' | translate }}</span>
+          </div>
+          <div class="app-metric-value">{{ preview.average_power.toFixed(0) }} W</div>
+        </div>
+      }
+
+      @if (preview.average_cadence) {
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon
+              size="14"
+              [class]="getMetricDef('cadence').colorClass"
+              [name]="getMetricDef('cadence').icon"
+            />
+            <span>{{ 'Avg cadence' | translate }}</span>
+          </div>
+          <div class="app-metric-value">
+            {{ preview.average_cadence.toFixed(0) }} {{ cadenceUnit(preview.type) }}
+          </div>
+        </div>
+      }
+
+      @if (preview.total_repetitions) {
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon
+              size="14"
+              [class]="getMetricDef('repetitions').colorClass"
+              [name]="getMetricDef('repetitions').icon"
+            />
+            <span>{{ 'Repetitions' | translate }}</span>
+          </div>
+          <div class="app-metric-value">{{ preview.total_repetitions }}</div>
+        </div>
+      }
+
+      @if (preview.total_weight) {
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon
+              size="14"
+              [class]="getMetricDef('weight').colorClass"
+              [name]="getMetricDef('weight').icon"
+            />
+            <span>{{ 'Weight' | translate }}</span>
+          </div>
+          <div class="app-metric-value">{{ preview.total_weight }}</div>
+        </div>
+      }
+    </div>
+
+    @if (hasSecondaryStats(preview)) {
+      <div class="preview-secondary-stats">
+        @if (preview.total_down > 0) {
+          <span class="preview-secondary-item">
+            <span class="text-body-secondary">{{ 'Total down' | translate }}:</span>
+            <span class="font-monospace">{{ preview.total_down | formatElevation }}</span>
+          </span>
+        }
+        @if (
+          preview.max_elevation !== undefined &&
+          preview.min_elevation !== undefined &&
+          preview.max_elevation > preview.min_elevation
+        ) {
+          <span class="preview-secondary-item">
+            <span class="text-body-secondary">{{ 'Elevation range' | translate }}:</span>
+            <span class="font-monospace">
+              {{ preview.min_elevation | formatElevation }} –
+              {{ preview.max_elevation | formatElevation }}
+            </span>
+          </span>
+        }
+        @if (preview.max_speed) {
+          <span class="preview-secondary-item">
+            <span class="text-body-secondary">{{ 'Max speed' | translate }}:</span>
+            <span class="font-monospace">{{ preview.max_speed | formatSpeed: preview.type }}</span>
+          </span>
+        }
+        @if (preview.max_heart_rate) {
+          <span class="preview-secondary-item">
+            <span class="text-body-secondary">{{ 'Max HR' | translate }}:</span>
+            <span class="font-monospace">{{ preview.max_heart_rate.toFixed(0) }} bpm</span>
+          </span>
+        }
+        @if (preview.max_power) {
+          <span class="preview-secondary-item">
+            <span class="text-body-secondary">{{ 'Max power' | translate }}:</span>
+            <span class="font-monospace">{{ preview.max_power.toFixed(0) }} W</span>
+          </span>
+        }
+        @if (preview.pause_duration) {
+          <span class="preview-secondary-item">
+            <span class="text-body-secondary">{{ 'Time paused' | translate }}:</span>
+            <span class="font-monospace">{{ preview.pause_duration | formatDuration }}</span>
+          </span>
+        }
+      </div>
+    }
+  }
+</section>

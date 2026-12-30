@@ -2,6 +2,71 @@
   display: block;
 }
 
+.file-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 1.5rem 1.25rem;
+  border: 2px dashed var(--bs-border-color);
+  border-radius: 0.85rem;
+  background-color: var(--bs-tertiary-bg);
+  color: var(--bs-body-color);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    transform 0.15s ease;
+
+  &:hover:not(.is-disabled),
+  &.is-dragover {
+    border-color: var(--bs-primary);
+    background-color: rgba(var(--bs-primary-rgb), 0.06);
+  }
+
+  &.is-dragover {
+    transform: scale(1.01);
+  }
+
+  &.is-disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.file-dropzone-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  background-color: rgba(var(--bs-primary-rgb), 0.12);
+  color: var(--bs-primary);
+}
+
+.file-dropzone-title {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.file-dropzone-hint {
+  font-size: 0.78rem;
+  color: var(--bs-secondary-color);
+  font-family: var(--bs-font-monospace);
+}
+
 .list-group-item {
   background-color: var(--bs-body-bg);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+
+  &.is-selected {
+    border-color: var(--bs-primary);
+    background-color: rgba(var(--bs-primary-rgb), 0.04);
+  }
 }

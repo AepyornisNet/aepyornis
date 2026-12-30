@@ -12,6 +12,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
+import { getSportLabel } from '../../../../core/i18n/sport-labels';
 import { EquipmentApi, ProfileApi, WorkoutsApi } from '../../../../core/services/api';
 import { Equipment } from '../../../../core/types/equipment';
 import {
@@ -54,6 +55,9 @@ export class WorkoutCreate implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly translate = inject(TranslateService);
+
+  // Create mode tab ('upload' | 'manual')
+  public readonly createMode = signal<'upload' | 'manual'>('upload');
 
   // Edit mode
   public readonly editMode = signal(false);
@@ -306,10 +310,13 @@ export class WorkoutCreate implements OnInit {
   // Manual form handlers
   public updateManualWorkoutType(value: string): void {
     this._manualWorkoutType.set(value);
-    if (value) {
-      const timestamp = new Date().toISOString();
-      const displayName = value.replace(/-/g, ' ');
-      this.manualWorkoutModel.update((m) => ({ ...m, name: `${displayName} - ${timestamp}` }));
+    if (value && !this.editMode()) {
+      const sportName = this.translate.instant(getSportLabel(value));
+      const shortDate = new Date().toLocaleDateString();
+      this.manualWorkoutModel.update((m) => ({
+        ...m,
+        name: m.name.trim() ? m.name : `${sportName} — ${shortDate}`,
+      }));
     }
   }
 
