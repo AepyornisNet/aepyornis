@@ -26,7 +26,7 @@ import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
 import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe';
 import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
 import { FormatDatePipe } from '../../../../core/pipes/format-date.pipe';
-import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
+import { UnitFormatterService } from '../../../../core/services/unit-formatter';
 import { FormsModule } from '@angular/forms';
 import { saveBlob } from '../../../../core/utils/file-saver';
 import { Equipment } from '../../../../core/types/equipment';
@@ -66,8 +66,7 @@ type FilterOption = {
 export class Workouts extends PaginatedListView<Workout> {
   private api = inject(Api);
   private translate = inject(TranslateService);
-  private formatElevationPipe = inject(FormatElevationPipe);
-  private formatSpeedPipe = inject(FormatSpeedPipe);
+  private unitFormatter = inject(UnitFormatterService);
   private modalService = inject(NgbModal);
 
   public readonly baseList = viewChild.required(BaseList);
@@ -194,16 +193,16 @@ export class Workouts extends PaginatedListView<Workout> {
         return formatted !== null ? formatted : '-';
       }
       case 'total_up': {
-        return this.formatElevationPipe.transform(workout.total_up);
+        return this.unitFormatter.formatElevation(workout.total_up);
       }
       case 'total_down': {
-        return this.formatElevationPipe.transform(workout.total_down);
+        return this.unitFormatter.formatElevation(workout.total_down);
       }
       case 'average_speed': {
-        return this.formatSpeedPipe.transform(workout.average_speed, workout.type);
+        return this.unitFormatter.formatSpeed(workout.average_speed, workout.type);
       }
       case 'max_speed': {
-        return this.formatSpeedPipe.transform(workout.max_speed, workout.type);
+        return this.unitFormatter.formatSpeed(workout.max_speed, workout.type);
       }
       default:
         return '-';

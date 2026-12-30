@@ -1,27 +1,16 @@
-import { inject, Injectable, Pipe, PipeTransform } from '@angular/core';
-import { User } from '../services/user';
-import { convertSpeed, formatSpeed } from '../utils/formatters';
+import { inject, Pipe, PipeTransform } from '@angular/core';
+import { UnitFormatterService } from '../services/unit-formatter';
 
-@Injectable({
-  providedIn: 'root',
-})
 @Pipe({
   name: 'formatSpeed',
 })
 export class FormatSpeedPipe implements PipeTransform {
-  private user = inject(User);
-  private get speedUnit(): string {
-    return this.user.getUserInfo()()?.profile?.profile.preferred_units.speed ?? 'km/h';
-  }
-
-  public convert(metersPerSecond: number, type?: string | null | undefined): number {
-    return convertSpeed(metersPerSecond, this.speedUnit, type);
-  }
+  private readonly unitFormatter = inject(UnitFormatterService);
 
   public transform(
     metersPerSecond: number | null | undefined,
     type?: string | null | undefined,
   ): string {
-    return formatSpeed(metersPerSecond, this.speedUnit, type);
+    return this.unitFormatter.formatSpeed(metersPerSecond, type);
   }
 }

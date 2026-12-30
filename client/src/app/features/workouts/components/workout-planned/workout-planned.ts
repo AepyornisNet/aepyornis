@@ -8,7 +8,7 @@ import {
 import { WorkoutDetailCoordinatorService } from '../../services/workout-detail-coordinator.service';
 import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
 import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe';
-import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
+import { UnitFormatterService } from '../../../../core/services/unit-formatter';
 import { getCadenceUnit } from '../../../../core/utils/formatters';
 
 @Component({
@@ -20,7 +20,7 @@ import { getCadenceUnit } from '../../../../core/utils/formatters';
 })
 export class WorkoutPlannedComponent {
   private coordinatorService = inject(WorkoutDetailCoordinatorService);
-  private formatSpeedPipe = inject(FormatSpeedPipe);
+  private unitFormatter = inject(UnitFormatterService);
   private translate = inject(TranslateService);
 
   public readonly plannedWorkout = input.required<PlannedWorkout>();
@@ -185,9 +185,9 @@ export class WorkoutPlannedComponent {
   ): string {
     if (type === 'speed' && unit === 'm_s') {
       const wType = this.workoutType();
-      const lowStr = this.isFiniteNumber(low) ? this.formatSpeedPipe.transform(low, wType) : null;
+      const lowStr = this.isFiniteNumber(low) ? this.unitFormatter.formatSpeed(low, wType) : null;
       const highStr = this.isFiniteNumber(high)
-        ? this.formatSpeedPipe.transform(high, wType)
+        ? this.unitFormatter.formatSpeed(high, wType)
         : null;
       if (lowStr && highStr) {
         return `${lowStr} – ${highStr}`;
@@ -225,7 +225,7 @@ export class WorkoutPlannedComponent {
 
   private formatSingleValue(type: string, unit: string | undefined, value: number): string {
     if (type === 'speed') {
-      return this.formatSpeedPipe.transform(value, this.workoutType());
+      return this.unitFormatter.formatSpeed(value, this.workoutType());
     }
     const suffix = this.unitSuffix(type, unit);
     return suffix ? `${Math.round(value)} ${suffix}` : `${Math.round(value)}`;

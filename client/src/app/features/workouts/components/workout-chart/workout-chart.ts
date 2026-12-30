@@ -41,11 +41,8 @@ import { FTP_ZONE_COLORS, HR_ZONE_COLORS } from '../zone-colors';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { getMetricDef } from '../../../../core/config/metrics';
 import { AppIcon } from '../../../../core/components/app-icon/app-icon';
-import { FormatCadencePipe } from '../../../../core/pipes/format-cadence.pipe';
-import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
-import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
-import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
-import { FormatTimePipe } from '../../../../core/pipes/format-time.pipe';
+import { UnitFormatterService } from '../../../../core/services/unit-formatter';
+import { formatCadence, formatTime } from '../../../../core/utils/formatters';
 import {
   createPlannedTargetBandPlugin,
   hasMeaningfulSeries,
@@ -127,11 +124,7 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
   }
 
   private translate = inject(TranslateService);
-  private formatCadencePipe = inject(FormatCadencePipe);
-  private formatDistancePipe = inject(FormatDistancePipe);
-  private formatElevationPipe = inject(FormatElevationPipe);
-  private formatSpeedPipe = inject(FormatSpeedPipe);
-  private formatTimePipe = inject(FormatTimePipe);
+  private unitFormatter = inject(UnitFormatterService);
   private coordinatorService = inject(WorkoutDetailCoordinatorService);
   private userService = inject(User);
   private chart?: Chart;
@@ -598,11 +591,9 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
           ticks: {
             callback: (val: string | number): string => {
               if (this.viewMode() === 'distance') {
-                return this.formatDistancePipe.transform(val as number);
+                return this.unitFormatter.formatDistance(val as number);
               }
-              return this.formatTimePipe
-                .transform(new Date(val as number).toISOString())
-                .slice(0, 5);
+              return formatTime(new Date(val as number).toISOString()).slice(0, 5);
             },
           },
         },
@@ -639,9 +630,9 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
               }
               const x = items[0].parsed.x as number;
               if (this.viewMode() === 'distance') {
-                return this.formatDistancePipe.transform(x);
+                return this.unitFormatter.formatDistance(x);
               }
-              return this.formatTimePipe.transform(new Date(x).toISOString()).slice(0, 5);
+              return formatTime(new Date(x).toISOString()).slice(0, 5);
             },
             label: (tooltipItem: unknown): string => {
               type TooltipItem = {
@@ -717,14 +708,14 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
 
     return {
       speed: {
-        formatter: (val: number) => `${this.formatSpeedPipe.transform(val, workout?.type)}`,
-        labelFormatter: (val: number) => `${this.formatSpeedPipe.transform(val, workout?.type)}`,
+        formatter: (val: number) => `${this.unitFormatter.formatSpeed(val, workout?.type)}`,
+        labelFormatter: (val: number) => `${this.unitFormatter.formatSpeed(val, workout?.type)}`,
         formatterYaxis: true,
         yaxis: { min: 0 },
       },
       elevation: {
-        formatter: (val: number) => `${this.formatElevationPipe.transform(val)}`,
-        labelFormatter: (val: number) => `${this.formatElevationPipe.transform(val)}`,
+        formatter: (val: number) => `${this.unitFormatter.formatElevation(val)}`,
+        labelFormatter: (val: number) => `${this.unitFormatter.formatElevation(val)}`,
         formatterYaxis: true,
         yaxis: { position: 'right' },
       },
@@ -736,8 +727,8 @@ export class WorkoutChartComponent implements AfterViewInit, OnDestroy {
         yaxis: {},
       },
       cadence: {
-        formatter: (val: number) => `${this.formatCadencePipe.transform(val, workout?.type)}`,
-        labelFormatter: (val: number) => `${this.formatCadencePipe.transform(val, workout?.type)}`,
+        formatter: (val: number) => `${formatCadence(val, workout?.type)}`,
+        labelFormatter: (val: number) => `${formatCadence(val, workout?.type)}`,
         formatterYaxis: true,
         hiddenByDefault: true,
         yaxis: { min: 0 },

@@ -1,9 +1,6 @@
-import { Injectable, Pipe, PipeTransform } from '@angular/core';
+import { Pipe, PipeTransform } from '@angular/core';
 import { formatDate } from '../utils/formatters';
 
-@Injectable({
-  providedIn: 'root',
-})
 @Pipe({
   name: 'formatDate',
 })

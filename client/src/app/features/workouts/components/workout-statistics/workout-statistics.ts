@@ -19,11 +19,8 @@ import {
   IntervalSelection,
   WorkoutDetailCoordinatorService,
 } from '../../services/workout-detail-coordinator.service';
-import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe';
-import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
-import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
-import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
-import { getCadenceUnit } from '../../../../core/utils/formatters';
+import { UnitFormatterService } from '../../../../core/services/unit-formatter';
+import { formatDuration, getCadenceUnit } from '../../../../core/utils/formatters';
 
 type NumericRangeStatKey = {
   [K in keyof WorkoutRangeStats]: WorkoutRangeStats[K] extends number | undefined ? K : never;
@@ -134,10 +131,7 @@ export class WorkoutStatisticsComponent {
 
   private readonly stats = signal<WorkoutRangeStats | null>(null);
   private readonly loading = signal(false);
-  private formatDurationPipe = inject(FormatDurationPipe);
-  private formatDistancePipe = inject(FormatDistancePipe);
-  private formatElevationPipe = inject(FormatElevationPipe);
-  private formatSpeedPipe = inject(FormatSpeedPipe);
+  private unitFormatter = inject(UnitFormatterService);
   private requestId = 0;
 
   public constructor() {
@@ -244,14 +238,14 @@ export class WorkoutStatisticsComponent {
     if (stats.distance > 0) {
       rows.push({
         labelKey: selectionActive ? _('Distance') : _('Total distance'),
-        value: this.formatDistancePipe.transform(stats.distance),
+        value: this.unitFormatter.formatDistance(stats.distance),
       });
     }
 
     if (stats.duration > 0) {
       rows.push({
         labelKey: _('Duration'),
-        value: this.formatDurationPipe.transform(stats.duration),
+        value: formatDuration(stats.duration),
       });
     }
 
@@ -265,14 +259,14 @@ export class WorkoutStatisticsComponent {
     ) {
       rows.push({
         labelKey: _('Duration (No pause)'),
-        value: this.formatDurationPipe.transform(noPauseDuration),
+        value: formatDuration(noPauseDuration),
       });
     }
 
     if (typeof pauseDuration === 'number' && Number.isFinite(pauseDuration) && pauseDuration >= 0) {
       rows.push({
         labelKey: _('Time paused'),
-        value: this.formatDurationPipe.transform(pauseDuration),
+        value: formatDuration(pauseDuration),
       });
     }
 
@@ -321,28 +315,28 @@ export class WorkoutStatisticsComponent {
     if (stats.average_speed) {
       rows.push({
         labelKey: _('Average'),
-        value: this.formatSpeedPipe.transform(stats.average_speed, workoutType),
+        value: this.unitFormatter.formatSpeed(stats.average_speed, workoutType),
       });
     }
 
     if (stats.average_speed_no_pause) {
       rows.push({
         labelKey: _('Average (no pause)'),
-        value: this.formatSpeedPipe.transform(stats.average_speed_no_pause, workoutType),
+        value: this.unitFormatter.formatSpeed(stats.average_speed_no_pause, workoutType),
       });
     }
 
     if (stats.min_speed) {
       rows.push({
         labelKey: _('Minimum'),
-        value: this.formatSpeedPipe.transform(stats.min_speed, workoutType),
+        value: this.unitFormatter.formatSpeed(stats.min_speed, workoutType),
       });
     }
 
     if (stats.max_speed) {
       rows.push({
         labelKey: _('Maximum'),
-        value: this.formatSpeedPipe.transform(stats.max_speed, workoutType),
+        value: this.unitFormatter.formatSpeed(stats.max_speed, workoutType),
       });
     }
 
@@ -361,19 +355,19 @@ export class WorkoutStatisticsComponent {
     if (stats.total_up > 0) {
       rows.push({
         labelKey: _('Total up'),
-        value: this.formatElevationPipe.transform(stats.total_up),
+        value: this.unitFormatter.formatElevation(stats.total_up),
       });
     }
 
     if (stats.total_down > 0) {
       rows.push({
         labelKey: _('Total down'),
-        value: this.formatElevationPipe.transform(stats.total_down),
+        value: this.unitFormatter.formatElevation(stats.total_down),
       });
     }
 
     if (stats.max_elevation > stats.min_elevation) {
-      const elevationRange = `${this.formatElevationPipe.transform(stats.min_elevation)} - ${this.formatElevationPipe.transform(
+      const elevationRange = `${this.unitFormatter.formatElevation(stats.min_elevation)} - ${this.unitFormatter.formatElevation(
         stats.max_elevation,
       )}`;
 

@@ -14,8 +14,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { GeoJSONSource, LngLatBounds, Map, MapLayerMouseEvent, Popup } from 'maplibre-gl';
 import { catchError, debounceTime, of, Subject, switchMap, tap } from 'rxjs';
 import { BaseMapComponent } from '../../../../core/components/base-map/base-map';
-import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe';
-import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
+import { UnitFormatterService } from '../../../../core/services/unit-formatter';
 import { Api } from '../../../../core/services/api';
 import {
   RouteSegmentFilterParams,
@@ -49,8 +48,7 @@ export class RouteSegmentsMap extends BaseMapComponent {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly formatDistancePipe = inject(FormatDistancePipe);
-  private readonly formatElevationPipe = inject(FormatElevationPipe);
+  private readonly unitFormatter = inject(UnitFormatterService);
 
   public readonly filters = input<RouteSegmentFilterParams>({});
   public readonly height = input<string>('540px');
@@ -423,8 +421,8 @@ export class RouteSegmentsMap extends BaseMapComponent {
 
     const meta = document.createElement('div');
     meta.className = 'small d-flex flex-wrap gap-2';
-    const dist = this.formatDistancePipe.transform(Number(props.total_distance) || 0);
-    const up = this.formatElevationPipe.transform(Number(props.total_up) || 0);
+    const dist = this.unitFormatter.formatDistance(Number(props.total_distance) || 0);
+    const up = this.unitFormatter.formatElevation(Number(props.total_up) || 0);
     const parts = [dist, `+${up}`];
     if (props.category) {
       parts.push(this.translate.instant(getSportLabel(props.category)));

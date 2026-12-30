@@ -19,6 +19,7 @@ import { FormatDistancePipe } from '../../../../core/pipes/format-distance.pipe'
 import { FormatDurationPipe } from '../../../../core/pipes/format-duration.pipe';
 import { FormatElevationPipe } from '../../../../core/pipes/format-elevation.pipe';
 import { FormatSpeedPipe } from '../../../../core/pipes/format-speed.pipe';
+import { UnitFormatterService } from '../../../../core/services/unit-formatter';
 import { getSpeedLabel } from '../../../../core/i18n/statistics-labels';
 
 @Component({
@@ -39,7 +40,7 @@ export class WorkoutBreakdownComponent {
   private api = inject(Api);
   private dataService = inject(WorkoutDetailDataService);
   private userService = inject(User);
-  private formatDistancePipe = inject(FormatDistancePipe);
+  private unitFormatter = inject(UnitFormatterService);
   private coordinatorService = inject(WorkoutDetailCoordinatorService);
 
   public readonly speedLabel = getSpeedLabel;
@@ -63,7 +64,7 @@ export class WorkoutBreakdownComponent {
 
   public readonly availableIntervals = computed<number[]>(() => {
     const total = this.totalDistance();
-    const totalConverted = this.formatDistancePipe.convert(total ?? 0);
+    const totalConverted = this.unitFormatter.convertDistance(total ?? 0);
     const options = [1, 2, 5, 10, 25];
     const intervals = options.filter((value) => value < Number(totalConverted));
     return intervals.length > 0 ? intervals : [1];
