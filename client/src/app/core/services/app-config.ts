@@ -1,12 +1,10 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { inject, Service, signal } from '@angular/core';
 import { Api } from './api';
 import { AppInfo, NotificationProvider } from '../../core/types/user';
 import { PwaUpdateService } from './pwa-update';
 import { catchError, map, Observable, of, tap } from 'rxjs';
 
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class AppConfig {
   private api = inject(Api);
   private pwaUpdate = inject(PwaUpdateService);

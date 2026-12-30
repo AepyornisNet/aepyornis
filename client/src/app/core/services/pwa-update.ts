@@ -1,4 +1,4 @@
-import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Service, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SwUpdate } from '@angular/service-worker';
 
@@ -6,9 +6,7 @@ export type UpdateCheckResult = 'idle' | 'up-to-date' | 'update-available' | 'er
 
 const CHECK_FEEDBACK_DURATION_MS = 4000;
 
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class PwaUpdateService {
   private readonly swUpdate = inject(SwUpdate, { optional: true });
   private readonly destroyRef = inject(DestroyRef);

@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Service } from '@angular/core';
 import { MapDataDetails } from '../../../core/types/workout';
 import { formatSpeed } from '../../../core/utils/formatters';
 
@@ -27,9 +27,7 @@ export type IntervalData = {
 /**
  * Service responsible for calculating workout intervals and related statistics.
  */
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class WorkoutDetailIntervalService {
   /**
    * Calculate available interval distances based on total workout distance.

@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { APIResponse, PaginatedAPIResponse, PaginationParams } from '../../types/api-response';
@@ -16,9 +16,7 @@ import {
 import { WorkoutReply } from '../../types/workout';
 import { API_BASE_URL, buildHttpParams, HttpParamValue } from './api-http';
 
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class RouteSegmentsApi {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = API_BASE_URL;

@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { APIResponse, PaginatedAPIResponse, PaginationParams } from '../../types/api-response';
@@ -15,9 +15,7 @@ export type MeasurementPayload = {
   max_heart_rate?: number;
 };
 
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class MeasurementsApi {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = API_BASE_URL;

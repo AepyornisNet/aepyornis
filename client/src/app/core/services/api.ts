@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { APIResponse, PaginatedAPIResponse, PaginationParams } from '../types/api-response';
@@ -99,9 +99,7 @@ export * from './api/index';
  * Prefer injecting the focused domain API (e.g. `WorkoutsApi`, `EquipmentApi`, `ProfileApi`)
  * in new or refactored code.
  */
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class Api {
   public readonly auth = inject(AuthApi);
   public readonly notifications = inject(NotificationsApi);

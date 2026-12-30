@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Service, signal } from '@angular/core';
 
 /**
  * Interval selection for coordinating between breakdown, chart, and map components.
@@ -13,9 +13,7 @@ export type IntervalSelection = {
  * This service enables components to share state like interval selections across
  * the breakdown, chart, and map visualizations.
  */
-@Injectable({
-  providedIn: 'root',
-})
+@Service()
 export class WorkoutDetailCoordinatorService {
   // Signal to track the point index the user is hovering in the chart
   public readonly lastHoveredIdx = signal<number | null>(null);
