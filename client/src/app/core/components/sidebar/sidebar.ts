@@ -33,6 +33,7 @@ export class Sidebar {
     { label: _('Feed'), iconKey: 'metrics', route: '/feed', requiresActivityPub: true },
     { label: _('Profile'), iconKey: 'dashboard', route: '/profile' },
     { label: _('Workouts'), iconKey: 'workout', route: '/workouts' },
+    { label: _('Tours'), iconKey: 'tours', route: '/tours' },
     { label: _('Measurements'), iconKey: 'scale', route: '/measurements' },
     { label: _('Statistics'), iconKey: 'statistics', route: '/statistics' },
     { label: _('Heatmap'), iconKey: 'heatmap', route: '/heatmap' },

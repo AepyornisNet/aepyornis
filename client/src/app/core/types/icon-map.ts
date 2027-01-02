@@ -127,6 +127,7 @@ export const ICON_MAP: Record<string, string> = {
   workout: 'faSolidDumbbell',
   equipment: 'faSolidBicycle',
   'route-segment': 'faSolidRoute',
+  tours: 'faSolidMapLocationDot',
   add: 'faSolidCirclePlus',
   'workout-add': 'faSolidCirclePlus',
   'equipment-add': 'faSolidCirclePlus',

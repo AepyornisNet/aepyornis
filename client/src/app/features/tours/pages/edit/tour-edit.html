@@ -1,0 +1,39 @@
+<div class="app-page-narrow">
+  <section class="app-hero app-hero-compact">
+    <div class="app-hero-top">
+      <div class="app-hero-main">
+        <div class="app-hero-identity">
+          <div class="app-hero-emblem">
+            <app-icon size="24" [name]="editMode() ? 'edit' : 'route-segment-add'" />
+          </div>
+          <div class="min-w-0">
+            <h1 class="app-hero-title">
+              {{ editMode() ? ('Edit tour' | translate) : ('Add tour' | translate) }}
+            </h1>
+            @if (editMode() && tour()?.name; as name) {
+              <div class="app-hero-subtitle">{{ name }}</div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  @if (error()) {
+    <div class="alert alert-danger" role="alert">
+      {{ error() }}
+    </div>
+  }
+
+  @if (!editMode() || tour()) {
+    <section class="app-surface app-section">
+      <app-tour-form
+        [saving]="saving()"
+        [submitLabel]="editMode() ? ('Save changes' | translate) : ('Create' | translate)"
+        [tour]="tour()"
+        (cancelClicked)="cancel()"
+        (formSubmit)="save($event)"
+      />
+    </section>
+  }
+</div>

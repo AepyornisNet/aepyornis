@@ -1,0 +1,58 @@
+<div class="container-fluid py-4">
+  <h1 class="h3 mb-4">{{ 'Tour statistics' | translate }}</h1>
+
+  @if (loading()) {
+    <div class="text-center py-5">
+      <div class="spinner-border" role="status">
+        <span class="visually-hidden">{{ 'Loading...' | translate }}</span>
+      </div>
+    </div>
+  } @else if (error(); as error) {
+    <div class="alert alert-danger" role="alert">{{ error }}</div>
+  } @else if (statistics(); as stats) {
+    <div class="app-metrics-bar">
+      <div class="app-metric-item">
+        <div class="app-metric-label">
+          <app-icon name="route-segment" size="13" />
+          <span>{{ 'Tours' | translate }}</span>
+        </div>
+        <div class="app-metric-value">{{ stats.tour_count }}</div>
+      </div>
+      <div class="app-metric-item">
+        <div class="app-metric-label">
+          <app-icon name="workout" size="13" />
+          <span>{{ 'Workouts' | translate }}</span>
+        </div>
+        <div class="app-metric-value">{{ stats.workout_count }}</div>
+      </div>
+      <div class="app-metric-item">
+        <div class="app-metric-label">
+          <app-icon name="distance" size="13" />
+          <span>{{ 'Distance' | translate }}</span>
+        </div>
+        <div class="app-metric-value">{{ stats.total_distance | formatDistance }}</div>
+      </div>
+      <div class="app-metric-item">
+        <div class="app-metric-label">
+          <app-icon name="duration" size="13" />
+          <span>{{ 'Duration' | translate }}</span>
+        </div>
+        <div class="app-metric-value">{{ formatDuration(stats.total_duration) }}</div>
+      </div>
+      <div class="app-metric-item">
+        <div class="app-metric-label">
+          <app-icon name="elevation" size="13" />
+          <span>{{ 'Elevation up' | translate }}</span>
+        </div>
+        <div class="app-metric-value">{{ stats.total_up | formatElevation }}</div>
+      </div>
+      <div class="app-metric-item">
+        <div class="app-metric-label">
+          <app-icon name="down" size="13" />
+          <span>{{ 'Elevation down' | translate }}</span>
+        </div>
+        <div class="app-metric-value">{{ stats.total_down | formatElevation }}</div>
+      </div>
+    </div>
+  }
+</div>

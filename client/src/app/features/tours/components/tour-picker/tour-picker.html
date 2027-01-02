@@ -1,0 +1,56 @@
+<div class="modal-header">
+  <h5 class="modal-title">{{ 'Add to tour' | translate }}</h5>
+  <button aria-label="Close" class="btn-close" type="button" (click)="cancel()"></button>
+</div>
+<div class="modal-body">
+  <p>{{ 'Select the tour you want to add the selected workouts to.' | translate }}</p>
+
+  @if (error(); as error) {
+    <div class="alert alert-danger" role="alert">{{ error }}</div>
+  }
+
+  @if (loading()) {
+    <div class="text-center py-4">
+      <div class="spinner-border" role="status">
+        <span class="visually-hidden">{{ 'Loading...' | translate }}</span>
+      </div>
+    </div>
+  } @else {
+    <div class="mb-3">
+      <label class="form-label small text-muted" for="bulk-tour-select">{{
+        'Tour' | translate
+      }}</label>
+      <select
+        class="form-select"
+        id="bulk-tour-select"
+        [ngModel]="selectedTourId()"
+        (ngModelChange)="selectedTourId.set($event)"
+      >
+        <option [ngValue]="null">{{ 'Select tour...' | translate }}</option>
+        @for (tour of tours(); track tour.id) {
+          <option [ngValue]="tour.id">{{ tour.name }}</option>
+        }
+      </select>
+    </div>
+
+    @if (tours().length === 0) {
+      <div class="text-muted small">{{ 'No tours found. Create a tour first.' | translate }}</div>
+    }
+  }
+</div>
+<div class="modal-footer">
+  <button class="app-btn app-btn-secondary" type="button" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button
+    class="app-btn app-btn-primary"
+    type="button"
+    [disabled]="!selectedTourId() || saving()"
+    (click)="confirm()"
+  >
+    @if (saving()) {
+      <span aria-hidden="true" class="spinner-border spinner-border-sm" role="status"></span>
+    }
+    {{ 'Confirm' | translate }}
+  </button>
+</div>

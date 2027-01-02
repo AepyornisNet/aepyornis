@@ -30,6 +30,7 @@ import { UnitFormatterService } from '../../../../core/services/unit-formatter';
 import { FormsModule } from '@angular/forms';
 import { saveBlob } from '../../../../core/utils/file-saver';
 import { Equipment } from '../../../../core/types/equipment';
+import { TourPicker } from '../../../tours/components/tour-picker/tour-picker';
 
 type WorkoutListFilterState = {
   type: string;
@@ -59,6 +60,7 @@ type FilterOption = {
     FormatDistancePipe,
     FormatDatePipe,
     FormsModule,
+    TourPicker,
   ],
   templateUrl: './workouts.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -71,7 +73,10 @@ export class Workouts extends PaginatedListView<Workout> {
 
   public readonly baseList = viewChild.required(BaseList);
   public readonly addEquipmentModalTemplate = viewChild<TemplateRef<unknown>>('addEquipmentModal');
+  public readonly addTourModalTemplate = viewChild<TemplateRef<unknown>>('addTourModal');
   private activeModalRef?: NgbModalRef;
+
+  public readonly tourWorkoutIds = signal<number[]>([]);
 
   // Alias for better template readability
   public workouts = this.items;
@@ -363,6 +368,24 @@ export class Workouts extends PaginatedListView<Workout> {
         this.error.set(this.translate.instant('Failed to add equipment to workouts.'));
       },
     });
+  }
+
+  public openAddTourModal(): void {
+    const selectedIds = Array.from(this.baseList().selectedItems()).map((id) => Number(id));
+    if (selectedIds.length === 0) {
+      return;
+    }
+    this.tourWorkoutIds.set(selectedIds);
+    const template = this.addTourModalTemplate();
+    if (template) {
+      this.activeModalRef = this.modalService.open(template, { centered: true });
+    }
+  }
+
+  public onWorkoutsAddedToTour(): void {
+    this.activeModalRef?.close();
+    this.tourWorkoutIds.set([]);
+    this.baseList().clearSelection();
   }
 
   public isMultiSelectActive(): boolean {

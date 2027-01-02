@@ -36,6 +36,15 @@
       <app-icon name="equipment" size="14" />
       <span class="d-none d-sm-inline">{{ 'Add Equipment' | translate }}</span>
     </button>
+    <button
+      class="app-btn app-btn-secondary app-btn-sm"
+      type="button"
+      [title]="'Add selected workouts to a tour' | translate"
+      (click)="openAddTourModal()"
+    >
+      <app-icon name="tours" size="14" />
+      <span class="d-none d-sm-inline">{{ 'Add to Tour' | translate }}</span>
+    </button>
   </div>
 
   <div class="app-surface app-section" filters>
@@ -314,4 +323,14 @@
       {{ 'Confirm' | translate }}
     </button>
   </div>
+</ng-template>
+
+<ng-template #addTourModal let-modal>
+  @if (tourWorkoutIds().length > 0) {
+    <app-tour-picker
+      [workoutIds]="tourWorkoutIds()"
+      (cancelled)="modal.dismiss()"
+      (workoutsAdded)="onWorkoutsAddedToTour()"
+    />
+  }
 </ng-template>

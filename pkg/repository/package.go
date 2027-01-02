@@ -20,6 +20,7 @@ var Package = do.Package(
 	do.Lazy(NewProfile),
 	do.Lazy(NewRouteSegment),
 	do.Lazy(NewStatistics),
+	do.Lazy(NewTour),
 	do.Lazy(NewUser),
 	do.Lazy(NewWorkout),
 	do.Lazy(NewWorkoutLike),

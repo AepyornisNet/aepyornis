@@ -87,6 +87,7 @@ import {
   ProfileApi,
   RouteSegmentsApi,
   StatisticsApi,
+  ToursApi,
   WorkoutManualCreatePayload,
   WorkoutsApi,
   WorkoutUpdatePayload,
@@ -109,6 +110,7 @@ export class Api {
   public readonly routeSegments = inject(RouteSegmentsApi);
   public readonly profile = inject(ProfileApi);
   public readonly statistics = inject(StatisticsApi);
+  public readonly tours = inject(ToursApi);
   public readonly admin = inject(AdminApi);
 
   // Auth & Legal

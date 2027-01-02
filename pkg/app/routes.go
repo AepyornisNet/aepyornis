@@ -317,6 +317,7 @@ func (a *App) apiV2Routes(e *echo.Group, sessionMiddleware echo.MiddlewareFunc) 
 	a.registerMeasurementController(apiGroup)
 	a.registerEquipmentController(apiGroup)
 	a.registerStatisticsController(apiGroup)
+	a.registerTourController(apiGroup)
 	a.registerProfileController(apiGroup)
 	a.registerAdminController(apiGroup)
 

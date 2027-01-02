@@ -342,6 +342,22 @@ type Session struct {
 	Expiry time.Time
 }
 
+type Tour struct {
+	ID          int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	ProfileID   int64
+	Name        string
+	Description *string
+	Visibility  string
+}
+
+type TourWorkout struct {
+	TourID    int64
+	WorkoutID int64
+	CreatedAt time.Time
+}
+
 type User struct {
 	ID                        int64
 	CreatedAt                 *time.Time
@@ -522,12 +538,12 @@ type WorkoutIntervalRecord struct {
 }
 
 type WorkoutLap struct {
-	WorkoutID     int64
-	SortOrder     int64
-	StatsID       *int64
-	Start         *time.Time
-	Stop          *time.Time
-	TotalDistance *float64
+	WorkoutID        int64
+	SortOrder        int64
+	StatsID          *int64
+	Start            *time.Time
+	Stop             *time.Time
+	TotalDistance    *float64
 	TotalDuration    *int64
 	PauseDuration    *int64
 	WorkoutStepIndex *int16
@@ -581,4 +597,10 @@ type WorkoutStat struct {
 	AverageTemperature     *float64
 	MinTemperature         *float64
 	MaxTemperature         *float64
+}
+
+type WorkoutTrack struct {
+	WorkoutID int64
+	Track     interface{}
+	UpdatedAt time.Time
 }

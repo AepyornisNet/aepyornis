@@ -103,6 +103,38 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'tours',
+        canActivate: [authGuard],
+        children: [
+          {
+            path: '',
+            loadComponent: () => import('./features/tours/pages/list/tours').then((m) => m.Tours),
+          },
+          {
+            path: 'statistics',
+            loadComponent: () =>
+              import('./features/tours/pages/statistics/tour-statistics').then(
+                (m) => m.TourStatisticsPage,
+              ),
+          },
+          {
+            path: 'create',
+            loadComponent: () =>
+              import('./features/tours/pages/edit/tour-edit').then((m) => m.TourEdit),
+          },
+          {
+            path: ':id',
+            loadComponent: () =>
+              import('./features/tours/pages/detail/tour-detail').then((m) => m.TourDetailPage),
+          },
+          {
+            path: ':id/edit',
+            loadComponent: () =>
+              import('./features/tours/pages/edit/tour-edit').then((m) => m.TourEdit),
+          },
+        ],
+      },
+      {
         path: 'measurements',
         canActivate: [authGuard],
         loadComponent: () =>

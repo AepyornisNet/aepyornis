@@ -1,0 +1,113 @@
+<div class="modal-header">
+  <h5 class="modal-title">{{ 'Add workouts to tour' | translate }}</h5>
+  <button aria-label="Close" class="btn-close" type="button" (click)="cancel()"></button>
+</div>
+<div class="modal-body">
+  @if (error(); as error) {
+    <div class="alert alert-danger" role="alert">{{ error }}</div>
+  }
+
+  @if (loading()) {
+    <div class="text-center py-4">
+      <div class="spinner-border" role="status">
+        <span class="visually-hidden">{{ 'Loading...' | translate }}</span>
+      </div>
+    </div>
+  } @else {
+    <div class="workout-picker-table">
+      <app-base-table
+        [items]="workouts()"
+        [multiSelectActive]="true"
+        [selectedItems]="selectedIds()"
+        (selectAllToggled)="toggleSelectAll()"
+        (selectionToggled)="toggleSelection($event)"
+      >
+        <ng-template #tableHeader>
+          <th>{{ 'Name' | translate }}</th>
+          <th class="d-none d-sm-table-cell">{{ 'Date' | translate }}</th>
+          <th class="text-center">{{ 'Distance' | translate }}</th>
+          <th class="text-center">{{ 'Duration' | translate }}</th>
+        </ng-template>
+
+        <ng-template #tableRow let-item>
+          @if (isAlreadyInTour(item.id)) {
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <app-icon class="text-success flex-shrink-0" name="check" size="14" />
+                <div class="text-truncate">{{ item.name }}</div>
+              </div>
+              <div class="text-muted small">{{ 'Already in tour' | translate }}</div>
+            </td>
+          } @else {
+            <td>
+              <div class="fw-semibold text-truncate">{{ item.name }}</div>
+              @if (item.type) {
+                <div class="text-muted small">{{ sportLabel(item.type) || item.type }}</div>
+              }
+            </td>
+          }
+          <td class="d-none d-sm-table-cell">{{ item.date | formatDate }}</td>
+          <td class="text-center">
+            @if (item.total_distance) {
+              {{ item.total_distance | formatDistance }}
+            } @else {
+              <span class="text-muted">-</span>
+            }
+          </td>
+          <td class="text-center">
+            @if (item.total_duration) {
+              {{ item.total_duration | formatDuration }}
+            } @else {
+              <span class="text-muted">-</span>
+            }
+          </td>
+        </ng-template>
+      </app-base-table>
+    </div>
+
+    @if (totalCount() === 0) {
+      <div class="text-muted text-center py-4">{{ 'No workouts found' | translate }}</div>
+    } @else if (totalPages() > 1) {
+      <nav aria-label="Pagination" class="d-flex justify-content-center mt-3">
+        <ul class="pagination pagination-sm mb-0">
+          <li class="page-item" [class.disabled]="currentPage() <= 1">
+            <button class="page-link" type="button" (click)="goToPage(currentPage() - 1)">
+              {{ 'Previous' | translate }}
+            </button>
+          </li>
+          @for (page of visiblePages(); track page) {
+            <li class="page-item" [class.active]="page === currentPage()">
+              <button class="page-link" type="button" (click)="goToPage(page)">{{ page }}</button>
+            </li>
+          }
+          <li class="page-item" [class.disabled]="currentPage() >= totalPages()">
+            <button class="page-link" type="button" (click)="goToPage(currentPage() + 1)">
+              {{ 'Next' | translate }}
+            </button>
+          </li>
+        </ul>
+      </nav>
+    }
+  }
+</div>
+<div class="modal-footer">
+  @if (hasSelection()) {
+    <span class="text-muted me-auto small">
+      {{ selectionCount() }} {{ 'selected' | translate }}
+    </span>
+  }
+  <button class="app-btn app-btn-secondary" type="button" (click)="cancel()">
+    {{ 'Cancel' | translate }}
+  </button>
+  <button
+    class="app-btn app-btn-primary"
+    type="button"
+    [disabled]="!hasSelection() || saving()"
+    (click)="confirm()"
+  >
+    @if (saving()) {
+      <span aria-hidden="true" class="spinner-border spinner-border-sm" role="status"></span>
+    }
+    {{ 'Add workouts' | translate }}
+  </button>
+</div>
