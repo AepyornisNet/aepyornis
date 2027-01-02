@@ -1,0 +1,133 @@
+<app-base-list
+  [config]="toursListConfig"
+  [emptyMessage]="'No tours found'"
+  [error]="error()"
+  [hasItems]="hasTours()"
+  [loading]="loading()"
+  [paginationSource]="pagination()"
+  (addClicked)="openCreatePage()"
+>
+  <div table>
+    <app-base-table [getRowLink]="getTourLink" [items]="tours()">
+      <ng-template #tableHeader>
+        <th>{{ 'Name' | translate }}</th>
+        <th class="d-none d-md-table-cell">{{ 'Description' | translate }}</th>
+        <th class="text-center">{{ 'Workouts' | translate }}</th>
+        <th class="d-none d-lg-table-cell text-center">{{ 'Distance' | translate }}</th>
+        <th class="d-none d-lg-table-cell text-center">{{ 'Duration' | translate }}</th>
+        <th class="text-center">{{ 'Actions' | translate }}</th>
+      </ng-template>
+
+      <ng-template #tableRow let-getRowLink="getRowLink" let-item>
+        <td class="position-relative">
+          <!-- eslint-disable-next-line @angular-eslint/template/elements-content -->
+          <a class="cell-link-backdrop" [routerLink]="getRowLink(item)"></a>
+          <div class="cell-content">
+            <strong>{{ item.name }}</strong>
+            @if (item.stats?.first_date) {
+              <div class="text-muted small">
+                {{ item.stats?.first_date | formatDate }}
+                @if (item.stats?.last_date) {
+                  – {{ item.stats?.last_date | formatDate }}
+                }
+              </div>
+            }
+          </div>
+        </td>
+        <td class="d-none d-md-table-cell position-relative">
+          <!-- eslint-disable-next-line @angular-eslint/template/elements-content -->
+          <a class="cell-link-backdrop" [routerLink]="getRowLink(item)"></a>
+          <div class="cell-content">
+            @if (item.description) {
+              {{
+                item.description.length > 50
+                  ? item.description.substring(0, 50) + '...'
+                  : item.description
+              }}
+            } @else {
+              <span class="text-muted">-</span>
+            }
+          </div>
+        </td>
+        <td class="text-center position-relative">
+          <!-- eslint-disable-next-line @angular-eslint/template/elements-content -->
+          <a class="cell-link-backdrop" [routerLink]="getRowLink(item)"></a>
+          <div class="cell-content">
+            <span class="app-chip">{{ item.workout_count }}</span>
+          </div>
+        </td>
+        <td class="d-none d-lg-table-cell text-center position-relative">
+          <!-- eslint-disable-next-line @angular-eslint/template/elements-content -->
+          <a class="cell-link-backdrop" [routerLink]="getRowLink(item)"></a>
+          <div class="cell-content">
+            @if (item.stats?.total_distance) {
+              {{ item.stats?.total_distance | formatDistance }}
+            } @else {
+              <span class="text-muted">-</span>
+            }
+          </div>
+        </td>
+        <td class="d-none d-lg-table-cell text-center position-relative">
+          <!-- eslint-disable-next-line @angular-eslint/template/elements-content -->
+          <a class="cell-link-backdrop" [routerLink]="getRowLink(item)"></a>
+          <div class="cell-content">
+            @if (item.stats?.total_duration) {
+              {{ formatDuration(item.stats?.total_duration ?? 0) }}
+            } @else {
+              <span class="text-muted">-</span>
+            }
+          </div>
+        </td>
+        <td class="text-center">
+          <div class="app-actions-bar justify-content-center">
+            <button
+              class="app-btn app-btn-secondary app-btn-sm app-btn-icon"
+              type="button"
+              [attr.title]="'Details' | translate"
+              (click)="viewDetails(item)"
+            >
+              <app-icon name="view" size="14" />
+            </button>
+            <a
+              class="app-btn app-btn-secondary app-btn-sm app-btn-icon"
+              [attr.title]="'Edit' | translate"
+              [routerLink]="['/tours', item.id, 'edit']"
+            >
+              <app-icon name="edit" size="14" />
+            </a>
+            <button
+              class="app-btn app-btn-danger app-btn-sm app-btn-icon"
+              type="button"
+              [attr.title]="'Delete' | translate"
+              (click)="openDeleteModal(item)"
+            >
+              <app-icon name="delete" size="14" />
+            </button>
+          </div>
+        </td>
+      </ng-template>
+    </app-base-table>
+  </div>
+</app-base-list>
+
+<!-- Delete Modal -->
+<ng-template #deleteModal let-modal>
+  <div class="modal-header">
+    <h5 class="modal-title">{{ 'Delete' | translate }}</h5>
+    <button aria-label="Close" class="btn-close" type="button" (click)="modal.dismiss()"></button>
+  </div>
+  <div class="modal-body">
+    <p>{{ 'Are you sure?' | translate }}</p>
+    <p>
+      <strong>{{ selectedTour()?.name }}</strong>
+    </p>
+  </div>
+  <div class="modal-footer">
+    <button class="app-btn app-btn-secondary" type="button" (click)="modal.dismiss()">
+      {{ 'Cancel' | translate }}
+    </button>
+    <button class="app-btn app-btn-danger-solid" type="button" (click)="deleteTour()">
+      {{ 'Delete' | translate }}
+    </button>
+  </div>
+</ng-template>

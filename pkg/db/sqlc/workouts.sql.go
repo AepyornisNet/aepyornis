@@ -579,7 +579,7 @@ func (q *Queries) ListRecentFeedFollowing(ctx context.Context, arg ListRecentFee
 			&i.RemoteUrl,
 			&i.RemoteFitUrl,
 			&i.PublicUuid,
-		&i.PlannedWorkout,
+			&i.PlannedWorkout,
 		); err != nil {
 			return nil, err
 		}
@@ -656,7 +656,7 @@ func (q *Queries) ListRecentFeedGlobal(ctx context.Context, arg ListRecentFeedGl
 			&i.RemoteUrl,
 			&i.RemoteFitUrl,
 			&i.PublicUuid,
-		&i.PlannedWorkout,
+			&i.PlannedWorkout,
 		); err != nil {
 			return nil, err
 		}
@@ -745,7 +745,7 @@ func (q *Queries) ListWorkoutCalendar(ctx context.Context, arg ListWorkoutCalend
 			&i.RemoteUrl,
 			&i.RemoteFitUrl,
 			&i.PublicUuid,
-		&i.PlannedWorkout,
+			&i.PlannedWorkout,
 		); err != nil {
 			return nil, err
 		}
@@ -903,7 +903,7 @@ func (q *Queries) ListWorkoutsByIDsAndProfile(ctx context.Context, arg ListWorko
 			&i.RemoteUrl,
 			&i.RemoteFitUrl,
 			&i.PublicUuid,
-		&i.PlannedWorkout,
+			&i.PlannedWorkout,
 		); err != nil {
 			return nil, err
 		}
@@ -961,7 +961,7 @@ func (q *Queries) ListWorkoutsByProfile(ctx context.Context, profileID int64) ([
 			&i.RemoteUrl,
 			&i.RemoteFitUrl,
 			&i.PublicUuid,
-		&i.PlannedWorkout,
+			&i.PlannedWorkout,
 		); err != nil {
 			return nil, err
 		}
@@ -1095,7 +1095,7 @@ func (q *Queries) ListWorkoutsByProfileAndFilters(ctx context.Context, arg ListW
 			&i.RemoteUrl,
 			&i.RemoteFitUrl,
 			&i.PublicUuid,
-		&i.PlannedWorkout,
+			&i.PlannedWorkout,
 		); err != nil {
 			return nil, err
 		}

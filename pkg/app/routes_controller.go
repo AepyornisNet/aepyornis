@@ -251,6 +251,23 @@ func (a *App) registerWorkoutController(apiGroupOptional, apiGroup *echo.Group) 
 	workoutGroup.DELETE("/:id", wc.DeleteWorkout)
 }
 
+func (a *App) registerTourController(apiGroup *echo.Group) {
+	tourC := controller.NewTourController(a.injector)
+
+	toursGroup := apiGroup.Group("/tours")
+	toursGroup.GET("", tourC.GetTours)
+	toursGroup.GET("/statistics", tourC.GetTourStatistics)
+	toursGroup.POST("", tourC.CreateTour)
+	toursGroup.GET("/:id", tourC.GetTour)
+	toursGroup.PUT("/:id", tourC.UpdateTour)
+	toursGroup.DELETE("/:id", tourC.DeleteTour)
+	toursGroup.GET("/:id/workouts", tourC.GetTourWorkouts)
+	toursGroup.POST("/:id/workouts", tourC.AddTourWorkouts)
+	toursGroup.POST("/:id/workouts/remove", tourC.RemoveTourWorkouts)
+	toursGroup.GET("/:id/tracks", tourC.GetTourTracks)
+	toursGroup.GET("/:id/stats", tourC.GetTourStats)
+}
+
 func (a *App) registerHeatmapController(apiGroup *echo.Group) {
 	hc := controller.NewHeatmapController(a.injector)
 

@@ -126,7 +126,7 @@ msgstr "Durchschnittsgeschwindigkeit"
 
 #: client/src/app/features/workouts/pages/detail/workout-detail.html
 msgid "Back"
-msgstr ""
+msgstr "Zurück"
 
 #: client/src/app/features/equipment/pages/detail/equipment-detail.html
 msgid "Back To Equipment"

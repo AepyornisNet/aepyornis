@@ -1,0 +1,54 @@
+.tour-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  color: var(--bs-secondary-color);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--app-accent-soft);
+    border-color: var(--app-accent-border);
+    color: var(--app-accent);
+    box-shadow: 0 4px 12px -2px rgba(250, 122, 28, 0.25);
+    transform: translateX(-2px);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateX(-1px) scale(0.96);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 2px;
+  }
+}
+
+[data-bs-theme='dark'] .tour-back-btn {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.tour-color-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.min-w-0 {
+  min-width: 0;
+}

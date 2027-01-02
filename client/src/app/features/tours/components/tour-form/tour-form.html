@@ -1,0 +1,47 @@
+<form [formRoot]="tourSignalForm" (ngSubmit)="onSubmit($event)">
+  <div class="mb-3">
+    <label class="form-label" for="tour-form-name">{{ 'Name' | translate }}</label>
+    <input class="form-control" id="tour-form-name" type="text" [formField]="tourSignalForm.name" />
+  </div>
+
+  <div class="mb-3">
+    <label class="form-label" for="tour-form-description">{{ 'Description' | translate }}</label>
+    <textarea
+      class="form-control"
+      id="tour-form-description"
+      rows="4"
+      [formField]="tourSignalForm.description"
+    ></textarea>
+  </div>
+
+  <div class="mb-4">
+    <label class="form-label" for="tour-form-visibility">{{ 'Visibility' | translate }}</label>
+    <select
+      class="form-select"
+      id="tour-form-visibility"
+      [disabled]="saving()"
+      [value]="tourModel().visibility"
+      (change)="updateVisibility($any($event.target).value)"
+    >
+      @for (option of visibilityOptions; track option.value) {
+        <option [value]="option.value">{{ option.labelKey | translate }}</option>
+      }
+    </select>
+  </div>
+
+  <div class="app-actions-bar">
+    <button
+      class="app-btn app-btn-primary"
+      type="submit"
+      [disabled]="saving() || tourSignalForm().invalid()"
+    >
+      @if (saving()) {
+        <span aria-hidden="true" class="spinner-border spinner-border-sm" role="status"></span>
+      }
+      <span>{{ submitLabel() || ('Save' | translate) }}</span>
+    </button>
+    <button class="app-btn app-btn-ghost" type="button" [disabled]="saving()" (click)="onCancel()">
+      {{ 'Cancel' | translate }}
+    </button>
+  </div>
+</form>

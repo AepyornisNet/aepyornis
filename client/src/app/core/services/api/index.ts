@@ -7,4 +7,5 @@ export * from './notifications-api';
 export * from './profile-api';
 export * from './route-segments-api';
 export * from './statistics-api';
+export * from './tours-api';
 export * from './workouts-api';

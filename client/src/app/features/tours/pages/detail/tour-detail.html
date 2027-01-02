@@ -1,0 +1,179 @@
+<div class="container-fluid py-4">
+  <div class="d-flex align-items-start gap-3 mb-4">
+    <button
+      class="tour-back-btn"
+      type="button"
+      [attr.aria-label]="'Back' | translate"
+      [attr.title]="'Back' | translate"
+      (click)="goBack()"
+    >
+      <app-icon name="chevron-left" size="14" />
+    </button>
+    <div>
+      <h1 class="h3 mb-0">{{ tour()?.name }}</h1>
+      @if (tour()?.description) {
+        <p class="text-muted mb-0 mt-1">{{ tour()?.description }}</p>
+      }
+    </div>
+    <div class="ms-auto d-flex flex-shrink-0 gap-2">
+      <button class="app-btn app-btn-primary" type="button" (click)="openAddWorkoutsModal()">
+        <app-icon class="me-2" name="add" size="14" />
+        {{ 'Add workouts' | translate }}
+      </button>
+      <a class="app-btn app-btn-secondary" [routerLink]="['/tours', tour()?.id, 'edit']">
+        <app-icon class="me-2" name="edit" size="14" />
+        {{ 'Edit' | translate }}
+      </a>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="text-center py-5">
+      <div class="spinner-border" role="status">
+        <span class="visually-hidden">{{ 'Loading...' | translate }}</span>
+      </div>
+    </div>
+  } @else if (error(); as error) {
+    <div class="alert alert-danger" role="alert">{{ error }}</div>
+  } @else {
+    <!-- Stats -->
+    @if (stats(); as s) {
+      <div class="app-metrics-bar mb-4">
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon name="workout" size="13" />
+            <span>{{ 'Workouts' | translate }}</span>
+          </div>
+          <div class="app-metric-value">{{ s.workout_count }}</div>
+        </div>
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon name="distance" size="13" />
+            <span>{{ 'Distance' | translate }}</span>
+          </div>
+          <div class="app-metric-value">{{ s.total_distance | formatDistance }}</div>
+        </div>
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon name="duration" size="13" />
+            <span>{{ 'Duration' | translate }}</span>
+          </div>
+          <div class="app-metric-value">{{ formatDuration(s.total_duration) }}</div>
+        </div>
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon name="elevation" size="13" />
+            <span>{{ 'Elevation up' | translate }}</span>
+          </div>
+          <div class="app-metric-value">{{ s.total_up | formatElevation }}</div>
+        </div>
+        <div class="app-metric-item">
+          <div class="app-metric-label">
+            <app-icon name="down" size="13" />
+            <span>{{ 'Elevation down' | translate }}</span>
+          </div>
+          <div class="app-metric-value">{{ s.total_down | formatElevation }}</div>
+        </div>
+        @if (s.first_date && s.last_date) {
+          <div class="app-metric-item">
+            <div class="app-metric-label">
+              <app-icon name="date" size="13" />
+              <span>{{ 'Period' | translate }}</span>
+            </div>
+            <div class="app-metric-value small">
+              {{ s.first_date | formatDate }} – {{ s.last_date | formatDate }}
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+    <!-- Map -->
+    @if (tracks().length > 0) {
+      <div class="card mb-4">
+        <div class="card-body p-0">
+          <app-tour-map [tracks]="tracks()" />
+        </div>
+      </div>
+    }
+
+    <!-- Workout list -->
+    <div class="card">
+      <div class="card-header d-flex align-items-center">
+        <h2 class="h5 mb-0">{{ 'Workouts' | translate }}</h2>
+        <span class="app-chip ms-2">{{ workouts().length }}</span>
+      </div>
+      <div class="list-group list-group-flush">
+        @for (workout of workouts(); track workout.id; let i = $index) {
+          <div class="list-group-item d-flex align-items-center gap-3">
+            <a
+              class="d-flex align-items-center gap-3 flex-grow-1 min-w-0 text-decoration-none text-reset"
+              [routerLink]="['/workouts', workout.id]"
+            >
+              <span
+                class="tour-color-dot flex-shrink-0"
+                [attr.title]="workout.name"
+                [style.background]="trackColor(i)"
+              ></span>
+              <div class="flex-grow-1 min-w-0">
+                <div class="fw-semibold text-truncate">{{ workout.name }}</div>
+                <div class="text-muted small">
+                  {{ workout.date | formatDate }}
+                  @if (workout.type) {
+                    · {{ sportLabel(workout.type) || workout.type }}
+                  }
+                </div>
+              </div>
+              <div class="text-end flex-shrink-0">
+                @if (workout.total_distance) {
+                  <div class="fw-semibold">{{ workout.total_distance | formatDistance }}</div>
+                }
+                @if (workout.total_duration) {
+                  <div class="text-muted small">{{ formatDuration(workout.total_duration) }}</div>
+                }
+              </div>
+              @if (workout.total_up !== undefined && workout.total_up !== null) {
+                <div class="text-end flex-shrink-0 d-none d-md-block">
+                  <div class="text-muted small">
+                    <app-icon name="up" size="10" />
+                    {{ workout.total_up | formatElevation }}
+                  </div>
+                  @if (workout.total_down !== undefined && workout.total_down !== null) {
+                    <div class="text-muted small">
+                      <app-icon name="down" size="10" />
+                      {{ workout.total_down | formatElevation }}
+                    </div>
+                  }
+                </div>
+              }
+            </a>
+            <button
+              class="app-btn app-btn-danger app-btn-sm app-btn-icon flex-shrink-0"
+              type="button"
+              [attr.title]="'Remove from tour' | translate"
+              (click)="removeWorkout(workout.id)"
+            >
+              <app-icon name="delete" size="14" />
+            </button>
+          </div>
+        } @empty {
+          <div class="text-muted p-4 text-center">
+            {{ 'No workouts in this tour yet' | translate }}
+          </div>
+        }
+      </div>
+    </div>
+  }
+</div>
+
+<!-- Add workouts modal -->
+<ng-template #addWorkoutsModal let-modal>
+  @if (tourId(); as id) {
+    <app-workout-picker
+      [existingWorkoutIds]="existingWorkoutIds()"
+      [tourId]="id"
+      (cancelled)="modal.dismiss()"
+      (workoutsAdded)="onWorkoutsAdded()"
+    />
+  }
+</ng-template>
